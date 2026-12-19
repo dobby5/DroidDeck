@@ -3,7 +3,6 @@
     <string name="roms_provider_title">DroidDeck-ROMs</string>
     <string name="emu_job_apk">%1$s %2$s (Android-App)</string>
 
-    <string name="library_manage_stores">Bibliothek verwalten</string>
     <string name="setup_tab_emulators">Emulatoren</string>
     <string name="library_emulators">Emulatoren</string>
     <string name="library_display_by_platform">Nach Plattform gruppieren</string>
