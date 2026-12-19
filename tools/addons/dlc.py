@@ -8,6 +8,7 @@
   dlc.py sign <file.dlc> --key <key> [-o out]     sign (or re-sign) a packed add-on
   dlc.py keygen <key.json> [--name <name>]        make a signing key and print its trust-store entry
   dlc.py inspect <file.dlc> [--trust keys.json]   show what a package holds and who signed it
+  dlc.py schemas <folder>                         write JSON schemas of the manifest, screens, storage and locales
 
 A .dlc is a ZIP archive. signature.json lists the SHA-256 of every other file; a signed package adds an ECDSA P-256
 signature (SHA-256, DER) of the lines "<sha256>  <path>\\n", sorted by path, and the signer's public key as Base64
@@ -908,6 +909,7 @@ def load_trust(path: Path | None) -> dict[str, dict] | None:
 
 TOOLS = Path(__file__).resolve().parent
 GENERATED = ".droiddeck/addon.d.ts"
+SCHEMA_FOLDER = ".droiddeck/schemas"
 JSON_TYPE = "DroidDeckAddon.Json"
 SETTING_TS = {"text": "string", "toggle": "boolean", "number": "number"}
 COLUMN_TS = {"integer": "number", "real": "number", "text": "string", "boolean": "boolean", "json": JSON_TYPE}
@@ -995,11 +997,13 @@ def prepare(folder: Path) -> dict:
         raise DlcError(f"{folder / MANIFEST_FILE}: {e}")
     if not isinstance(manifest, dict):
         raise DlcError(f"{folder / MANIFEST_FILE} is not a JSON object")
-    out = folder / GENERATED
-    text = declarations(folder, manifest)
-    if not out.is_file() or out.read_text(encoding="utf-8") != text:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(text, encoding="utf-8", newline="\n")
+    files = {GENERATED: declarations(folder, manifest)}
+    files.update({f"{SCHEMA_FOLDER}/{name}": json.dumps(schema, indent=2, ensure_ascii=False) + "\n" for name, schema in schemas().items()})
+    for rel, text in files.items():
+        out = folder / rel
+        if not out.is_file() or out.read_text(encoding="utf-8") != text:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(text, encoding="utf-8", newline="\n")
     return manifest
 
 
@@ -1052,6 +1056,161 @@ def watch(folder: Path) -> int:
         if process.poll() is None:
             process.terminate()
             process.wait()
+    return 0
+
+
+# JSON schemas for editors
+
+
+SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
+
+
+def _anchored(pattern: re.Pattern) -> str:
+    return f"^(?:{pattern.pattern})$"
+
+
+def schemas() -> dict[str, dict]:
+    """JSON schemas of the files an add-on holds, from the rules above. Editors use them; validate stays the check."""
+    path = {"type": "string", "maxLength": 200, "pattern": f"^{SEGMENT.pattern}(/{SEGMENT.pattern}){{0,7}}$"}
+    json_path = {**path, "pattern": path["pattern"][:-1] + r"\.json$"}
+    text = {"type": "string", "description": "Text, or @locale:key"}
+    version = {"type": "string", "pattern": _anchored(VERSION)}
+    number = {"type": "number"}
+    expression = {"description": "A literal, or a string holding an expression such as state.count > 0"}
+    binding = {"type": "string", "pattern": rf"^(state|settings)(\.{NAME.pattern})+$"}
+    name = {"type": "string", "pattern": _anchored(NAME)}
+    args = {"type": "object", "propertyNames": {"pattern": _anchored(NAME)}}
+    action = {"anyOf": [
+        {**name, "description": "An export of the entry module"},
+        {"type": "array", "items": {"$ref": "#/$defs/action"}},
+        {"type": "object", "properties": {"call": name, "args": args}, "required": ["call"], "additionalProperties": False},
+        {"type": "object", "properties": {"navigate": json_path, "params": args}, "required": ["navigate"], "additionalProperties": False},
+        {"type": "object", "properties": {"back": {"const": True}}, "required": ["back"], "additionalProperties": False},
+        {"type": "object", "properties": {"set": binding, "value": expression}, "required": ["set"], "additionalProperties": False},
+        {"type": "object", "properties": {"toggle": binding}, "required": ["toggle"], "additionalProperties": False},
+        {"type": "object", "properties": {"open": {"type": "string", "minLength": 1, "maxLength": 200}}, "required": ["open"], "additionalProperties": False},
+    ]}
+    sides = {"type": "object", "properties": {k: number for k in ("horizontal", "vertical", "start", "top", "end", "bottom")}, "additionalProperties": False}
+    kinds = {
+        "text": {"anyOf": [text, {"type": ["number", "boolean"]}]},
+        "binding": binding,
+        "action": {"$ref": "#/$defs/action"},
+        "number": number,
+        "value": expression,
+        "padding": {"anyOf": [number, sides]},
+        "button": {"type": "object", "properties": {"text": text, "onClick": {"$ref": "#/$defs/action"}}, "required": ["text"], "additionalProperties": False},
+        "rules": {"type": "object", "properties": {"required": {"type": "boolean"}, "minLength": number, "maxLength": number,
+                                                    "pattern": {"type": "string", "maxLength": 200}, "min": number, "max": number,
+                                                    "message": text}, "additionalProperties": False},
+        "asset": {"type": "string", "description": "@asset:path, or an expression"},
+        **{k: {"enum": sorted(v)} for k, v in CHOICES.items()},
+    }
+    nodes = {}
+    for kind, (container, required, props) in SPECS.items():
+        properties = {"type": {"const": kind}, "id": {"type": "string", "pattern": _anchored(NODE_ID)}}
+        properties.update({k: kinds[v] for k, v in {**COMMON, **props}.items()})
+        if container:
+            properties["children"] = {"type": "array", "items": {"$ref": "#/$defs/node"}}
+        if kind == "LazyColumn":
+            properties["item"] = {"$ref": "#/$defs/node"}
+            properties["empty"] = {"$ref": "#/$defs/node"}
+        nodes[kind] = {"type": "object", "properties": properties,
+                       "required": ["type"] + sorted(required) + (["item"] if kind == "LazyColumn" else []),
+                       "additionalProperties": False}
+    screen = {
+        "$schema": SCHEMA_DRAFT, "title": "DroidDeck add-on screen", "$ref": "#/$defs/node",
+        "$defs": {"node": {"anyOf": [{"$ref": f"#/$defs/{k}"} for k in SPECS]}, "action": action, **nodes},
+    }
+    setting = {
+        "type": "object",
+        "properties": {"key": {"type": "string", "pattern": _anchored(KEY)}, "type": {"enum": sorted(SETTING_TYPES)}, "title": text,
+                       "summary": text, "default": {"type": ["string", "number", "boolean"]},
+                       "options": {"type": "array", "items": {"type": "object", "properties": {"value": {"type": ["string", "number"]}, "label": text},
+                                                              "required": ["value", "label"], "additionalProperties": False}},
+                       "min": number, "max": number},
+        "required": ["key", "type", "title"], "additionalProperties": False,
+    }
+    navigation = {
+        "type": "object",
+        "properties": {"id": {"type": "string", "pattern": _anchored(KEY)}, "title": text, "icon": {"type": "string", "description": "A Material icon name"},
+                       "screen": json_path, "placement": {"enum": sorted(PLACEMENTS)}, "after": {"type": "string", "description": "The route of the tab it follows"}},
+        "required": ["id", "title", "screen"], "additionalProperties": False,
+    }
+    dependency = {"anyOf": [
+        {"type": "string", "description": "id or id@range, such as com.example.base@^1.2.0"},
+        {"type": "object", "properties": {"id": {"type": "string", "pattern": _anchored(ID)}, "version": {"type": "string"}, "optional": {"type": "boolean"}},
+         "required": ["id"], "additionalProperties": False},
+    ]}
+    manifest_props = {
+        "$schema": {"type": "string"},
+        "id": {"type": "string", "minLength": 2, "maxLength": 64, "pattern": _anchored(ID)},
+        "name": {**text, "minLength": 1, "maxLength": 80},
+        "description": {**text, "maxLength": 500},
+        "version": version,
+        "author": {"type": "string", "maxLength": 80},
+        "apiVersion": {"enum": sorted(API_VERSIONS)},
+        "minAppVersion": version,
+        "entryPoint": {**path, "pattern": rf"^{SCRIPTS}.*\.js$", "description": "The compiled entry module, such as scripts/main.js"},
+        "icon": path,
+        "permissions": {"type": "array", "uniqueItems": True, "items": {"enum": sorted(PERMISSIONS)}},
+        "dependencies": {"type": "array", "items": dependency},
+        "enabledByDefault": {"type": "boolean"},
+        "network": {"type": "object", "properties": {"hosts": {"type": "array", "items": {"type": "string", "pattern": _anchored(HOST)}}},
+                    "additionalProperties": False},
+        "exports": {"type": "array", "items": name},
+        "events": {"type": "array", "items": {"type": "string", "pattern": _anchored(EVENT)}},
+        "settings": {"type": "array", "items": setting},
+        "navigation": {"type": "array", "items": navigation},
+        "defaultLocale": {"type": "string", "pattern": _anchored(LOCALE)},
+        "storage": json_path,
+        "settingsScreen": json_path,
+    }
+    assert set(manifest_props) == TOP
+    manifest = {"$schema": SCHEMA_DRAFT, "title": "DroidDeck add-on manifest", "type": "object", "properties": manifest_props,
+                "required": ["id", "name", "version", "apiVersion", "entryPoint"], "additionalProperties": False}
+    table_name = {"type": "string", "pattern": _anchored(TABLE_NAME)}
+    columns = {"type": "array", "items": table_name}
+    step = {"anyOf": [
+        {"type": "object", "properties": {"createTable": table_name}, "required": ["createTable"], "additionalProperties": False},
+        {"type": "object", "properties": {"dropTable": table_name}, "required": ["dropTable"], "additionalProperties": False},
+        {"type": "object", "properties": {"addColumn": {"type": "object", "properties": {"table": table_name, "column": table_name,
+                                                                                       "type": {"enum": sorted(COLUMN_TYPES)}, "default": {}},
+                                                        "required": ["table", "column", "type"], "additionalProperties": False}},
+         "required": ["addColumn"], "additionalProperties": False},
+        *({"type": "object", "properties": {k: {"type": "object", "properties": {"table": table_name, "columns": columns},
+                                                "required": ["table", "columns"], "additionalProperties": False}},
+           "required": [k], "additionalProperties": False} for k in ("addIndex", "dropIndex")),
+    ]}
+    assert len(step["anyOf"]) == len(MIGRATION_STEPS)
+    storage = {
+        "$schema": SCHEMA_DRAFT, "title": "DroidDeck add-on storage schema", "type": "object",
+        "properties": {
+            "$schema": {"type": "string"},
+            "version": {"type": "integer", "minimum": 1, "maximum": 100000},
+            "tables": {"type": "object", "maxProperties": 64, "propertyNames": table_name, "additionalProperties": {
+                "type": "object", "properties": {
+                    "columns": {"type": "object", "propertyNames": {**table_name, "not": {"const": "id"}},
+                                "additionalProperties": {"enum": sorted(COLUMN_TYPES)}},
+                    "indexes": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+                }, "additionalProperties": False}},
+            "migrations": {"type": "array", "items": {"type": "object", "properties": {
+                "version": {"type": "integer", "minimum": 2}, "steps": {"type": "array", "items": step}},
+                "required": ["version", "steps"], "additionalProperties": False}},
+        },
+        "required": ["version", "tables"], "additionalProperties": False,
+    }
+    locale = {"$schema": SCHEMA_DRAFT, "title": "DroidDeck add-on translations", "type": "object", "maxProperties": 5000,
+              "description": "key: text. {1}, {2}, … take arguments; key.one and key.other pick by the first number.",
+              "additionalProperties": {"type": "string"}}
+    return {"manifest.schema.json": manifest, "screen.schema.json": screen, "storage.schema.json": storage, "locale.schema.json": locale}
+
+
+def cmd_schemas(args) -> int:
+    folder = Path(args.folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for file, schema in schemas().items():
+        (folder / file).write_text(json.dumps(schema, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    print(f"{folder}: {', '.join(schemas())}")
     return 0
 
 
@@ -1270,6 +1429,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("dlc")
     p.add_argument("--trust")
     p.set_defaults(run=cmd_inspect)
+    p = sub.add_parser("schemas", help="write JSON schemas for editors")
+    p.add_argument("folder")
+    p.set_defaults(run=cmd_schemas)
     args = parser.parse_args(argv)
     try:
         return args.run(args)

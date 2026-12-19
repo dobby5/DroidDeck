@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DroidDeck add-on storage schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+    },
+    "tables": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^(?:[a-z][a-z0-9_]{0,31})$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9_]{0,31})$",
+              "not": {
+                "const": "id"
+              }
+            },
+            "additionalProperties": {
+              "enum": [
+                "boolean",
+                "integer",
+                "json",
+                "real",
+                "text"
+              ]
+            }
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "migrations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "createTable": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9_]{0,31})$"
+                    }
+                  },
+                  "required": [
+                    "createTable"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "dropTable": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9_]{0,31})$"
+                    }
+                  },
+                  "required": [
+                    "dropTable"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "addColumn": {
+                      "type": "object",
+                      "properties": {
+                        "table": {
+                          "type": "string",
+                          "pattern": "^(?:[a-z][a-z0-9_]{0,31})$"
+                        },
+                        "column": {
+                          "type": "string",
+                          "pattern": "^(?:[a-z][a-z0-9_]{0,31})$"
+                        },
+                        "type": {
+                          "enum": [
+                            "boolean",
+                            "integer",
+                            "json",
+                            "real",
+                            "text"
+                          ]
+                        },
+                        "default": {}
+                      },
+                      "required": [
+                        "table",
+                        "column",
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "addColumn"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "addIndex": {
+                      "type": "object",
+                      "properties": {
+                        "table": {
+                          "type": "string",
+                          "pattern": "^(?:[a-z][a-z0-9_]{0,31})$"
+                        },
+                        "columns": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(?:[a-z][a-z0-9_]{0,31})$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "table",
+                        "columns"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "addIndex"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "dropIndex": {
+                      "type": "object",
+                      "properties": {
+                        "table": {
+                          "type": "string",
+                          "pattern": "^(?:[a-z][a-z0-9_]{0,31})$"
+                        },
+                        "columns": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^(?:[a-z][a-z0-9_]{0,31})$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "table",
+                        "columns"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "dropIndex"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "version",
+          "steps"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "tables"
+  ],
+  "additionalProperties": false
+}

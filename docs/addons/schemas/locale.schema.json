@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DroidDeck add-on translations",
+  "type": "object",
+  "maxProperties": 5000,
+  "description": "key: text. {1}, {2}, … take arguments; key.one and key.other pick by the first number.",
+  "additionalProperties": {
+    "type": "string"
+  }
+}

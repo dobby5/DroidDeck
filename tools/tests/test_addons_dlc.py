@@ -161,6 +161,7 @@ class ToolTest(unittest.TestCase):
             '}\n', encoding="utf-8")
         self.assertEqual(run("build", folder)[0], 0)
         self.assertTrue((folder / "scripts/extra.js").is_file())
+        self.assertTrue((folder / ".droiddeck/schemas/manifest.schema.json").is_file())
         generated = (folder / ".droiddeck/addon.d.ts").read_text(encoding="utf-8")
         self.assertIn('"mode": "a" | "b";', generated)
         self.assertIn('"items": { id: number; "label": string | null };', generated)
@@ -243,6 +244,22 @@ class RepositoryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             code, _, err = run("new", Path(tmp) / "a", "--id", "x.y")
             self.assertEqual(code, 0, err)
+
+
+class SchemaTest(unittest.TestCase):
+    def test_the_published_schemas_are_current(self):
+        for name, schema in dlc.schemas().items():
+            published = json.loads((ROOT / "docs/addons/schemas" / name).read_text(encoding="utf-8"))
+            self.assertEqual(published, schema, f"{name} is stale; run: python tools/addons/dlc.py schemas docs/addons/schemas")
+
+    def test_schemas_cover_every_manifest_field_and_node(self):
+        s = dlc.schemas()
+        self.assertEqual(set(s["manifest.schema.json"]["properties"]), dlc.TOP)
+        self.assertEqual(set(s["screen.schema.json"]["$defs"]) - {"node", "action"}, set(dlc.SPECS))
+        for kind, (_, required, props) in dlc.SPECS.items():
+            node = s["screen.schema.json"]["$defs"][kind]
+            self.assertTrue(required <= set(node["required"]), kind)
+            self.assertTrue(set(props) | set(dlc.COMMON) <= set(node["properties"]), kind)
 
 
 class EngineDriftTest(unittest.TestCase):

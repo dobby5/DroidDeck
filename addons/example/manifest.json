@@ -1,4 +1,5 @@
 {
+  "$schema": ".droiddeck/schemas/manifest.schema.json",
   "id": "example",
   "name": "@locale:title",
   "description": "@locale:description",

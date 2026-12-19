@@ -53,7 +53,7 @@ Android app (:app)
     ├── storage: key-value, schema database, sandboxed files, quotas
     └── events: event bus with per-add-on subscriptions
 addons/<id>/                       TypeScript sources of the add-ons this repository ships
-tools/addons/dlc.py                template, build, validate, pack, sign, keygen, inspect
+tools/addons/dlc.py                template, build, validate, pack, sign, keygen, inspect, schemas
 tools/addons/types/droiddeck.d.ts  declarations of the add-on API
 tools/addons/tsconfig.base.json    compiler settings every add-on extends
 tools/addons/package.json          the pinned TypeScript compiler
@@ -219,7 +219,7 @@ Rules for each migration:
 | 6. Manager | Done: install from a file or a developer folder, update with rollback, permissions, log, uninstall with or without data |
 | 7. Security and storage | Done: digests, signatures, trust store, sandbox, per-add-on storage |
 | 8. Migrations | `example` (MVP) done in TypeScript; `recomps`, `syncthing`, `music` and `emulators` open |
-| 9. Tools and documentation | `dlc.py` (new, build, validate, pack, sign, keygen, inspect), the TypeScript template, and the Gradle task done; the guide and the JSON schemas under `docs/addons` open |
+| 9. Tools and documentation | Done: `dlc.py` (new, build, validate, pack, sign, keygen, inspect, schemas), the TypeScript template, the Gradle task, the [author's guide](../addons/README.md), and JSON schemas generated from the validator's rules |
 | 10. Tests and cleanup | Open |
 
 ## 5. Clean up
