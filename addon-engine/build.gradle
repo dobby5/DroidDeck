@@ -1,0 +1,9 @@
+apply from: rootProject.file('gradle/droiddeck-module.gradle')
+
+android {
+    namespace 'com.droiddeck.addons'
+}
+
+dependencies {
+    api 'org.luaj:luaj-jse:3.0.1'
+}

@@ -1,0 +1,135 @@
+package com.droiddeck.addons.format
+
+import com.droiddeck.addons.TestPackages
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class FormatTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun problems(json: String): List<String> = try {
+        Manifest.parse(json); emptyList()
+    } catch (e: ManifestException) {
+        e.problems
+    }
+
+    private fun verify(file: File, origin: Origin = Origin.IMPORTED, trust: TrustStore = TrustStore.EMPTY, dev: Boolean = false): VerifiedPackage {
+        val contents = Archive.extract(file, tmp.newFolder())
+        return PackageVerifier.verify(contents, origin, trust, dev)
+    }
+
+    private inline fun <reified T : Throwable> rejects(block: () -> Unit): String {
+        try { block() } catch (e: Throwable) { if (e is T) return e.message ?: ""; throw e }
+        fail("expected ${T::class.simpleName}")
+        error("unreachable")
+    }
+
+    @Test fun aCompleteManifestParses() {
+        val m = Manifest.parse(TestPackages.manifest(extra = """, "permissions": ["network", "notifications"], "network": {"hosts": ["api.github.com", "*.example.org"]},
+            "dependencies": ["other@^1.2.0", {"id": "third", "version": ">=2", "optional": true}], "enabledByDefault": true,
+            "settings": [{"key": "name", "type": "text", "title": "@locale:name", "default": "Deck"}, {"key": "mode", "type": "choice", "title": "Mode", "options": [{"value": "a", "label": "A"}], "default": "a"}],
+            "navigation": [{"id": "hello", "title": "@locale:title", "screen": "ui/main.json", "placement": "more", "after": "stores"}]"""))
+        assertEquals("com.example.hello", m.id)
+        assertEquals(Version.of("1.0.0"), m.version)
+        assertTrue(m.allowsHost("api.github.com"))
+        assertTrue(m.allowsHost("cdn.example.org"))
+        assertFalse(m.allowsHost("evil.com"))
+        assertTrue(m.dependencies[0].range.matches(Version.of("1.9.0")))
+        assertFalse(m.dependencies[0].range.matches(Version.of("2.0.0")))
+        assertTrue(m.dependencies[1].optional)
+        assertEquals("ui/main.json", m.navigation.single().screen)
+    }
+
+    @Test fun manifestProblemsAreAllReported() {
+        val p = problems("""{"id": "Bad Id", "name": "", "version": "one", "apiVersion": 99, "entryPoint": "../main.lua", "permissions": ["root"], "colour": 1}""")
+        listOf("unknown field 'colour'", "id must", "name must", "version must", "apiVersion", "entryPoint", "unknown permission 'root'")
+            .forEach { want -> assertTrue("missing '$want' in $p", p.any { it.contains(want) }) }
+        assertTrue(problems(TestPackages.manifest(extra = """, "permissions": ["network"]""")).any { "network.hosts" in it })
+        assertTrue(problems(TestPackages.manifest(extra = """, "dependencies": ["com.example.hello"]""")).any { "itself" in it })
+    }
+
+    @Test fun versionsCompareNumerically() {
+        assertTrue(Version.of("0.8.0085") > Version.of("0.8.9"))
+        assertTrue(Version.of("1.0.0-beta") < Version.of("1.0.0"))
+        assertEquals(Version.of("1.0"), Version.of("1.0.0"))
+        assertTrue(VersionRange.parse("~1.2.0")!!.matches(Version.of("1.2.9")))
+        assertFalse(VersionRange.parse("~1.2.0")!!.matches(Version.of("1.3.0")))
+        assertTrue(VersionRange.parse(">=1.0 <2")!!.matches(Version.of("1.5")))
+    }
+
+    @Test fun aTrustedSignatureIsAccepted() {
+        val key = TestPackages.keyPair()
+        val pkg = verify(TestPackages.dlc(tmp.root, TestPackages.files(), key), trust = TestPackages.trust(key))
+        assertTrue(pkg.trust.trusted)
+        assertFalse(pkg.trust.privileged)
+        assertEquals(Signatures.keyId(TestPackages.publicKey(key)), pkg.trust.signer)
+    }
+
+    @Test fun importsMustBeSignedByATrustedKey() {
+        val key = TestPackages.keyPair()
+        assertTrue("not signed" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, TestPackages.files())) })
+        assertTrue("unknown key" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, TestPackages.files(), key)) })
+        val dev = verify(TestPackages.dlc(tmp.root, TestPackages.files(), key), dev = true)
+        assertFalse(dev.trust.trusted)
+        assertEquals(Origin.DEVELOPER, dev.trust.origin)
+        assertTrue(verify(TestPackages.dlc(tmp.root, TestPackages.files()), origin = Origin.BUNDLED).trust.privileged)
+    }
+
+    @Test fun tamperedOrExtraFilesAreRefused() {
+        val key = TestPackages.keyPair()
+        val trust = TestPackages.trust(key)
+        assertTrue("digest" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, TestPackages.files(), key, tamper = mapOf("main.lua" to "os.exit()")), trust = trust) })
+        assertTrue("not listed" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, TestPackages.files(), key, tamper = mapOf("extra.lua" to "x")), trust = trust) })
+        val other = TestPackages.keyPair()
+        val forged = TestPackages.dlc(tmp.root, TestPackages.files(), other)
+        assertTrue("unknown key" in rejects<PackageException> { verify(forged, trust = trust) })
+    }
+
+    @Test fun privilegedPermissionsNeedAPrivilegedSigner() {
+        val key = TestPackages.keyPair()
+        val files = TestPackages.files(TestPackages.manifest(extra = """, "permissions": ["process.native"]"""))
+        assertTrue("privileged" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, files, key), trust = TestPackages.trust(key)) })
+        assertTrue(verify(TestPackages.dlc(tmp.root, files, key), trust = TestPackages.trust(key, privileged = true)).trust.privileged)
+        assertTrue("privileged" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, files, key), dev = true) })
+    }
+
+    @Test fun filesTheManifestNamesMustExist() {
+        val files = TestPackages.files(TestPackages.manifest(extra = """, "icon": "assets/icon.png""""))
+        assertTrue("assets/icon.png" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, files), origin = Origin.BUNDLED) })
+    }
+
+    @Test fun archivesCannotEscapeOrCollide() {
+        for (name in listOf("../evil.lua", "/abs.lua", "a/../../b.lua", "a\\b.lua", ".hidden")) {
+            val f = File(tmp.root, "bad-${name.hashCode()}.dlc").also { TestPackages.zip(it, mapOf(name to "x")) }
+            rejects<ArchiveException> { Archive.extract(f, tmp.newFolder()) }
+        }
+        val dup = File(tmp.root, "dup.dlc").also { TestPackages.zip(it, mapOf("Main.lua" to "a", "main.lua" to "b")) }
+        assertTrue("twice" in rejects<ArchiveException> { Archive.extract(dup, tmp.newFolder()) })
+        val big = File(tmp.root, "big.dlc").also { TestPackages.zip(it, mapOf("a.txt" to "x".repeat(5000))) }
+        rejects<ArchiveException> { Archive.extract(big, tmp.newFolder(), ArchiveLimits(maxTotalBytes = 1000)) }
+        val ok = Archive.extract(File(tmp.root, "ok.dlc").also { TestPackages.zip(it, mapOf("ui/main.json" to "{}")) }, tmp.newFolder())
+        assertNotNull(ok.file("ui/main.json"))
+    }
+
+    @Test fun updatesKeepTheirSigner() {
+        val a = Trust(Origin.IMPORTED, "a", null, trusted = true, privileged = false)
+        val b = Trust(Origin.IMPORTED, "b", null, trusted = true, privileged = false)
+        val bundled = Trust(Origin.BUNDLED, null, null, trusted = true, privileged = true)
+        assertTrue(PackageVerifier.mayUpdate(a, a, developerMode = false))
+        assertFalse(PackageVerifier.mayUpdate(a, b, developerMode = false))
+        assertTrue(PackageVerifier.mayUpdate(bundled, b, developerMode = false))
+        assertTrue(PackageVerifier.mayUpdate(a, bundled, developerMode = false))
+    }
+}
