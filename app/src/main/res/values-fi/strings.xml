@@ -4668,7 +4668,6 @@
     <string name="decky_store_download_failed">Lataus epäonnistui: %1$s</string>
     <string name="decky_store_remove_failed">Laajennuksen poisto epäonnistui</string>
     <string name="rail_storage">Tallennustila</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Latausasetukset</string>
     <string name="dev_tools_title">Kehittäjätyökalut</string>
     <string name="dev_tools_show">Näytä kehittäjätyökalut</string>

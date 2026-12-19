@@ -33,6 +33,12 @@ interface PluginHost {
 
     /** Runs after [DroidDeckPlugin.stop], newest first; the place to unregister callbacks. */
     fun onStop(cleanup: () -> Unit)
+
+    /**
+     * Runs if the app is about to die of an uncaught exception, before Android's handler, while this instance lives;
+     * for ending child processes that would otherwise outlive the app.
+     */
+    fun onCrash(cleanup: () -> Unit)
 }
 
 /** A stored value scoped to the plugin. Reading [value] in a composable observes it. */

@@ -21,7 +21,7 @@ class SyncthingService : Service() {
             ACTION_PAUSE -> Syncthing.setPaused(this, !Syncthing.userPaused)
             ACTION_OFF -> { Syncthing.setEnabled(this, false); return START_NOT_STICKY }
         }
-        if (!SyncPrefs.enabled(this) || SyncPrefs.runMode(this) != SyncPrefs.RUN_BACKGROUND) {
+        if (!Syncthing.attached || !SyncPrefs.enabled(this) || SyncPrefs.runMode(this) != SyncPrefs.RUN_BACKGROUND) {
             stopSelf()
             return START_NOT_STICKY
         }

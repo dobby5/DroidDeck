@@ -4638,7 +4638,6 @@
     <string name="decky_store_download_failed">Tidak dapat mengunduh %1$s</string>
     <string name="decky_store_remove_failed">Tidak dapat menghapus plugin</string>
     <string name="rail_storage">Penyimpanan</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Setelan unduhan</string>
     <string name="dev_tools_title">Alat pengembang</string>
     <string name="dev_tools_show">Tampilkan alat pengembang</string>

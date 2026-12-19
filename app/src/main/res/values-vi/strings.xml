@@ -4637,7 +4637,6 @@
     <string name="decky_store_download_failed">Không tải được %1$s</string>
     <string name="decky_store_remove_failed">Không gỡ được tiện ích</string>
     <string name="rail_storage">Lưu trữ</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Cài đặt tải xuống</string>
     <string name="dev_tools_title">Công cụ nhà phát triển</string>
     <string name="dev_tools_show">Hiện công cụ nhà phát triển</string>

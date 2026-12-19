@@ -4637,7 +4637,6 @@
     <string name="decky_store_download_failed">ดาวน์โหลด %1$s ไม่ได้</string>
     <string name="decky_store_remove_failed">นำปลั๊กอินออกไม่ได้</string>
     <string name="rail_storage">พื้นที่จัดเก็บ</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">การตั้งค่าดาวน์โหลด</string>
     <string name="dev_tools_title">เครื่องมือนักพัฒนา</string>
     <string name="dev_tools_show">แสดงเครื่องมือนักพัฒนา</string>

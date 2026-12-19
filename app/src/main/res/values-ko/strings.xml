@@ -4637,7 +4637,6 @@
     <string name="decky_store_download_failed">%1$s을(를) 다운로드하지 못했습니다</string>
     <string name="decky_store_remove_failed">플러그인을 제거하지 못했습니다</string>
     <string name="rail_storage">저장 공간</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">다운로드 설정</string>
     <string name="dev_tools_title">개발자 도구</string>
     <string name="dev_tools_show">개발자 도구 표시</string>

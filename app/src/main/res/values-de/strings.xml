@@ -4668,7 +4668,6 @@
     <string name="decky_store_download_failed">%1$s konnte nicht heruntergeladen werden</string>
     <string name="decky_store_remove_failed">Plugin konnte nicht entfernt werden</string>
     <string name="rail_storage">Speicher</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Download-Einstellungen</string>
     <string name="dev_tools_title">Entwicklertools</string>
     <string name="dev_tools_show">Entwicklertools anzeigen</string>

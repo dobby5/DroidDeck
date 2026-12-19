@@ -4707,7 +4707,6 @@
     <string name="decky_store_download_failed">Impossible de télécharger %1$s</string>
     <string name="decky_store_remove_failed">Impossible de retirer le plugin</string>
     <string name="rail_storage">Stockage</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Paramètres de téléchargement</string>
     <string name="dev_tools_title">Outils développeur</string>
     <string name="dev_tools_show">Afficher les outils développeur</string>

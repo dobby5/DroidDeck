@@ -1,0 +1,9 @@
+apply from: rootProject.file('gradle/droiddeck-module.gradle')
+
+android {
+    namespace 'com.droiddeck.plugins.syncthing'
+}
+
+dependencies {
+    implementation project(':plugin-api')
+}

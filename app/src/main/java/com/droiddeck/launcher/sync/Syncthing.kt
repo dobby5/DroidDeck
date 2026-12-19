@@ -1,12 +1,9 @@
 package com.droiddeck.launcher.sync
 
-import android.app.Activity
-import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -70,7 +67,6 @@ object Syncthing {
     @Volatile private var api: SyncthingApi? = null
     @Volatile private var generation = 0
     @Volatile private var onWifi = true
-    private var visible = 0
     private var foreground = false
     private val watchers = AtomicInteger()
     private val pauseFailures = AtomicInteger()
@@ -89,41 +85,55 @@ object Syncthing {
 
     fun guard(context: Context) = SyncthingGuard(folderRoot(context), storageRoots(context), listOf(home(context)))
 
-    fun init(application: Application) {
-        app = application.applicationContext
+    /** Set while the Syncthing plugin is on; without it nothing starts, whatever SyncPrefs.enabled says. */
+    @Volatile var attached = false
+        private set
+    private var network: ConnectivityManager.NetworkCallback? = null
+
+    /** Starts following the run mode, Wi-Fi and the launcher's visibility; the plugin calls it each time it turns on. */
+    fun attach(context: Context) {
+        app = context.applicationContext
+        if (attached) return
+        attached = true
         userPaused = SyncPrefs.userPaused(app)
         enabled = SyncPrefs.enabled(app)
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { process?.destroyForcibly() }
-            previous?.uncaughtException(thread, error) ?: Runtime.getRuntime().halt(2)
-        }
-        application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: Activity) {
-                visible++
-                main.removeCallbacks(leaveForeground)
-                if (!foreground) { foreground = true; evaluate() }
-            }
-            override fun onActivityStopped(activity: Activity) {
-                visible = (visible - 1).coerceAtLeast(0)
-                if (visible == 0) main.postDelayed(leaveForeground, GRACE_MS)
-            }
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-            override fun onActivityResumed(activity: Activity) {}
-            override fun onActivityPaused(activity: Activity) {}
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-            override fun onActivityDestroyed(activity: Activity) {}
-        })
         val connectivity = app.getSystemService(ConnectivityManager::class.java)
         onWifi = connectivity?.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }?.let(::isWifi) ?: false
-        runCatching {
-            connectivity?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { networkChanged(isWifi(caps)) }
-                override fun onLost(network: Network) { networkChanged(false) }
-            })
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { networkChanged(isWifi(caps)) }
+            override fun onLost(network: Network) { networkChanged(false) }
         }
+        if (runCatching { connectivity?.registerDefaultNetworkCallback(callback) }.isSuccess) network = callback
         evaluate()
     }
+
+    /** The launcher came to the front or left it; leaving counts after a grace period. */
+    fun foreground(on: Boolean) {
+        if (on) {
+            main.removeCallbacks(leaveForeground)
+            if (!foreground) { foreground = true; evaluate() }
+        } else main.postDelayed(leaveForeground, GRACE_MS)
+    }
+
+    /**
+     * Stops the service and the native process and unregisters every callback, on the main thread; [awaitStopped]
+     * waits for the process. The identity, folders and settings stay for the next [attach].
+     */
+    fun detach(context: Context) {
+        attached = false
+        main.removeCallbacks(leaveForeground)
+        foreground = false
+        network?.let { cb -> runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        network = null
+        SyncthingService.stop(context.applicationContext)
+        stop()
+    }
+
+    /** Blocks until the stop [detach] asked for has run; true when no process is left. */
+    fun awaitStopped(): Boolean = worker.submit<Boolean> { process == null }.get()
+
+    /** Ends the native process at once; for the app's crash handler. */
+    fun kill() { runCatching { process?.destroyForcibly() } }
 
     private fun isWifi(caps: NetworkCapabilities) =
         caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
@@ -136,6 +146,7 @@ object Syncthing {
 
     fun evaluate() {
         if (Looper.myLooper() != Looper.getMainLooper()) { main.post { evaluate() }; return }
+        if (!attached) return
         val enabled = SyncPrefs.enabled(app)
         val background = SyncPrefs.runMode(app) == SyncPrefs.RUN_BACKGROUND
         if (enabled && background) SyncthingService.start(app) else SyncthingService.stop(app)

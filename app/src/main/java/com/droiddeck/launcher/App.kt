@@ -91,7 +91,6 @@ class App : Application(), coil.ImageLoaderFactory {
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.gamejolt.GameJoltBackend)
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.humble.HumbleBackend)
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.xbox.XboxBackend)
-        com.droiddeck.launcher.sync.Syncthing.init(this)
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.battlenet.BattleNetBackend)
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.ubisoft.UbisoftBackend)
         com.droiddeck.launcher.stores.ea.EaBackend.app = this

@@ -4668,7 +4668,6 @@
     <string name="decky_store_download_failed">%1$s डाउनलोड नहीं हो सका</string>
     <string name="decky_store_remove_failed">प्लगइन हटाया नहीं जा सका</string>
     <string name="rail_storage">स्टोरेज</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">डाउनलोड सेटिंग</string>
     <string name="dev_tools_title">डेवलपर टूल्स</string>
     <string name="dev_tools_show">डेवलपर टूल्स दिखाएं</string>

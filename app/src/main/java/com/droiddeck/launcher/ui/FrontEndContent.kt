@@ -288,10 +288,6 @@ private fun Content(
         StorageTabPage(s, a, modifier.padding(horizontal = padH).padding(top = padV))
         return
     }
-    if (selected == "sync") {
-        SyncTabPage(s, modifier.padding(horizontal = padH).padding(top = padV))
-        return
-    }
     if (selected == "npu") {
         NpuTabPage(s, a, modifier.padding(horizontal = padH).padding(top = padV))
         return

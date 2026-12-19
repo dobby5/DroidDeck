@@ -4637,7 +4637,6 @@
     <string name="decky_store_download_failed">Tidak dapat memuat turun %1$s</string>
     <string name="decky_store_remove_failed">Tidak dapat mengalih keluar pemalam</string>
     <string name="rail_storage">Storan</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Tetapan muat turun</string>
     <string name="dev_tools_title">Alat pembangun</string>
     <string name="dev_tools_show">Tunjuk alat pembangun</string>

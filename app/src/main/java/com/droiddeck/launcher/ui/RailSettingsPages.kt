@@ -70,7 +70,7 @@ internal fun SyncTabPage(s: FrontEndState, modifier: Modifier) {
         return
     }
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        PageHeader(stringResource(R.string.rail_sync))
+        PageHeader(stringResource(com.droiddeck.plugins.syncthing.R.string.rail_sync))
         SyncPanel(host, s.ready && !s.busy && !s.removalPending) { advanced = true }
     }
 }

@@ -4668,7 +4668,6 @@
     <string name="decky_store_download_failed">Kunne ikke laste ned %1$s</string>
     <string name="decky_store_remove_failed">Kunne ikke fjerne pluginen</string>
     <string name="rail_storage">Lagring</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Nedlastingsinnstillinger</string>
     <string name="dev_tools_title">Utviklerverktøy</string>
     <string name="dev_tools_show">Vis utviklerverktøy</string>

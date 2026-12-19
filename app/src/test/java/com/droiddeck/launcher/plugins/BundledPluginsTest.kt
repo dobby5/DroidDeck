@@ -59,26 +59,50 @@ class BundledPluginsTest {
         override fun stopped(context: Context) { calls += "stopped" }
     }
 
+    private class Sync : com.droiddeck.plugins.syncthing.SyncthingFeature {
+        val calls = mutableListOf<String>()
+        var exits = true
+        override val needsAttention = true
+        override fun attach(context: Context) { calls += "attach" }
+        override fun foreground(on: Boolean) { calls += "foreground $on" }
+        override fun detach(context: Context) { calls += "detach" }
+        override fun awaitStopped(): Boolean { calls += "await"; return exits }
+        override fun kill() { calls += "kill" }
+        override fun open() { calls += "open" }
+        @Composable override fun Page(modifier: Modifier) {}
+    }
+
     private val music = Music()
+    private val sync = Sync()
     private val emulators = Emulators()
     private val recomps = Recomps()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** Lets a stop that waits on another thread finish. */
+    private fun settle(id: String) {
+        val end = System.currentTimeMillis() + 5_000
+        while (PluginRegistry.status(id).phase == PluginPhase.STOPPING && System.currentTimeMillis() < end) {
+            Thread.sleep(10)
+            idle()
+        }
+    }
+
     @Before fun install() {
         ctx.getSharedPreferences(PluginGate.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        PluginRegistry.install(ctx, listOf(emulatorsDescriptor { emulators }, recompsDescriptor { recomps }, com.droiddeck.plugins.music.musicDescriptor { music }))
+        PluginRegistry.install(ctx, listOf(emulatorsDescriptor { emulators }, recompsDescriptor { recomps }, com.droiddeck.plugins.music.musicDescriptor { music },
+            com.droiddeck.plugins.syncthing.syncthingDescriptor { sync }))
         idle()
     }
 
     @After fun tearDown() = PluginRegistry.uninstall()
 
-    @Test fun theCatalogIsValidAndStartsBothByDefault() {
+    @Test fun theCatalogIsValidAndInOrder() {
         PluginRegistry.uninstall()
-        PluginRegistry.install(ctx, BundledPlugins.descriptors)
+        installBundledPlugins(ctx)
         assertTrue(PluginRegistry.slots.all { it.rejected == null })
-        assertEquals(listOf(EMULATORS_ID, RECOMPS_ID, "music", "example"), PluginRegistry.slots.map { it.descriptor.id })
-        assertEquals(listOf("recomps", "soundtracks", "hello"), PluginRegistry.tabs.map { it.route })
+        assertEquals(listOf(EMULATORS_ID, RECOMPS_ID, "music", "syncthing", "example"), PluginRegistry.slots.map { it.descriptor.id })
+        assertEquals(listOf("recomps", "soundtracks", "sync", "hello"), PluginRegistry.tabs.map { it.route })
     }
 
     @Test fun emulatorsOwnTheirRoutesSettingsAndDownloads() {
@@ -119,6 +143,27 @@ class BundledPluginsTest {
         assertFalse(com.droiddeck.plugins.music.musicEnabled(ctx))
         assertFalse(PluginRegistry.routeLive("soundtracks"))
         assertEquals("soundtracks", PluginRoutes.entry(PluginRegistry.descriptor("music")!!))
+    }
+
+    @Test fun syncthingFollowsTheLauncherUntilItsProcessHasExited() {
+        assertEquals(listOf("attach", "foreground false"), sync.calls)
+        assertTrue(PluginRegistry.page("sync")!!.badge())
+        assertEquals("storage", PluginRegistry.tabs.first { it.route == "sync" }.after)
+        assertTrue(PluginRegistry.intercept(com.droiddeck.plugins.syncthing.SYNC_NAV))
+        assertEquals("open", sync.calls.last())
+
+        PluginRegistry.setEnabled("syncthing", false)
+        settle("syncthing")
+        assertEquals(listOf("detach", "await"), sync.calls.takeLast(2))
+        assertEquals(PluginPhase.OFF, PluginRegistry.status("syncthing").phase)
+        assertFalse(PluginRegistry.routeLive("sync"))
+    }
+
+    @Test fun aSyncthingThatWillNotExitLeavesThePluginInError() {
+        sync.exits = false
+        PluginRegistry.setEnabled("syncthing", false)
+        settle("syncthing")
+        assertEquals(PluginPhase.ERROR, PluginRegistry.status("syncthing").phase)
     }
 
     @Test fun recompsRowsOpenTheirPortAndShowTheBadge() {

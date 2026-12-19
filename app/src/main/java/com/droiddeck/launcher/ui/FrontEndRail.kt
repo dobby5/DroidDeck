@@ -61,7 +61,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -212,7 +211,6 @@ private fun coreLabelIcon(key: String): Pair<Int, ImageVector> = when (key) {
     "android-apps" -> R.string.rail_apps to Icons.Filled.Apps
     "setup" -> R.string.rail_setup to Icons.Filled.Settings
     "storage" -> R.string.rail_storage to Icons.Filled.SdStorage
-    "sync" -> R.string.rail_sync to Icons.Filled.Sync
     "decky" -> R.string.rail_decky to DeckyIcon
     "boot-movies" -> R.string.rail_boot_movies to Icons.Filled.Movie
     "npu" -> R.string.rail_npu to Icons.Filled.Memory
@@ -227,7 +225,6 @@ internal fun setupNeedsAttention(s: FrontEndState): Boolean = !s.ready || (s.ava
 
 internal fun railBadge(s: FrontEndState, key: String, setupNeedsAttention: Boolean = setupNeedsAttention(s)): Boolean = when (key) {
     "setup" -> setupNeedsAttention
-    "sync" -> com.droiddeck.launcher.sync.Syncthing.needsAttention
     "updates" -> s.updates.hasUpdate
     NavTabs.MORE -> NavTabs.more(s).any { it != NavTabs.MORE && railBadge(s, it, setupNeedsAttention) }
     else -> com.droiddeck.launcher.plugins.PluginRegistry.page(key)?.badge?.invoke() ?: false

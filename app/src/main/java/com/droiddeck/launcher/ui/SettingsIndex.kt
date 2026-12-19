@@ -126,7 +126,7 @@ internal object SettingsIndex {
         s(SettingsSection.CONTROLLER, R.string.setup_tab_controller, "gamepad", "buttons", "mapping", "profile", "remap"),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_storage, tab = "storage", words = listOf("sd card", "space", "uninstall", "disk")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_shared_mount, tab = "storage", words = listOf("sdcard", "mount", "privacy", "files")),
-        SettingsEntry(SettingsPlace.TAB, R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves")),
+        SettingsEntry(SettingsPlace.TAB, com.droiddeck.plugins.syncthing.R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves"), plugin = "syncthing"),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_decky, tab = "decky", words = listOf("plugins", "plugin store", "homebrew", "loader")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_companions, tab = COMPANIONS_TAB, words = listOf("dual screen", "bottom screen", "companion", "ddcompanion", "mods")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_nexus, tab = NEXUS_TAB, words = listOf("nexus", "nexusmods", "mods", "mod manager", "skse", "smapi", "plugins")),
@@ -216,11 +216,13 @@ internal object SettingsIndex {
             d.search.map { SettingsEntry(SettingsPlace.SETTINGS, it.title, section = section, words = it.words, plugin = d.id) }
     }
 
-    /** The core entries with [descriptors]' entries before Developer; [live] drops those of plugins that are off. */
+    /** The core entries with [descriptors]' entries before Developer; [live] drops the entries of plugins that are off. */
     fun catalog(descriptors: List<com.droiddeck.plugin.PluginDescriptor>, live: (String) -> Boolean = { true }): List<SettingsEntry> {
-        val plugins = pluginEntries(descriptors).filter { e -> e.plugin == null || live(e.plugin) }
-        val at = entries.indexOfFirst { it.section == SettingsSection.DEVELOPER }.takeIf { it >= 0 } ?: entries.size
-        return entries.subList(0, at) + plugins + entries.subList(at, entries.size)
+        val shown: (SettingsEntry) -> Boolean = { e -> e.plugin == null || live(e.plugin) }
+        val plugins = pluginEntries(descriptors).filter(shown)
+        val core = entries.filter(shown)
+        val at = core.indexOfFirst { it.section == SettingsSection.DEVELOPER }.takeIf { it >= 0 } ?: core.size
+        return core.subList(0, at) + plugins + core.subList(at, core.size)
     }
 
     /** What search finds now: plugin settings only while their plugin is active. */

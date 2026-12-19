@@ -37,6 +37,11 @@ class SettingsMapTest {
 
     private fun text(id: Int): String = strings.getValue(names.getValue(id))
 
+    // No plugin is installed here, so a plugin's tab takes its title from the bundled catalog.
+    private fun within(e: SettingsEntry): Int? =
+        e.tab?.let { t -> com.droiddeck.launcher.plugins.BundledPlugins.descriptors.flatMap { it.tabs }.firstOrNull { it.route == t }?.title }
+            ?: e.within
+
     private fun render(): String = buildString {
         appendLine("# Where settings live")
         appendLine()
@@ -50,7 +55,7 @@ class SettingsMapTest {
             appendLine("| Setting | Where | Also matches |")
             appendLine("| --- | --- | --- |")
             entries.forEach { e ->
-                val where = listOfNotNull(text(place.title), e.within?.let(::text)).joinToString(" › ") +
+                val where = listOfNotNull(text(place.title), within(e)?.let(::text)).joinToString(" › ") +
                     (e.section?.let { " (`droiddeck://settings/${it.key}`)" } ?: "")
                 appendLine("| ${text(e.title)} | $where | ${e.words.joinToString(", ")} |")
             }
@@ -61,7 +66,7 @@ class SettingsMapTest {
     @Test
     fun everyIndexedStringExists() {
         catalog.forEach { e ->
-            listOfNotNull(e.title, e.within).forEach { id -> assertTrue("missing string $id", names[id] in strings) }
+            listOfNotNull(e.title, within(e)).forEach { id -> assertTrue("missing string $id", names[id] in strings) }
         }
         sections.forEach { assertTrue(names[it.title] in strings) }
     }

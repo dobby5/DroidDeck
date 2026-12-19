@@ -4750,7 +4750,6 @@
     <string name="decky_store_download_failed">Не вдалося завантажити %1$s</string>
     <string name="decky_store_remove_failed">Не вдалося видалити плагін</string>
     <string name="rail_storage">Сховище</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Налаштування завантажень</string>
     <string name="dev_tools_title">Інструменти розробника</string>
     <string name="dev_tools_show">Показати інструменти розробника</string>

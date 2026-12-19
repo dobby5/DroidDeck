@@ -4709,7 +4709,6 @@
     <string name="decky_store_download_failed">Nu s-a putut descărca %1$s</string>
     <string name="decky_store_remove_failed">Nu s-a putut elimina pluginul</string>
     <string name="rail_storage">Stocare</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Setări de descărcare</string>
     <string name="dev_tools_title">Instrumente pentru dezvoltatori</string>
     <string name="dev_tools_show">Afișează instrumentele pentru dezvoltatori</string>

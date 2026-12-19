@@ -4641,7 +4641,6 @@
     <string name="decky_store_download_failed">無法下載 %1$s</string>
     <string name="decky_store_remove_failed">無法移除此外掛</string>
     <string name="rail_storage">儲存空間</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">下載設定</string>
     <string name="dev_tools_title">開發人員工具</string>
     <string name="dev_tools_show">顯示開發人員工具</string>

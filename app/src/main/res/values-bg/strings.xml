@@ -4668,7 +4668,6 @@
     <string name="decky_store_download_failed">Изтеглянето на %1$s не бе успешно</string>
     <string name="decky_store_remove_failed">Плъгинът не можа да бъде премахнат</string>
     <string name="rail_storage">Хранилище</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Настройки на изтеглянията</string>
     <string name="dev_tools_title">Инструменти за разработчици</string>
     <string name="dev_tools_show">Показване на инструментите за разработчици</string>

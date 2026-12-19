@@ -548,7 +548,6 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
             // A page open over the rail (Components, Performance) would keep covering the NPU tab.
             "npu", "updates" -> { if (s.pageKey != null) a.onPageBack(); selected = target }
             "setup:launcher" -> { SetupTabs.openLauncher = true; selected = "setup" }
-            com.droiddeck.launcher.sync.SyncthingService.NAV -> com.droiddeck.launcher.sync.Syncthing.requestOpen()
             "setup:integration" -> { SetupTabs.openOverview = true; selected = "setup" }
             "settings" -> { SetupTabs.openSection = SettingsSection.OVERVIEW; selected = "setup" }
             in SettingsSection.entries.map { "settings:${it.key}" } -> { SetupTabs.openSection = SettingsSection.of(target.removePrefix("settings:")) ?: SettingsSection.OVERVIEW; selected = "setup" }

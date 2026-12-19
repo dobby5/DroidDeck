@@ -4668,7 +4668,6 @@
     <string name="decky_store_download_failed">Δεν κατέστη δυνατή η λήψη του %1$s</string>
     <string name="decky_store_remove_failed">Δεν κατέστη δυνατή η αφαίρεση του πρόσθετου</string>
     <string name="rail_storage">Αποθηκευτικός χώρος</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Ρυθμίσεις λήψης</string>
     <string name="dev_tools_title">Εργαλεία προγραμματιστή</string>
     <string name="dev_tools_show">Εμφάνιση εργαλείων προγραμματιστή</string>

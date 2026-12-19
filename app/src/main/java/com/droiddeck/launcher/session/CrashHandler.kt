@@ -9,9 +9,18 @@ import java.io.StringWriter
 object CrashHandler {
     private const val TAG = "CrashHandler"
 
+    private val cleanups = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    /** Runs [cleanup] first when the app crashes; the returned function takes it back out. */
+    fun onCrash(cleanup: () -> Unit): () -> Unit {
+        cleanups += cleanup
+        return { cleanups.remove(cleanup) }
+    }
+
     fun install(context: Context) {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            cleanups.forEach { runCatching { it() } }
             try {
                 Log.e(TAG, "uncaught on ${thread.name}", error)
                 if (QuestExperimental.isSupported()) runCatching {

@@ -4668,7 +4668,6 @@
     <string name="decky_store_download_failed">%1$s indirilemedi</string>
     <string name="decky_store_remove_failed">Eklenti kaldırılamadı</string>
     <string name="rail_storage">Depolama</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">İndirme ayarları</string>
     <string name="dev_tools_title">Geliştirici araçları</string>
     <string name="dev_tools_show">Geliştirici araçlarını göster</string>

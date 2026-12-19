@@ -4637,7 +4637,6 @@
     <string name="decky_store_download_failed">%1$s をダウンロードできませんでした</string>
     <string name="decky_store_remove_failed">プラグインを削除できませんでした</string>
     <string name="rail_storage">ストレージ</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">ダウンロード設定</string>
     <string name="dev_tools_title">開発者ツール</string>
     <string name="dev_tools_show">開発者ツールを表示</string>

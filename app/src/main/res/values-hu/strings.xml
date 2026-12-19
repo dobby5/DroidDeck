@@ -4668,7 +4668,6 @@
     <string name="decky_store_download_failed">Nem sikerült letölteni: %1$s</string>
     <string name="decky_store_remove_failed">Nem sikerült eltávolítani a bővítményt</string>
     <string name="rail_storage">Tárhely</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">Letöltési beállítások</string>
     <string name="dev_tools_title">Fejlesztői eszközök</string>
     <string name="dev_tools_show">Fejlesztői eszközök megjelenítése</string>

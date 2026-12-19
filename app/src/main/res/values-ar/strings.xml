@@ -4832,7 +4832,6 @@
     <string name="decky_store_download_failed">تعذّر تنزيل %1$s</string>
     <string name="decky_store_remove_failed">تعذّرت إزالة الإضافة</string>
     <string name="rail_storage">التخزين</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">إعدادات التنزيل</string>
     <string name="dev_tools_title">أدوات المطوّرين</string>
     <string name="dev_tools_show">إظهار أدوات المطوّرين</string>

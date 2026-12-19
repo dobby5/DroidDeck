@@ -4641,7 +4641,6 @@
     <string name="decky_store_download_failed">无法下载 %1$s</string>
     <string name="decky_store_remove_failed">无法移除该插件</string>
     <string name="rail_storage">存储</string>
-    <string name="rail_sync">Syncthing</string>
     <string name="downloads_settings">下载设置</string>
     <string name="dev_tools_title">开发者工具</string>
     <string name="dev_tools_show">显示开发者工具</string>

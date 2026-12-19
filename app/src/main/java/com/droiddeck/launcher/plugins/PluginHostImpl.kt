@@ -136,6 +136,11 @@ internal class PluginHostImpl(
         if (finished) runCatching(cleanup) else synchronized(cleanups) { cleanups.addLast(cleanup) }
     }
 
+    override fun onCrash(cleanup: () -> Unit) {
+        if (finished) return
+        onStop(com.droiddeck.launcher.session.CrashHandler.onCrash(cleanup))
+    }
+
     private inner class StoredValue<T>(private val key: String, initial: T, private val write: SharedPreferences.Editor.(String, T) -> Unit) : PluginValue<T> {
         private val state = mutableStateOf(initial)
         override var value: T

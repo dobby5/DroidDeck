@@ -79,6 +79,7 @@ class RecordingHost(override val id: String, private val stored: MutableMap<Stri
 
     override fun dataDir(): File = File(context.filesDir, "plugins/$id")
     override fun onStop(cleanup: () -> Unit) {}
+    override fun onCrash(cleanup: () -> Unit) {}
 }
 
 @RunWith(RobolectricTestRunner::class)
