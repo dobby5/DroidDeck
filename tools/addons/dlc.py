@@ -1016,6 +1016,26 @@ def prepare(folder: Path) -> dict:
     return manifest
 
 
+# Regular expression syntax that Node accepts and Rhino 1.7.15 does not: such a script passes `dlc.py test` and then fails
+# in DroidDeck. A heuristic over the compiled JavaScript; strings that merely contain these characters are flagged too.
+RHINO_REGEX = [
+    (re.compile(r"\(\?<[=!]"), "lookbehind ((?<= and (?<!)"),
+    (re.compile(r"\(\?<[A-Za-z_]|\\k<"), "named groups"),
+    (re.compile(r"(?<![\w$)\]\s])\s*/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/[dgims]*[uy][dgimsuy]*\b"), "the u and y flags"),
+    (re.compile(r"new RegExp\([^;\n]*,\s*[\"'][a-z]*[uy]"), "the u and y flags"),
+]
+
+
+def rhino_problems(files) -> list[str]:
+    problems = []
+    for f in files:
+        for n, line in enumerate(Path(f).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for pattern, what in RHINO_REGEX:
+                if pattern.search(line):
+                    problems.append(f"{f}:{n}: DroidDeck's script engine does not support {what} in regular expressions")
+    return problems
+
+
 def build(folder: Path):
     """Compiles src/ into scripts/ and removes what an earlier build left there that this one did not write."""
     manifest = prepare(folder)
@@ -1040,6 +1060,9 @@ def build(folder: Path):
     entry = manifest.get("entryPoint")
     if isinstance(entry, str) and not (folder / entry).is_file():
         raise DlcError(f"{folder}: the build wrote no {entry}; src/ needs the module it is compiled from")
+    problems = rhino_problems(sorted(scripts.rglob("*.js")))
+    if problems:
+        raise DlcError("\n".join(problems))
 
 
 TEST_BUILD = ".droiddeck/test-build"
@@ -1065,6 +1088,9 @@ def run_tests(folder: Path) -> int:
         print((r.stdout + r.stderr).strip())
     if r.returncode != 0:
         raise DlcError(f"{folder}: the TypeScript compiler reported errors")
+    problems = rhino_problems(sorted((out / "src").rglob("*.js")))
+    if problems:
+        raise DlcError("\n".join(problems))
     return subprocess.run([command[0], str(TOOLS / "testing/runner.js"), str(out), str(folder / MANIFEST_FILE)]).returncode
 
 

@@ -203,6 +203,14 @@ class ToolTest(unittest.TestCase):
         (folder / "tests/broken.test.ts").write_text('test("typed", () => { const n: number = "x"; });\n', encoding="utf-8")
         self.assertEqual(run_quiet("test", folder)[0], 1)
 
+    def test_regular_expressions_rhino_lacks_are_reported(self):
+        folder = self.new()
+        js = folder / "x.js"
+        js.write_text("var a = /(?<![0-9])1/;\nvar b = /(?<y>1)/;\nvar c = /1/u;\nvar d = x / y / u;\nvar e = /(?:1|2)/g;\n", encoding="utf-8")
+        problems = dlc.rhino_problems([js])
+        self.assertEqual([1, 2, 3], [int(p.split(":")[-2]) for p in problems])
+        self.assertIn("lookbehind", problems[0])
+
     def test_game_actions_need_an_export_and_library_read(self):
         base = {"id": "com.example.a", "name": "A", "version": "1.0.0", "apiVersion": 1, "entryPoint": "scripts/main.js"}
         self.assertIn("gameActions must name a function listed under exports", dlc.check_manifest({**base, "gameActions": "actions"}))

@@ -178,7 +178,7 @@ Use `JSON` for encoding and `Date.now()` for the clock.
 Scripts run on Rhino 1.7.15. `tsc` lowers classes, `async`/`await`, destructuring, spread, and `for…of` to ES5, so all of them work. `tsconfig.base.json` lists only the built-ins Rhino has.
 
 - **Available:** ES2015 apart from the exceptions below, plus `includes`, `Object.values`, `Object.entries`, `padStart`, `Promise.prototype.finally`, `flat`, `Object.fromEntries`, `trimStart`, `Promise.allSettled`, `replaceAll`, `at`, and `Object.hasOwn`.
-- **Missing:** `Proxy`, `Reflect`, the `y` and `u` regular expression flags, `matchAll`, `Promise.any`, `WeakRef`, `findLast`, and `Intl`.
+- **Missing:** `Proxy`, `Reflect`, lookbehind (`(?<=`, `(?<!`), named groups and the `y` and `u` flags in regular expressions, `matchAll`, `Promise.any`, `WeakRef`, `findLast`, and `Intl`. Node, where tests run, has these, so `dlc.py build` and `dlc.py test` refuse scripts whose regular expressions use them.
 
 An add-on imports only its own modules, by relative path. npm packages are not bundled.
 
