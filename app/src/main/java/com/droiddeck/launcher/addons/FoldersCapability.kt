@@ -1,0 +1,171 @@
+package com.droiddeck.launcher.addons
+
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import com.droiddeck.addons.runtime.AddonContext
+import com.droiddeck.addons.runtime.AddonInstance
+import com.droiddeck.addons.runtime.Capability
+import com.droiddeck.addons.runtime.HostCall
+import com.droiddeck.addons.runtime.objectArg
+import com.droiddeck.addons.runtime.stringArg
+import com.droiddeck.addons.runtime.text
+import com.droiddeck.addons.script.ScriptError
+import com.droiddeck.launcher.files.AllFilesAccess
+import com.droiddeck.launcher.files.FolderCopy
+import com.droiddeck.launcher.stores.download.DownloadVerb
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+
+/**
+ * `app.folders`, permission `folders`: files outside the add-on's own, in folders the user confirmed in a launcher
+ * dialog or game folders `app.library` reported. Paths are absolute; each is checked against [FolderGrants].
+ */
+internal class FoldersCapability(
+    private val context: Context,
+    private val storageRoot: () -> File = { Environment.getExternalStorageDirectory() },
+    private val ask: (AddonPrompts.Folder) -> Unit = AddonPrompts::ask,
+) : Capability {
+    override val name = "folders"
+
+    private val io = Executors.newFixedThreadPool(2) { r -> Thread(r, "addon-folders").apply { isDaemon = true } }
+
+    override fun functions(addon: AddonContext): Map<String, HostCall> {
+        val grants = FolderGrants.of(addon)
+        fun path(args: List<Any?>, i: Int, call: String): File {
+            addon.require("folders")
+            return grants.resolve(args.stringArg(i, call), call)
+        }
+        fun later(block: () -> Any?): HostCall = HostCall.Later { _, result -> io.execute { result(runCatching(block)) } }
+        return mapOf(
+            "granted" to HostCall.Now { addon.require("folders"); grants.roots() },
+            "storageRoot" to HostCall.Now { storageRoot().path },
+            "pick" to HostCall.Later { args, result ->
+                addon.require("folders")
+                val options = args.getOrNull(0) as? Map<*, *> ?: emptyMap<String, Any?>()
+                val title = (options["title"] as? String)?.trim()?.take(200)?.ifEmpty { null }
+                val suggested = (options["suggested"] as? String)?.let { suggestion(it) }
+                val name = (addon as? AddonInstance)?.resolve(addon.manifest.name) ?: addon.manifest.name
+                lateinit var request: AddonPrompts.Folder
+                request = AddonPrompts.Folder(name, title, suggested) { dir ->
+                    if (dir == null || !addon.active) return@Folder result(Result.success(null))
+                    val picked = runCatching { pickable(dir) }
+                    picked.getOrNull()?.let { grants.allow(it, keep = true) }
+                    result(picked.map { it.path })
+                }
+                addon.onStop { AddonPrompts.drop(request) }
+                ask(request)
+            },
+            "release" to HostCall.Now { args -> addon.require("folders"); grants.release(args.stringArg(0, "folders.release")) },
+            "stat" to HostCall.Now { args -> stat(path(args, 0, "folders.stat")) },
+            "writable" to HostCall.Now { args -> writable(path(args, 0, "folders.writable")) },
+            "locate" to HostCall.Later { args, result ->
+                val dir = path(args, 0, "folders.locate")
+                val name = args.stringArg(1, "folders.locate")
+                io.execute { result(runCatching { FolderCopy.locate(dir, name)?.path }) }
+            },
+            "holds" to HostCall.Later { args, result ->
+                val dir = path(args, 0, "folders.holds")
+                val names = (args.getOrNull(1) as? List<*>)?.map { it as? String ?: throw ScriptError("folders.holds takes a list of names") }
+                    ?: throw ScriptError("folders.holds takes a list of names")
+                if (names.size > 200) throw ScriptError("folders.holds takes at most 200 names")
+                io.execute { result(runCatching { names.filter { FolderCopy.locate(dir, it) != null } }) }
+            },
+            "list" to HostCall.Later { args, result ->
+                val dir = path(args, 0, "folders.list")
+                io.execute {
+                    result(runCatching {
+                        val entries = dir.listFiles() ?: throw ScriptError("folders.list: ${dir.path} is not a folder")
+                        entries.sortedBy { it.name }.take(MAX_LIST).mapNotNull { f -> stat(f)?.plus("name" to f.name) }
+                    })
+                }
+            },
+            "size" to HostCall.Later { args, result ->
+                val dir = path(args, 0, "folders.size")
+                io.execute { result(runCatching { if (dir.isFile) dir.length() else if (dir.isDirectory) FolderCopy.size(dir) else 0L }) }
+            },
+            "remove" to HostCall.Later { args, result ->
+                val file = path(args, 0, "folders.remove")
+                if (grants.roots().any { it == file.path }) throw ScriptError("folders.remove: release a granted folder instead of removing it")
+                io.execute { result(runCatching { FolderCopy.delete(file) }) }
+            },
+            "copy" to HostCall.Later { args, result ->
+                addon.require("folders")
+                val raw = args.objectArg(0, "folders.copy")
+                val row = AddonJobs.row(raw, "folders.copy")
+                val source = grants.resolve(raw.text("source") ?: throw ScriptError("folders.copy needs a 'source'"), "folders.copy")
+                val target = grants.resolve(raw.text("target") ?: throw ScriptError("folders.copy needs a 'target'"), "folders.copy")
+                val zip = raw["zip"] == true
+                val move = raw["move"] == true
+                val keepExisting = raw["keepExisting"] == true
+                if (keepExisting && (!zip || move)) throw ScriptError("folders.copy: keepExisting is for a ZIP copy that is not a move")
+                val names = (raw["only"] as? List<*>).orEmpty().map { it as? String ?: throw ScriptError("folders.copy: only holds names") }
+                val keep = (raw["keep"] as? List<*>).orEmpty().map { it as? String ?: throw ScriptError("folders.copy: keep holds relative paths") }.toSet()
+                if (zip && !target.name.endsWith(".zip", ignoreCase = true)) throw ScriptError("folders.copy: a ZIP copy's target is the archive's path, ending in .zip")
+                if (FolderCopy.overlaps(source, target)) throw ScriptError("folders.copy: ${FolderCopy.Overlap().message}")
+                val record = File(addon.dataDir, "copies/${digest(target.path)}.json")
+                AddonJobs.enqueue(context, addon, row, DownloadVerb.COPY, result) { run ->
+                    val only = names.map { n -> FolderCopy.locate(source, n) ?: if (move && !zip && FolderCopy.locate(target, n) != null) File(source, File(n).name) else throw IOException("$n is not in ${source.path}") }
+                    val plan = FolderCopy.Plan(source, target, zip, only.distinct(), record, move, keep, keepExistingZip = keepExisting)
+                    val out = try {
+                        FolderCopy.copy(plan, cancelled = { run.stopped }) { p -> run.handle.progress(p.done, p.total) }
+                    } catch (_: InterruptedException) {
+                        return@enqueue null
+                    }
+                    if (!zip) record.delete()
+                    AddonJobs.Done(out.path, mapOf("path" to out.path, "size" to if (out.isFile) out.length() else FolderCopy.size(out)))
+                }
+            },
+            "access" to HostCall.Now { !AllFilesAccess.missing() },
+            "askAccess" to HostCall.Now {
+                addon.require("folders")
+                if (!AllFilesAccess.missing()) return@Now false
+                runCatching { AllFilesAccess.open(context) }.isSuccess
+            },
+        )
+    }
+
+    /** A folder the add-on suggests: on shared storage, below its top folder, and not DroidDeck's own. */
+    private fun suggestion(raw: String): File {
+        if (!File(raw).isAbsolute) throw ScriptError("folders.pick: the suggested folder must be an absolute path")
+        val dir = File(FolderGrants.canonical(File(raw)))
+        val root = File(FolderGrants.canonical(storageRoot()))
+        if (dir == root || !FolderCopy.inside(dir, root)) throw ScriptError("folders.pick: suggest a folder on shared storage below ${root.path}")
+        if (own(dir)) throw ScriptError("folders.pick: DroidDeck's own folders cannot be suggested")
+        return dir
+    }
+
+    private fun pickable(dir: File): File {
+        val canonical = File(FolderGrants.canonical(dir))
+        if (canonical.parentFile == null || own(canonical)) throw ScriptError("the chosen folder cannot be given to an add-on")
+        return canonical
+    }
+
+    private fun own(dir: File): Boolean {
+        val mine = listOfNotNull(context.dataDir, context.getExternalFilesDir(null)?.parentFile, context.externalCacheDir?.parentFile)
+        return mine.any { FolderCopy.inside(dir, it) || FolderCopy.inside(it, dir) }
+    }
+
+    private fun stat(f: File): Map<String, Any?>? = when {
+        f.isDirectory -> mapOf("kind" to "folder", "size" to 0L, "modified" to f.lastModified())
+        f.isFile -> mapOf("kind" to "file", "size" to f.length(), "modified" to f.lastModified())
+        else -> null
+    }
+
+    // Android keeps another app's Android/data and Android/obb folders from DroidDeck from Android 11 on.
+    private fun writable(dir: File): Boolean {
+        val rel = dir.path.removePrefix(FolderGrants.canonical(storageRoot())).replace(File.separatorChar, '/').trim('/').lowercase()
+        if (Build.VERSION.SDK_INT >= 30 && (rel.startsWith("android/data/") || rel.startsWith("android/obb/"))) return false
+        var d: File? = dir
+        while (d != null && !d.exists()) d = d.parentFile
+        return d != null && d.isDirectory && d.canWrite()
+    }
+
+    private fun digest(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+
+    companion object {
+        private const val MAX_LIST = 2000
+    }
+}

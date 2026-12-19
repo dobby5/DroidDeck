@@ -148,12 +148,18 @@ A hook may be `async`, and its phase ends when its Promise settles. Turning an a
 | `app.net` | `request({ url, method, headers, body, timeout })` |
 | `app.packages` | `info(names)`, `digest(name)`, `abis()`, `launch(name)`, `openSettings(name, page)`, `canInstall()`, `allowInstalls()`, `uninstall(name)` |
 | `app.downloads` | `installApk(job)`, `fetch(job)`, `status(key)`, `list()`, `cancel(key)`: rows in the Downloads tab |
+| `app.folders` | `granted()`, `storageRoot()`, `pick({ title, suggested })`, `release(path)`, `stat`, `writable`, `locate(folder, name)`, `holds(folder, names)`, `list`, `size`, `remove`, `copy(job)`, `access()`, `askAccess()` |
+| `app.library` | `games()`, `refresh()`, `steamPlan(appId, os, branch)`, `export(job)`, `install(store, id)`, `uninstall(store, id)` |
 
-`app.ui.dialog`, `app.net.request`, `app.addons.call`, `app.packages.info` and `digest`, and the `app.downloads` jobs return Promises. They reject rather than throw, for a bad call as well as a failed one. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`.
+`app.ui.dialog`, `app.net.request`, `app.addons.call`, `app.packages.info` and `digest`, the `app.downloads` jobs, `app.folders` calls that read folders, and `app.library` calls that reach a store return Promises. They reject rather than throw, for a bad call as well as a failed one. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`.
 
 Host events are `app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`, `settings.changed`, `storage.changed`, and `downloads.changed`, which delivers a row's status each time it changes.
 
 A download job's Promise settles when its row ends: installed, failed, or cancelled. A paused row keeps the Promise open, and the job starts over when the user resumes it. Its URL must be https on a host under `network.hosts`, so downloads also need `network`. `installApk` refuses an APK that is not the expected package, is not signed by a listed key, or has no code for the device, before Android shows its install prompt.
+
+`app.folders` takes absolute paths, and each must lie in a granted folder. The user grants one in a launcher dialog that `pick` opens: a `suggested` folder on shared storage is offered first, and the user may choose another. DroidDeck keeps that grant until the add-on calls `release` or is uninstalled with its data. Installed games' folders that `app.library.games()` reports are granted while the add-on runs. A copy or move is a row of the Downloads tab and resumes after a stop. A move removes each source file only once its copy is in place. `app.library.export` takes a Steam or GOG game's files straight into a granted folder, without installing the game.
+
+A host function that has no value returns `null`.
 
 Use `JSON` for encoding and `Date.now()` for the clock.
 
@@ -200,7 +206,7 @@ Uncaught errors, rejected hook Promises, and budget stops go to the add-on's log
 python tools/addons/dlc.py test my-counter
 ```
 
-`dlc.py test` compiles `src/` and `tests/` together and runs every `tests/**/*.test.ts` in Node. Each `test(name, fn)` gets a fresh in-memory `app`: state, settings with their defaults, storage, files, the database, events, and timers work as in DroidDeck. Host functions such as `app.net.request` and `app.packages.info` throw until the test assigns them. `assert` is Node's strict assert. `testing.deliver(name, payload)` calls event listeners as the host would, and `testing.log()` returns the log lines.
+`dlc.py test` compiles `src/` and `tests/` together and runs every `tests/**/*.test.ts` in Node. Each `test(name, fn)` gets a fresh in-memory `app`: state, settings with their defaults, storage, files, the database, events, and timers work as in DroidDeck. Host functions such as `app.net.request`, `app.packages.info` and `app.folders.pick` throw until the test assigns them. `assert` is Node's strict assert. `testing.deliver(name, payload)` calls event listeners as the host would, and `testing.log()` returns the log lines.
 
 ```ts
 import * as main from "../src/main";
@@ -332,13 +338,14 @@ The user grants permissions at install and can revoke them in the manager. Every
 | `folders`, `files.share` | dangerous | folders the user picks, and sharing their files |
 | `media.playback` | normal | the launcher's player |
 | `library.read` | dangerous | reading the game library |
+| `library.manage` | dangerous | installing and uninstalling store games |
 | `library.entries` | normal | adding library entries |
 | `session.mounts` | dangerous | picked folders inside game sessions |
 | `background.service` | dangerous | working in the background with a notification |
 | `web.view` | normal | web pages from the add-on or its hosts |
 | `process.native` | privileged | native programs shipped in the package |
 
-Capabilities beyond `app.notify`, `app.net`, `app.packages`, and `app.downloads` arrive with the add-ons that need them. Their permissions are reserved now so manifests stay valid. A privileged permission also needs a package signed by a key that DroidDeck trusts as privileged.
+Capabilities beyond `app.notify`, `app.net`, `app.packages`, `app.downloads`, `app.folders`, and `app.library` arrive with the add-ons that need them. Their permissions are reserved now so manifests stay valid. A privileged permission also needs a package signed by a key that DroidDeck trusts as privileged.
 
 ## Signing and trust
 

@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.security.MessageDigest
 
-/** `app.packages` and `app.downloads` as a script sees them. */
+/** `app.packages`, `app.downloads`, `app.folders` and `app.library` as a script sees them. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class AddonCapabilitiesTest {
@@ -43,6 +43,25 @@ class AddonCapabilitiesTest {
         sha == null || sha == payloadSha
     }
 
+    private val storage by lazy { tmp.newFolder("storage") }
+    private val asked = mutableListOf<AddonPrompts.Folder>()
+    private var choose: (AddonPrompts.Folder) -> File? = { it.suggested }
+    private val folders by lazy { FoldersCapability(ctx, storageRoot = { storage }, ask = { r -> asked += r; r.answer(choose(r)) }) }
+    private val plans = mutableListOf<String>()
+    private val games = mutableListOf<LibraryCapability.Game>()
+    private val library by lazy {
+        LibraryCapability(ctx, object : LibraryCapability.Source {
+            override fun installed() = games.toList()
+            override fun owned() = listOf(com.droiddeck.launcher.stores.CatalogItem(com.droiddeck.launcher.stores.Store.GOG, "1207658930", "Owned Game", null, owned = true))
+            override fun steamPlan(appId: Int, os: String, branch: String): Map<String, Any?> {
+                plans += "$appId|$os|$branch"
+                return mapOf("downloadBytes" to 10L, "installBytes" to 20L, "buildId" to 3L, "branches" to emptyList<Any>(), "error" to null)
+            }
+        })
+    }
+
+    private fun js(f: File) = f.path.replace('\\', '/')
+
     private fun instance(main: String, permissions: List<String>, grants: Set<String> = permissions.toSet()): AddonInstance {
         val dir = tmp.newFolder()
         val perms = permissions.joinToString(",") { "\"$it\"" }
@@ -53,7 +72,7 @@ class AddonCapabilitiesTest {
         File(dir, "scripts").mkdirs()
         File(dir, "scripts/main.js").writeText(main)
         val pkg = PackageVerifier.verify(Archive.scan(dir), Origin.DEVELOPER, TrustStore.EMPTY, developerMode = true)
-        return AddonInstance(pkg, tmp.newFolder(), host, listOf(PackagesCapability(ctx), downloads), { grants }, EventBus())
+        return AddonInstance(pkg, tmp.newFolder(), host, listOf(PackagesCapability(ctx), downloads, folders, library), { grants }, EventBus())
     }
 
     private fun until(what: String, condition: () -> Boolean) {
@@ -144,6 +163,122 @@ class AddonCapabilitiesTest {
         until("the refusals") { a.state.root["http"] != null }
         assertEquals("downloads.fetch: the host elsewhere.example.org is not listed under network.hosts", a.state.root["host"])
         assertEquals("downloads.fetch: only https URLs are allowed", a.state.root["http"])
+        a.unload()
+    }
+
+    @Test fun foldersNeedTheUsersConfirmation() = runBlocking {
+        val game = File(storage, "Games/Old Game").apply { mkdirs() }
+        File(game, "Data").mkdirs()
+        File(game, "Data/MAIN.PAK").writeText("pak")
+        File(game, "readme.txt").writeText("hi")
+        val ports = File(storage, "Ports/Old Game")
+        val a = instance(
+            """
+            exports.denied = function () {
+                try { app.folders.stat("${js(game)}"); } catch (e) { app.state.set("denied", e.message); }
+                return app.folders.pick({ suggested: "${js(tmp.newFolder("elsewhere"))}" }).catch(function (e) { app.state.set("outside", e.message); });
+            };
+            exports.grant = function () {
+                return app.folders.pick({ title: "The game", suggested: "${js(game)}" }).then(function (source) {
+                    return app.folders.pick({ suggested: "${js(ports)}" }).then(function (target) {
+                        return Promise.all([app.folders.locate(source, "data/main.pak"), app.folders.holds(source, ["readme.txt", "missing"])]).then(function (r) {
+                            app.state.update({ source: source, target: target, found: r[0], holds: r[1], granted: app.folders.granted().length });
+                        });
+                    });
+                });
+            };
+            exports.copy = function () {
+                return app.folders.copy({ key: "data", label: "Data", source: "${js(game)}", target: "${js(ports)}", only: ["data/main.pak"] })
+                    .then(function (r) { app.state.set("copied", r.path); return app.folders.list("${js(ports)}"); })
+                    .then(function (list) { app.state.set("listed", list.map(function (e) { return e.name + ":" + e.kind; }).join(",")); });
+            };
+            exports.move = function () {
+                return app.folders.copy({ key: "all", source: "${js(game)}", target: "${js(ports)}/all.zip", zip: true, move: true })
+                    .then(function (r) { app.state.update({ zipped: r.path, left: app.folders.stat("${js(game)}/readme.txt") === null }); });
+            };
+            exports.cancelled = function () {
+                return app.folders.pick({ suggested: "${js(File(storage, "Other"))}" }).then(function (p) { app.state.set("cancelled", p === null); });
+            };
+            """,
+            listOf("folders"),
+        )
+        a.load()
+        a.call("denied")
+        until("the refusals") { a.state.root["outside"] != null }
+        assertEquals("folders.stat: the add-on may not use ${js(game)}; ask with app.folders.pick", a.state.root["denied"])
+        assertEquals("folders.pick: suggest a folder on shared storage below ${storage.canonicalPath}", a.state.root["outside"])
+        assertTrue(asked.isEmpty())
+
+        a.call("grant")
+        until("the grants") { a.state.root["holds"] != null }
+        assertEquals("The game", asked.first().title)
+        assertEquals(game.canonicalPath, a.state.root["source"])
+        assertTrue(File(game, "Data/MAIN.PAK").canonicalPath.equals(a.state.root["found"] as String, ignoreCase = true))
+        assertEquals(listOf("readme.txt"), a.state.root["holds"])
+        assertEquals(2, (a.state.root["granted"] as Number).toInt())
+
+        a.call("copy")
+        until("the copy") { a.state.root["listed"] != null }
+        assertEquals("pak", File(ports, "MAIN.PAK").readText())
+        assertEquals("main.pak:file", (a.state.root["listed"] as String).lowercase())
+
+        a.call("move")
+        until("the move") { a.state.root["zipped"] != null }
+        assertEquals(true, a.state.root["left"])
+        java.util.zip.ZipFile(File(ports, "all.zip")).use { z -> assertEquals(setOf("data/main.pak", "readme.txt"), z.entries().asSequence().map { it.name.lowercase() }.toSet()) }
+
+        choose = { null }
+        a.call("cancelled")
+        until("the cancel") { a.state.root["cancelled"] != null }
+        assertEquals(true, a.state.root["cancelled"])
+        a.unload()
+    }
+
+    @Test fun libraryListsGamesAndGrantsTheirFolders() = runBlocking {
+        val folder = File(tmp.newFolder("steamapps"), "common/Game").apply { mkdirs() }
+        File(folder, "game.exe").writeText("exe")
+        games += LibraryCapability.Game("steam", "220", "Game", folder, 5L, null)
+        val a = instance(
+            """
+            exports.list = function () {
+                return app.library.games().then(function (list) {
+                    var installed = list.filter(function (g) { return g.installed; })[0];
+                    return app.folders.locate(installed.folder, "GAME.EXE").then(function (exe) {
+                        app.state.update({ titles: list.map(function (g) { return g.store + ":" + g.title; }), exe: exe });
+                    });
+                });
+            };
+            exports.plan = function () {
+                return app.library.steamPlan(220).then(function (p) {
+                    return app.library.steamPlan("220", "windows", "public").then(function () { app.state.set("bytes", p.downloadBytes); });
+                });
+            };
+            exports.export = function () {
+                return app.library.export({ key: "x", store: "steam", id: "220", target: "${js(storage)}" }).catch(function (e) { app.state.set("export", e.message); });
+            };
+            exports.manage = function () {
+                try { app.library.install("gog", "1207658930"); } catch (e) { app.state.set("install", e.message); }
+            };
+            """,
+            listOf("library.read", "folders", "downloads"),
+        )
+        a.load()
+        a.call("list")
+        until("the games") { a.state.root["exe"] != null }
+        assertEquals(listOf("steam:Game", "gog:Owned Game"), a.state.root["titles"])
+        assertTrue(File(folder, "game.exe").canonicalPath.equals(a.state.root["exe"] as String, ignoreCase = true))
+
+        a.call("plan")
+        until("the plan") { a.state.root["bytes"] != null }
+        assertEquals(10L, (a.state.root["bytes"] as Number).toLong())
+        assertEquals(listOf("220|windows|public"), plans)
+
+        a.call("export")
+        until("the refused export") { a.state.root["export"] != null }
+        assertEquals("library.export: the add-on may not use ${js(storage)}; ask with app.folders.pick", a.state.root["export"])
+        a.call("manage")
+        until("the refused install") { a.state.root["install"] != null }
+        assertEquals("the permission 'library.manage' is not declared in manifest.json", a.state.root["install"])
         a.unload()
     }
 }

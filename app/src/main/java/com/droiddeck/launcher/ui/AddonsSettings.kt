@@ -251,6 +251,7 @@ internal fun permissionLabel(permission: String): String = stringResource(
         "files.share" -> R.string.addons_perm_files_share
         "media.playback" -> R.string.addons_perm_media_playback
         "library.read" -> R.string.addons_perm_library_read
+        "library.manage" -> R.string.addons_perm_library_manage
         "library.entries" -> R.string.addons_perm_library_entries
         "session.mounts" -> R.string.addons_perm_session_mounts
         "background.service" -> R.string.addons_perm_background_service

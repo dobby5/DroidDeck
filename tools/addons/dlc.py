@@ -68,6 +68,7 @@ PERMISSIONS = {
     "files.share": "dangerous",
     "media.playback": "normal",
     "library.read": "dangerous",
+    "library.manage": "dangerous",
     "library.entries": "normal",
     "session.mounts": "dangerous",
     "background.service": "dangerous",

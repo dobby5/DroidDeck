@@ -124,6 +124,16 @@ function makeApp() {
       installApk: notMocked("downloads.installApk"), fetch: notMocked("downloads.fetch"),
       status: () => null, list: () => [], cancel: () => false,
     },
+    folders: {
+      granted: () => [], storageRoot: () => "/storage/emulated/0", pick: notMocked("folders.pick"), release: () => false,
+      stat: notMocked("folders.stat"), writable: notMocked("folders.writable"), locate: notMocked("folders.locate"),
+      holds: notMocked("folders.holds"), list: notMocked("folders.list"), size: notMocked("folders.size"),
+      remove: notMocked("folders.remove"), copy: notMocked("folders.copy"), access: () => true, askAccess: () => false,
+    },
+    library: {
+      games: notMocked("library.games"), refresh: () => {}, steamPlan: notMocked("library.steamPlan"),
+      export: notMocked("library.export"), install: notMocked("library.install"), uninstall: notMocked("library.uninstall"),
+    },
   };
   return { app, helpers };
 }

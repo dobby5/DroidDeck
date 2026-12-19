@@ -390,7 +390,7 @@ private class HostFunction(scope: Scriptable, private val name: String, private 
     BaseFunction(scope, ScriptableObject.getFunctionPrototype(scope)) {
     override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? = try {
         when (val r = body(args)) {
-            null, Unit -> Undefined.instance
+            Unit -> Undefined.instance
             else -> r
         }
     } catch (e: RhinoException) {

@@ -86,7 +86,7 @@ internal object AddonManager {
 
     val ready: Boolean get() = ::installation.isInitialized
 
-    val capabilities: List<Capability> by lazy { listOf(NetCapability(), NotifyCapability(app), PackagesCapability(app), DownloadsCapability(app)) }
+    val capabilities: List<Capability> by lazy { listOf(NetCapability(), NotifyCapability(app), PackagesCapability(app), DownloadsCapability(app), FoldersCapability(app), LibraryCapability(app)) }
 
     fun log(id: String): AddonLog = logs.getOrPut(id) { AddonLog() }
 

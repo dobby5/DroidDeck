@@ -48,6 +48,7 @@ declare namespace DroidDeckAddon {
     | "files.share"
     | "media.playback"
     | "library.read"
+    | "library.manage"
     | "library.entries"
     | "session.mounts"
     | "background.service"
@@ -143,20 +144,26 @@ declare namespace DroidDeckAddon {
     launchable: boolean;
   }
 
-  /** A row of the Downloads tab. Every job of an add-on has a key of its own. */
-  interface DownloadJob {
+  /**
+   * A row of the Downloads tab. Every job of an add-on has a key of its own; `app.downloads.status`, `list` and `cancel`
+   * cover copies and exports too.
+   */
+  interface Job {
     /** 1–64 letters, digits, '.', '_' or '-'; a key whose row is still active cannot be queued again. */
     key: string;
     /** What the row shows. */
     label?: string;
-    /** An https URL whose host is listed under network.hosts; redirects may lead elsewhere. */
-    url: string;
-    /** Checked once the file has arrived. */
-    sha256?: string;
     /** In bytes, for the row's progress. */
     size?: number;
     /** An https image for the row. */
     cover?: string;
+  }
+
+  interface DownloadJob extends Job {
+    /** An https URL whose host is listed under network.hosts; redirects may lead elsewhere. */
+    url: string;
+    /** Checked once the file has arrived. */
+    sha256?: string;
   }
 
   interface ApkJob extends DownloadJob {
@@ -169,6 +176,73 @@ declare namespace DroidDeckAddon {
   interface FetchJob extends DownloadJob {
     /** Where the file goes, in the add-on's files. */
     to: string;
+  }
+
+  /** Copies a folder, or the named files and folders in it, from one granted folder into another. */
+  interface CopyJob extends Job {
+    source: string;
+    /** A folder, or with `zip` the path of the archive, ending in .zip. */
+    target: string;
+    /** Names (relative paths, matched without case up to five folders deep) to take; all of `source` when left out. */
+    only?: string[];
+    zip?: boolean;
+    /** A new archive goes beside an existing one, numbered, instead of replacing it. Not with `move`. */
+    keepExisting?: boolean;
+    /** Each source file is removed once its copy is in place; a stopped move resumes where it stopped. */
+    move?: boolean;
+    /** Relative paths a move leaves in the source. */
+    keep?: string[];
+  }
+
+  /** What a file or folder is, from `app.folders.stat` and `list`. */
+  interface FileStat {
+    kind: "file" | "folder";
+    /** In bytes; 0 for a folder (`app.folders.size` adds one up). */
+    size: number;
+    /** Milliseconds since 1970. */
+    modified: number;
+  }
+
+  /** An owned or installed game. A store's installs come first; an owned game is listed again when it is installed. */
+  interface Game {
+    /** The store's ID, such as "steam", "gog" or "epic". */
+    store: string;
+    /** The game's ID in that store; for Steam its app ID. */
+    id: string;
+    title: string;
+    installed: boolean;
+    /** Where it is installed; a granted folder while the add-on runs. */
+    folder?: string;
+    /** In bytes, when the store says. */
+    size: number;
+    cover?: string | null;
+  }
+
+  interface SteamBranch {
+    name: string;
+    description: string;
+    buildId: number;
+  }
+
+  /** What exporting a Steam game's build would take, from `app.library.steamPlan`. */
+  interface SteamPlan {
+    downloadBytes: number;
+    installBytes: number;
+    buildId: number;
+    branches: SteamBranch[];
+    /** Why Steam did not answer, in the user's language; the branches may still be listed. */
+    error: string | null;
+  }
+
+  /** A game's files straight from its store into a granted folder, without installing it. */
+  interface ExportJob extends Job {
+    store: "steam" | "gog";
+    id: string;
+    target: string;
+    /** For Steam: the build to take; "windows" by default. */
+    os?: "windows" | "linux" | "macos";
+    /** For Steam: "public" by default. */
+    branch?: string;
   }
 
   interface DownloadStatus {
@@ -353,6 +427,57 @@ declare const app: {
     list(): DroidDeckAddon.DownloadStatus[];
     /** False when no row has this key. */
     cancel(key: string): boolean;
+  };
+
+  /**
+   * Files outside the add-on's own, by absolute path, in granted folders: those the user confirmed through `pick`, and
+   * installed games' folders `app.library.games` reported while the add-on runs. Needs `folders`.
+   */
+  readonly folders: {
+    granted(): string[];
+    /** Shared storage's top folder, such as /storage/emulated/0. */
+    storageRoot(): string;
+    /**
+     * Asks the user for a folder in a launcher dialog. A `suggested` folder on shared storage is offered first, and need
+     * not exist yet; the user may choose another. Resolves with the folder, kept granted, or null when they cancel.
+     */
+    pick(options?: { title?: string; suggested?: string }): Promise<string | null>;
+    /** Gives up a granted folder; false when it was not granted. */
+    release(path: string): boolean;
+    stat(path: string): DroidDeckAddon.FileStat | null;
+    /** Whether the folder could be created or written, as far as Android's rules and the folder's rights tell. */
+    writable(path: string): boolean;
+    /** `name`, a relative path matched without case, in the folder or up to five folders below it; null when absent. */
+    locate(folder: string, name: string): Promise<string | null>;
+    /** Which of `names` `locate` finds. */
+    holds(folder: string, names: string[]): Promise<string[]>;
+    /** The first 2000 entries, by name. */
+    list(folder: string): Promise<(DroidDeckAddon.FileStat & { name: string })[]>;
+    /** The bytes of a file, or of all files under a folder. */
+    size(path: string): Promise<number>;
+    /** Deletes a file or folder inside a granted folder, without following links. */
+    remove(path: string): Promise<boolean>;
+    /** A row of the Downloads tab. */
+    copy(job: DroidDeckAddon.CopyJob): Promise<{ path: string; size: number }>;
+    /** Whether DroidDeck has all-files access, which writing most of shared storage takes. */
+    access(): boolean;
+    /** Opens Android's all-files access switch for DroidDeck; false when it already has it. */
+    askAccess(): boolean;
+  };
+
+  /** The game library of every store. Needs `library.read`; installs and uninstalls need `library.manage`. */
+  readonly library: {
+    games(): Promise<DroidDeckAddon.Game[]>;
+    /** Reloads the libraries of the stores the user is signed in to; call `games` again later. */
+    refresh(): void;
+    /** A Steam game's build sizes and branches. Answers are kept until DroidDeck restarts. */
+    steamPlan(appId: number | string, os?: "windows" | "linux" | "macos", branch?: string): Promise<DroidDeckAddon.SteamPlan>;
+    /** A row of the Downloads tab. Needs `downloads` and `folders` too; Steam must not be running. */
+    export(job: DroidDeckAddon.ExportJob): Promise<{ path: string }>;
+    /** Opens the store's install for an owned game; the launcher may ask where. */
+    install(store: string, id: string): void;
+    /** Uninstalls an installed game as its store does. Resolves when the store is done. */
+    uninstall(store: string, id: string): Promise<void>;
   };
 };
 

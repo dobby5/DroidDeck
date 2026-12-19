@@ -20,6 +20,7 @@ object Permissions {
         Permission("files.share", Level.DANGEROUS, "Share files from picked folders with other apps"),
         Permission("media.playback", Level.NORMAL, "Play audio through the launcher's player"),
         Permission("library.read", Level.DANGEROUS, "Read the game library"),
+        Permission("library.manage", Level.DANGEROUS, "Install and uninstall store games"),
         Permission("library.entries", Level.NORMAL, "Add entries to the game library"),
         Permission("session.mounts", Level.DANGEROUS, "Make picked folders visible inside game sessions"),
         Permission("background.service", Level.DANGEROUS, "Keep working in the background with a notification"),
