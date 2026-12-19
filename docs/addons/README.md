@@ -145,10 +145,14 @@ A hook may be `async`, and its phase ends when its Promise settles. Turning an a
 | `app.addons` | `installed(id)`, `call(id, fn, ...args)` |
 | `app.notify` | `show({ id, title, text, progress, ongoing })`, `cancel(id)` |
 | `app.net` | `request({ url, method, headers, body, timeout })` |
+| `app.packages` | `info(names)`, `digest(name)`, `abis()`, `launch(name)`, `openSettings(name, page)`, `canInstall()`, `allowInstalls()`, `uninstall(name)` |
+| `app.downloads` | `installApk(job)`, `fetch(job)`, `status(key)`, `list()`, `cancel(key)`: rows in the Downloads tab |
 
-`app.ui.dialog`, `app.net.request`, and `app.addons.call` return Promises. They reject rather than throw, for a bad call as well as a failed one. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`.
+`app.ui.dialog`, `app.net.request`, `app.addons.call`, `app.packages.info` and `digest`, and the `app.downloads` jobs return Promises. They reject rather than throw, for a bad call as well as a failed one. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`.
 
-Host events are `app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`, `settings.changed`, and `storage.changed`.
+Host events are `app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`, `settings.changed`, `storage.changed`, and `downloads.changed`, which delivers a row's status each time it changes.
+
+A download job's Promise settles when its row ends: installed, failed, or cancelled. A paused row keeps the Promise open, and the job starts over when the user resumes it. Its URL must be https on a host under `network.hosts`, so downloads also need `network`. `installApk` refuses an APK that is not the expected package, is not signed by a listed key, or has no code for the device, before Android shows its install prompt.
 
 Use `JSON` for encoding and `Date.now()` for the clock.
 
@@ -314,7 +318,7 @@ The user grants permissions at install and can revoke them in the manager. Every
 | `web.view` | normal | web pages from the add-on or its hosts |
 | `process.native` | privileged | native programs shipped in the package |
 
-Capabilities beyond `app.notify` and `app.net` arrive with the add-ons that need them. Their permissions are reserved now so manifests stay valid. A privileged permission also needs a package signed by a key that DroidDeck trusts as privileged.
+Capabilities beyond `app.notify`, `app.net`, `app.packages`, and `app.downloads` arrive with the add-ons that need them. Their permissions are reserved now so manifests stay valid. A privileged permission also needs a package signed by a key that DroidDeck trusts as privileged.
 
 ## Signing and trust
 

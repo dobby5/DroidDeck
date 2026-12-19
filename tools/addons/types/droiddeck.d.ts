@@ -127,6 +127,61 @@ declare namespace DroidDeckAddon {
     url: string;
   }
 
+  /** An installed app, from `app.packages.info`. */
+  interface PackageInfo {
+    name: string;
+    versionName: string | null;
+    versionCode: number;
+    /** When it was installed or last updated, in milliseconds since 1970. */
+    updatedAt: number;
+    /** SHA-256 digests of its signing certificates, in lower case. */
+    signers: string[];
+    targetSdk: number;
+    /** The Android permissions it asks for. */
+    permissions: string[];
+    /** Whether it has a launcher entry that `app.packages.launch` opens. */
+    launchable: boolean;
+  }
+
+  /** A row of the Downloads tab. Every job of an add-on has a key of its own. */
+  interface DownloadJob {
+    /** 1–64 letters, digits, '.', '_' or '-'; a key whose row is still active cannot be queued again. */
+    key: string;
+    /** What the row shows. */
+    label?: string;
+    /** An https URL whose host is listed under network.hosts; redirects may lead elsewhere. */
+    url: string;
+    /** Checked once the file has arrived. */
+    sha256?: string;
+    /** In bytes, for the row's progress. */
+    size?: number;
+    /** An https image for the row. */
+    cover?: string;
+  }
+
+  interface ApkJob extends DownloadJob {
+    /** The URL serves a ZIP archive; this picks the APK in it: its `path`, else the first whose name matches `entry`. */
+    zip?: { path?: string; entry?: string; sha256?: string };
+    /** Refuses the APK unless it is this package and is signed by one of these keys. */
+    expect?: { package?: string; signers?: string[] };
+  }
+
+  interface FetchJob extends DownloadJob {
+    /** Where the file goes, in the add-on's files. */
+    to: string;
+  }
+
+  interface DownloadStatus {
+    key: string;
+    state: "queued" | "running" | "paused" | "installed" | "failed" | "cancelled";
+    stage: "manifest" | "download" | "verify" | "install" | "done";
+    done: number;
+    total: number;
+    /** Place in the queue while it waits. */
+    position: number;
+    error: string | null;
+  }
+
   /** What a host event or another add-on's event delivers. */
   type Listener = (payload: Json, name: string, sender: string | null) => void;
 
@@ -208,7 +263,7 @@ declare const app: {
   readonly events: {
     /**
      * Calls [listener] for [name]: a host event (`app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`,
-     * `settings.changed`, `storage.changed`) or another add-on's `<id>:<event>`.
+     * `settings.changed`, `storage.changed`, `downloads.changed`) or another add-on's `<id>:<event>`.
      */
     on(name: string, listener: DroidDeckAddon.Listener): DroidDeckAddon.Handle;
     off(handle: DroidDeckAddon.Handle): void;
@@ -264,6 +319,40 @@ declare const app: {
   readonly net: {
     /** Fulfills for every HTTP answer, error statuses included, and rejects when there is none. */
     request(request: DroidDeckAddon.Request): Promise<DroidDeckAddon.Response>;
+  };
+
+  readonly packages: {
+    /** The installed apps among `names`; others are left out. Needs `packages.query`. */
+    info(names: string[]): Promise<DroidDeckAddon.PackageInfo[]>;
+    /** The SHA-256 of an installed app's APK, or null when it is not installed. Needs `packages.query`. */
+    digest(name: string): Promise<string | null>;
+    /** The CPU types this device runs, preferred first. */
+    abis(): string[];
+    /** Opens an app; false when it has no launcher entry. Needs `packages.launch`. */
+    launch(name: string): boolean;
+    /** Opens Android's page for an app: its details, or its all-files access switch. Needs `packages.launch`. */
+    openSettings(name: string, page?: "details" | "allFiles"): boolean;
+    /** Whether Android lets DroidDeck install apps. Needs `packages.install`. */
+    canInstall(): boolean;
+    /** Opens Android's setting that lets DroidDeck install apps. Needs `packages.install`. */
+    allowInstalls(): boolean;
+    /** Asks Android to uninstall an app; the user confirms. Needs `packages.install`. */
+    uninstall(name: string): void;
+  };
+
+  /**
+   * Jobs in the Downloads tab. Needs `downloads` and `network`. A job's Promise settles when its row ends; a paused row
+   * keeps it open and starts over when resumed. `downloads.changed` delivers a `DownloadStatus` each time a row changes.
+   */
+  readonly downloads: {
+    /** Downloads an APK, checks it and installs it through Android, which may ask the user. Needs `packages.install` too. */
+    installApk(job: DroidDeckAddon.ApkJob): Promise<{ package: string; versionName: string | null; versionCode: number }>;
+    /** Downloads a file into the add-on's files. */
+    fetch(job: DroidDeckAddon.FetchJob): Promise<{ path: string; size: number }>;
+    status(key: string): DroidDeckAddon.DownloadStatus | null;
+    list(): DroidDeckAddon.DownloadStatus[];
+    /** False when no row has this key. */
+    cancel(key: string): boolean;
   };
 };
 

@@ -12,6 +12,7 @@ import com.droiddeck.addons.ui.Prop
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -204,6 +205,32 @@ class AddonInstanceTest {
         assertEquals(true, a.state.root["ok"])
         assertEquals(200L, a.state.root["status"])
         assertEquals("net.request: offline", a.state.root["err"])
+        a.unload()
+    }
+
+    @Test fun capabilitiesDeliverTheirEvents() = runBlocking {
+        var context: AddonContext? = null
+        val jobs = object : Capability {
+            override val name = "jobs"
+            override val events = setOf("changed")
+            override fun functions(addon: AddonContext): Map<String, HostCall> {
+                context = addon
+                return mapOf("start" to HostCall.Now { addon.deliver("jobs.changed", mapOf("n" to 1)); null })
+            }
+        }
+        val a = instance(
+            """
+            exports.onLoad = function () {
+                app.events.on("jobs.changed", function (e, name) { app.state.update({ n: e.n, name: name }); });
+                app.jobs.start();
+            };
+            """,
+            capabilities = listOf(jobs),
+        )
+        a.load()
+        a.until("the event") { a.state.root["n"] == 1L }
+        assertEquals("jobs.changed", a.state.root["name"])
+        assertThrows(IllegalArgumentException::class.java) { context!!.deliver("jobs.other", null) }
         a.unload()
     }
 

@@ -500,6 +500,13 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".addons.AddonInstallReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.droiddeck.launcher.addons.INSTALL_STATUS" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".ports.PortInstallReceiver"
             android:exported="false">
             <intent-filter>

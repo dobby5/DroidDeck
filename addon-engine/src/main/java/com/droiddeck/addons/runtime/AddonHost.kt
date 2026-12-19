@@ -40,6 +40,9 @@ interface AddonHost {
 interface Capability {
     val name: String
 
+    /** Events it sends through [AddonContext.deliver], each `<name>.<event>` to scripts. */
+    val events: Set<String> get() = emptySet()
+
     fun functions(addon: AddonContext): Map<String, HostCall>
 }
 
@@ -80,6 +83,9 @@ interface AddonContext {
 
     /** Publishes `<id>:<name>` if the manifest declares [name] under `events`. */
     fun emit(name: String, payload: Any?)
+
+    /** Calls the add-on's `app.events` listeners of [event], one of a capability's `<name>.<event>`, on its thread. */
+    fun deliver(event: String, payload: Any?)
 
     /** Runs when the add-on stops, newest first. */
     fun onStop(cleanup: () -> Unit)

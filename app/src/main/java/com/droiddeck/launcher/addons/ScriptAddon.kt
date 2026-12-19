@@ -8,6 +8,7 @@ import com.droiddeck.addons.install.Installation
 import com.droiddeck.addons.runtime.AddonInstance
 import com.droiddeck.launcher.plugins.PluginHostImpl
 import com.droiddeck.launcher.plugins.SettingRow
+import com.droiddeck.plugin.DownloadProvider
 import com.droiddeck.plugin.DroidDeckPlugin
 import com.droiddeck.plugin.PluginHost
 import com.droiddeck.plugin.PluginText
@@ -50,6 +51,12 @@ internal class ScriptAddon(private val id: String) : DroidDeckPlugin {
         ) { route, modifier ->
             val e = inst.entry(route)
             if (e == null) AddonGone(modifier) else AddonPage(inst, e.screen, e.params, route, modifier)
+        }
+        if ("downloads" in m.permissions) {
+            host.downloads.provider(id, object : DownloadProvider {
+                override val title = PluginText.Provided { inst.resolve(m.name) }
+                override fun route(origin: String) = home
+            })
         }
         val impl = host as? PluginHostImpl
         for (spec in m.settings) impl?.row(row(inst, spec))

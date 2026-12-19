@@ -61,6 +61,8 @@ class AddonInstance(
     override val manifest = pkg.manifest
     override val id: String = manifest.id
     private val owner = "$id#${SERIAL.incrementAndGet()}"
+    private val capabilityEvents = capabilities.flatMap { c -> c.events.map { "${c.name}.$it" } }.toSet()
+    private val localEvents = LOCAL_EVENTS + capabilityEvents
 
     val state = StateStore()
     val settings = SettingsStore(File(dataDir, "settings.json"), manifest.settings)
@@ -317,6 +319,11 @@ class AddonInstance(
     override fun emit(name: String, payload: Any?) {
         if (name !in manifest.events) throw ScriptError("event '$name' is not declared under events in manifest.json")
         bus.publish("$id:$name", Json.normalize(payload), id)
+    }
+
+    override fun deliver(event: String, payload: Any?) {
+        require(event in capabilityEvents) { "'$event' is not an event of a capability" }
+        notifyLocal(event, Json.normalize(payload))
     }
 
     override fun onStop(cleanup: () -> Unit) {
@@ -594,7 +601,7 @@ class AddonInstance(
     private fun subscribe(name: String, fn: Function): Int {
         if (subscriptions.size >= MAX_SUBSCRIPTIONS) throw ScriptError("more than $MAX_SUBSCRIPTIONS subscriptions")
         val handle = ++handles
-        if (name in LOCAL_EVENTS) {
+        if (name in localEvents) {
             local.getOrPut(name) { LinkedHashMap() }[handle] = fn
             subscriptions[handle] = { local[name]?.remove(handle) }
         } else {

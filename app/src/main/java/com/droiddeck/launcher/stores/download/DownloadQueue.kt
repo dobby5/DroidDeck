@@ -379,8 +379,18 @@ object DownloadQueue {
         lastPublishAt = now
         if (!progressOnly) SavedQueue.save(items.values.map { it.entry })
         val list = items.values.map { it.entry }.sortedByDescending { it.startedAt }
+        watchers.forEach { runCatching { it(list) }.onFailure { e -> Log.w(TAG, "a queue watcher failed", e) } }
         StoresState.post { StoresState.publishDownloads(list) }
     }
+
+    private val watchers = java.util.concurrent.CopyOnWriteArrayList<(List<DownloadEntry>) -> Unit>()
+
+    /** Calls [listener] with every row each time the queue publishes, under the queue's lock: it must return quickly. */
+    fun watch(listener: (List<DownloadEntry>) -> Unit) { watchers += listener }
+
+    fun unwatch(listener: (List<DownloadEntry>) -> Unit) { watchers -= listener }
+
+    fun entries(): List<DownloadEntry> = synchronized(lock) { items.values.map { it.entry } }
 
     private fun advance(context: Context) {
         while (true) {
