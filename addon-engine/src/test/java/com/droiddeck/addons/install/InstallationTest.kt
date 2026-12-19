@@ -81,6 +81,21 @@ class InstallationTest {
         assertFalse(data.exists())
     }
 
+    @Test fun aBundledPackageOfTheSameVersionReplacesTheInstalledOneOnlyWhenItsFilesDiffer() {
+        val id = "com.example.hello"
+        assertEquals(listOf(id), installation.syncBundled(mapOf(id to pkg(signer = null))).first)
+        installation.confirm(id)
+        val digest = installation.signatureDigest(id)
+        assertTrue(installation.syncBundled(mapOf(id to pkg(signer = null))).first.isEmpty())
+        assertEquals(digest, installation.signatureDigest(id))
+
+        val changed = TestPackages.dlc(tmp.root, TestPackages.files(main = "function onEnable() app.log.info('new') end"))
+        assertEquals(listOf(id), installation.syncBundled(mapOf(id to changed)).first)
+        assertTrue(digest != installation.signatureDigest(id))
+        assertEquals(Installation.PENDING_UPDATE, installation.get(id)!!.pending)
+        assertEquals("1.0.0", installation.get(id)!!.version)
+    }
+
     @Test fun aDeveloperFolderRunsInPlaceOnlyInDeveloperMode() {
         val folder = tmp.newFolder("dev").also { dir -> TestPackages.files().forEach { (p, t) -> File(dir, p).writeText(t) } }
         try { installation.prepareFolder(folder); fail() } catch (e: InstallException) { }

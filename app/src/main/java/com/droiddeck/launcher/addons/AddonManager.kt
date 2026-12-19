@@ -105,18 +105,25 @@ internal object AddonManager {
 
     private fun trust(): TrustStore = runCatching { app.assets.open("$BUNDLED/trusted-keys.json").use { TrustStore.parse(it.reader().readText()) } }.getOrDefault(TrustStore.EMPTY)
 
-    /** `assets/addons/index.json`, written by the build: each bundled add-on's ID and version. */
-    private fun bundledIndex(): Map<String, String> = runCatching {
+    private class Bundled(val version: Version?, val signature: String?)
+
+    /** `assets/addons/index.json`, written by the build: each bundled add-on's version and the digest of its `signature.json`. */
+    private fun bundledIndex(): Map<String, Bundled> = runCatching {
         val json = app.assets.open("$BUNDLED/index.json").use { Json.parseObject(it.reader().readText()) }
-        (json["addons"] as? Map<*, *>).orEmpty().mapNotNull { (k, v) -> ((k as? String) ?: return@mapNotNull null) to ((v as? Map<*, *>)?.get("version") as? String ?: return@mapNotNull null) }.toMap()
+        (json["addons"] as? Map<*, *>).orEmpty().mapNotNull { (k, v) ->
+            val m = v as? Map<*, *> ?: return@mapNotNull null
+            ((k as? String) ?: return@mapNotNull null) to Bundled((m["version"] as? String)?.let(Version::parse), m["signature"] as? String)
+        }.toMap()
     }.getOrDefault(emptyMap())
 
     private fun syncBundled() {
         val removed = installation.removedBundled()
-        val due = bundledIndex().filter { (id, version) ->
+        val due = bundledIndex().filter { (id, b) ->
             if (id in removed) return@filter false
             val e = installation.get(id) ?: return@filter true
-            e.source == "bundled" && (Version.parse(e.version)?.let { installed -> Version.parse(version)?.let { it > installed } } ?: true)
+            val installed = Version.parse(e.version)
+            e.source == "bundled" && (installed == null || b.version == null || b.version > installed ||
+                (b.version == installed && b.signature != installation.signatureDigest(id)))
         }
         if (due.isEmpty()) return
         val dir = File(app.cacheDir, "addons-bundled").apply { deleteRecursively(); mkdirs() }
@@ -169,8 +176,10 @@ internal object AddonManager {
         val m = pkg.manifest
         val locales = Locales.load(pkg.contents.digests.keys, { verifiedText(pkg, it) }, m.defaultLocale)
         fun text(raw: String) = PluginText.Provided { ctx ->
-            val l = ctx.resources.configuration.locales
-            locales.translator((0 until l.size()).map { l[it].toLanguageTag() }).resolve(raw)
+            runCatching {
+                val l = ctx.resources.configuration.locales
+                locales.translator((0 until l.size()).map { l[it].toLanguageTag() }).resolve(raw)
+            }.getOrDefault(raw)
         }
         val tabs = m.navigation.map { nav ->
             PluginTab(

@@ -41,7 +41,7 @@ abstract class PackAddons extends DefaultTask {
                     zip.closeEntry()
                 }
             }
-            index[manifest.id] = [version: manifest.version]
+            index[manifest.id] = [version: manifest.version, signature: MessageDigest.getInstance('SHA-256').digest(signature).encodeHex().toString()]
         }
         def keys = new File(root, 'trusted-keys.json')
         if (keys.isFile()) new File(out, 'trusted-keys.json').bytes = keys.bytes

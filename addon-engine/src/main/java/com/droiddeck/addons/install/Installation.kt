@@ -112,6 +112,11 @@ class Installation(
 
     fun dataDir(id: String) = File(data, id)
 
+    /** The SHA-256 of the installed package's `signature.json`, which changes with any of its files; null for a folder. */
+    fun signatureDigest(id: String): String? = signatureOf(File(packages, id))
+
+    private fun signatureOf(dir: File): String? = File(dir, SignatureFile.FILE).takeIf { it.isFile }?.inputStream()?.use(Archive::sha256)
+
     fun dataSize(id: String): Long = dataDir(id).walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     /** Extracts and verifies [archive] without installing it. */
@@ -261,8 +266,9 @@ class Installation(
     }
 
     /**
-     * Installs or updates each bundled package ([id] to its `.dlc`) that is newer than the installed one, except those the
-     * user uninstalled. Bundled add-ons get every permission they declare; permissions the user revoked stay revoked.
+     * Installs or updates each bundled package ([id] to its `.dlc`) that is newer than the installed one, or of the same
+     * version with other files (a development build), except those the user uninstalled. Bundled add-ons get every
+     * permission they declare; permissions the user revoked stay revoked.
      * Returns the IDs that changed, and the problems of those that could not be installed.
      */
     fun syncBundled(bundled: Map<String, File>): Pair<List<String>, Map<String, String>> {
@@ -277,7 +283,7 @@ class Installation(
             val m = prepared.manifest
             when {
                 m.id != id -> { prepared.discard(); failed[id] = "the package is ${m.id}" }
-                existing != null && Version.parse(existing.version)?.let { m.version <= it } == true -> prepared.discard()
+                existing != null && Version.parse(existing.version)?.let { m.version < it || (m.version == it && signatureOf(prepared.pkg.contents.dir) == signatureDigest(id)) } == true -> prepared.discard()
                 prepared.problems.isNotEmpty() -> { prepared.discard(); failed[id] = prepared.problems.joinToString("; ") }
                 else -> {
                     val revoked = existing?.let { e -> runCatching { open(id).manifest.permissions.toSet() - e.granted }.getOrDefault(emptySet()) }.orEmpty()

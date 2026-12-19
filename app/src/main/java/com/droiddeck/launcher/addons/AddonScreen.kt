@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -147,7 +148,7 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
     fun visible(n: Node, scope: Scope) = n.prop<Prop.Value>("visible")?.let { Values.truthy(eval(it, scope)) } ?: true
 
     fun common(n: Node): Modifier {
-        var m: Modifier = Modifier
+        var m: Modifier = n.id?.let { Modifier.testTag("addon-${inst.id}-$it") } ?: Modifier
         when (choice(n, "width")) { "fill" -> m = m.fillMaxWidth(); "wrap" -> m = m.wrapContentWidth() }
         when (choice(n, "height")) { "fill" -> m = m.fillMaxHeight(); "wrap" -> m = m.wrapContentHeight() }
         n.prop<Prop.Padding>("padding")?.let { p -> m = m.padding(start = p.start.dp, top = p.top.dp, end = p.end.dp, bottom = p.bottom.dp) }

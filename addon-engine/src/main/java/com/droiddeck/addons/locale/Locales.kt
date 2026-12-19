@@ -55,7 +55,8 @@ class Translator(private val chain: List<Map<String, String>>) {
 
     companion object {
         const val PREFIX = "@locale:"
-        private val ARG = Regex("\\{(\\d)}")
+        // Android's ICU engine rejects an unescaped closing brace.
+        private val ARG = Regex("\\{(\\d)\\}")
 
         fun format(raw: String, args: List<Any?>) = ARG.replace(raw) { m ->
             args.getOrNull(m.groupValues[1].toInt() - 1)?.let(Values::text) ?: m.value
