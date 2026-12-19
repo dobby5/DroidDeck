@@ -10,6 +10,36 @@ const [buildDir, manifestPath] = process.argv.slice(2);
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 const tests = [];
 
+const DROP = Symbol("drop");
+
+// The host's JsonShape (addon-engine runtime/JsonShape.kt): what app.net.request's `json` option keeps of a document.
+function shape(value, spec) {
+  const out = shaped(value, spec);
+  return out === DROP ? null : out;
+}
+
+function shaped(value, spec) {
+  if (spec === true) return value === undefined ? DROP : value;
+  if (Array.isArray(spec)) {
+    if (!Array.isArray(value)) return DROP;
+    return value.map((v) => shaped(v, spec[0])).filter((v) => v !== DROP);
+  }
+  if (spec && typeof spec === "object") {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return DROP;
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      const sub = k !== "$if" && spec[k] !== undefined ? spec[k] : spec["*"];
+      if (sub === undefined) continue;
+      const kept = shaped(v, sub);
+      if (kept !== DROP) out[k] = kept;
+    }
+    const rules = spec["$if"];
+    if (rules && Object.entries(rules).some(([k, allowed]) => !allowed.some((a) => a === (out[k] === undefined ? null : out[k])))) return DROP;
+    return out;
+  }
+  throw new Error("a json shape is true, an object, or an array of one shape");
+}
+
 function notMocked(name) {
   return function () { throw new Error(name + " is not mocked in this test; assign app." + name + " first"); };
 }
@@ -68,7 +98,7 @@ function makeApp() {
     count: (t, where) => matching(t, where).length,
   };
   function deliver(name, payload) { for (const l of [...listeners.values()]) if (l.name === name) l.fn(clone(payload), name, null); }
-  const helpers = { deliver, log: () => [...logged] };
+  const helpers = { deliver, log: () => [...logged], shape };
   const app = {
     addon: { id: manifest.id, version: manifest.version, apiVersion: manifest.apiVersion },
     log: { debug: log("D"), info: log("I"), warn: log("W"), error: log("E") },

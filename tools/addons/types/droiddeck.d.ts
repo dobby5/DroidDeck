@@ -115,7 +115,19 @@ declare namespace DroidDeckAddon {
     body?: string;
     /** Milliseconds, 1,000 to 60,000; 15,000 when left out. */
     timeout?: number;
+    /**
+     * Reads a successful answer of up to 64 MiB as JSON, keeping only what the shape names, into `json`; `body` is then
+     * empty. For feeds too large to parse whole.
+     */
+    json?: JsonShape;
   }
+
+  /**
+   * `true` keeps a value whole. An object keeps the keys it lists, `"*"` every other key, and with `"$if"` only objects
+   * whose kept fields hold one of the listed values. A one-element array shapes each element. Values of another kind
+   * than the shape expects are left out.
+   */
+  type JsonShape = true | JsonShape[] | { $if?: { [field: string]: Json[] }; [key: string]: JsonShape | { [field: string]: Json[] } | undefined };
 
   interface Response {
     /** True for a status from 200 to 299. */
@@ -126,6 +138,8 @@ declare namespace DroidDeckAddon {
     body: string;
     /** The URL that answered, after redirects. */
     url: string;
+    /** With the request's `json` shape: what it kept, or null for an answer that is not a success. */
+    json?: Json;
   }
 
   /** An installed app, from `app.packages.info`. */

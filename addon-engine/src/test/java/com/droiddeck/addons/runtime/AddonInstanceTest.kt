@@ -208,6 +208,55 @@ class AddonInstanceTest {
         a.unload()
     }
 
+    @Test fun jsonShapesKeepOnlyWhatTheyName() = runBlocking {
+        val feed = """{"generated": "x", "games": [
+            {"id": "a", "console": "PC", "big": [1, 2, 3], "tags": {"en": "A", "de": "Ä"}, "files": [{"name": "a.pak", "size": 3, "skip": true}]},
+            {"id": "b", "console": "Switch", "big": [4]},
+            {"id": "c", "console": "PC", "files": "not a list"}
+        ], "plans": {"a": {"targets": {"android": {"apk": "a.apk"}, "ios": {"ipa": "a.ipa"}}}}}"""
+        val net = NetCapability { request, _ -> HttpResponse(200, mapOf("etag" to "\"1\""), feed, request.url) }
+        val a = instance(
+            """
+            exports.onLoad = function () {
+                return app.net.request({ url: "https://api.example.com/feed", json: {
+                    games: [{ "${'$'}if": { console: ["PC"] }, id: true, console: true, tags: { "*": true }, files: [{ name: true, size: true }] }],
+                    plans: { "*": { targets: { android: true } } },
+                } }).then(function (r) {
+                    app.state.update({ body: r.body, json: r.json, etag: r.headers.etag });
+                    return app.net.request({ url: "https://api.example.com/feed", json: [true] }).catch(function (e) { app.state.set("bad", e.message); });
+                }).then(function () {
+                    try { app.net.request({ url: "https://api.example.com/feed", json: 3 }); } catch (e) { app.state.set("refused", e.message); }
+                });
+            };
+            """,
+            extra = """, "permissions": ["network"], "network": {"hosts": ["api.example.com"]}""",
+            grants = setOf("network"), capabilities = listOf(net),
+        )
+        a.load()
+        assertEquals("", a.state.root["body"])
+        assertEquals("\"1\"", a.state.root["etag"])
+        assertEquals(
+            mapOf(
+                "games" to listOf(
+                    mapOf("id" to "a", "console" to "PC", "tags" to mapOf("en" to "A", "de" to "Ä"), "files" to listOf(mapOf("name" to "a.pak", "size" to 3L))),
+                    mapOf("id" to "c", "console" to "PC"),
+                ),
+                "plans" to mapOf("a" to mapOf("targets" to mapOf("android" to mapOf("apk" to "a.apk")))),
+            ),
+            a.state.root["json"],
+        )
+        assertEquals(null, a.state.root["bad"])
+        a.unload()
+    }
+
+    @Test fun jsonShapesAreChecked() {
+        val e = assertThrows(com.droiddeck.addons.script.ScriptError::class.java) { JsonShape.of(listOf(true, true), "net.request") }
+        assertEquals("net.request: an array in a json shape holds one shape", e.message)
+        val big = JsonShape.of(listOf(true), "t")
+        assertEquals(listOf(1L, 2.5, "x", null), big.read(java.io.StringReader("[1, 2.5, \"x\", null]")))
+        assertThrows(IOException::class.java) { JsonShape.of(true, "t").read(java.io.StringReader("{} []")) }
+    }
+
     @Test fun capabilitiesDeliverTheirEvents() = runBlocking {
         var context: AddonContext? = null
         val jobs = object : Capability {

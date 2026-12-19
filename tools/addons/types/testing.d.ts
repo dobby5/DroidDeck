@@ -22,4 +22,6 @@ declare const testing: {
   deliver(name: string, payload?: unknown): void;
   /** Log lines written so far, as "<level> <text>" with the level D, I, W or E. */
   log(): string[];
+  /** What `app.net.request` with a `json` shape would give for `value`, so a fixture can stand in for a feed. */
+  shape(value: unknown, shape: DroidDeckAddon.JsonShape): DroidDeckAddon.Json;
 };
