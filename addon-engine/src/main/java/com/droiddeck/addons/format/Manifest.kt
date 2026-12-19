@@ -34,6 +34,8 @@ class Manifest(
     val storage: String?,
     /** A screen the host draws in the add-on's settings, below the declared settings. */
     val settingsScreen: String?,
+    /** An export the game page calls with the game it shows; it answers with buttons (see `docs/addons`). */
+    val gameActions: String? = null,
 ) {
     class Dependency(val id: String, val range: VersionRange, val optional: Boolean)
 
@@ -74,7 +76,7 @@ class Manifest(
         private val TOP = setOf(
             "\$schema", "id", "name", "description", "version", "author", "apiVersion", "minAppVersion", "entryPoint",
             "icon", "permissions", "dependencies", "enabledByDefault", "network", "exports", "events", "settings",
-            "navigation", "defaultLocale", "storage", "settingsScreen",
+            "navigation", "defaultLocale", "storage", "settingsScreen", "gameActions",
         )
 
         fun parse(text: String): Manifest {
@@ -135,10 +137,18 @@ class Manifest(
 
             val settingsScreen = json["settingsScreen"]?.let { (it as? String)?.takeIf { s -> PackagePaths.valid(s) && s.endsWith(".json") } ?: problem("settingsScreen must be a .json file inside the package") }
 
+            val gameActions = json["gameActions"]?.let { g ->
+                when {
+                    g !is String || g !in exports -> problem("gameActions must name a function listed under exports")
+                    "library.read" !in permissions -> problem("gameActions needs the library.read permission")
+                    else -> g
+                }
+            }
+
             if (problems.isNotEmpty()) throw ManifestException(problems)
             return Manifest(
                 id!!, name!!, description.orEmpty(), version!!, author.orEmpty(), apiVersion!!, minApp, entry!!, icon,
-                permissions, dependencies, enabled, hosts, exports, events, settings, navigation, locale, storage, settingsScreen,
+                permissions, dependencies, enabled, hosts, exports, events, settings, navigation, locale, storage, settingsScreen, gameActions,
             )
         }
 

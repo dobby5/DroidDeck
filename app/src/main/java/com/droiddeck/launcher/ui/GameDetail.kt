@@ -718,8 +718,12 @@ internal fun GameActions(
                 XboxStreamButton(game.storeId.orEmpty(), game.name)
                 XboxLibraryButton(game.storeId.orEmpty(), item)
             }
-            if (!s.shortcutPicker && !cloud) AndroidPortButton(store, id, game?.name ?: item?.title ?: installed?.sidecar?.title,
-                game?.takeIf { it.source == Library.SOURCE_STEAM }?.appId)
+            if (!s.shortcutPicker && !cloud) {
+                AndroidPortButton(store, id, game?.name ?: item?.title ?: installed?.sidecar?.title,
+                    game?.takeIf { it.source == Library.SOURCE_STEAM }?.appId)
+                com.droiddeck.launcher.addons.AddonGameButtons(store?.id, id, game?.name ?: item?.title ?: installed?.sidecar?.title,
+                    game?.takeIf { it.source == Library.SOURCE_STEAM }?.appId)
+            }
             BusyChip(s)
         }
     }

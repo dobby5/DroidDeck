@@ -62,12 +62,12 @@ class AddonCapabilitiesTest {
 
     private fun js(f: File) = f.path.replace('\\', '/')
 
-    private fun instance(main: String, permissions: List<String>, grants: Set<String> = permissions.toSet()): AddonInstance {
+    private fun instance(main: String, permissions: List<String>, grants: Set<String> = permissions.toSet(), extra: String = ""): AddonInstance {
         val dir = tmp.newFolder()
         val perms = permissions.joinToString(",") { "\"$it\"" }
         File(dir, "manifest.json").writeText(
             """{"id":"test.caps","name":"Caps","version":"1.0.0","apiVersion":1,"entryPoint":"scripts/main.js",
-               "permissions":[$perms]${if ("network" in permissions) ""","network":{"hosts":["files.example.com"]}""" else ""}}""",
+               "permissions":[$perms]${if ("network" in permissions) ""","network":{"hosts":["files.example.com"]}""" else ""}$extra}""",
         )
         File(dir, "scripts").mkdirs()
         File(dir, "scripts/main.js").writeText(main)
@@ -280,5 +280,25 @@ class AddonCapabilitiesTest {
         until("the refused install") { a.state.root["install"] != null }
         assertEquals("the permission 'library.manage' is not declared in manifest.json", a.state.root["install"])
         a.unload()
+    }
+
+    @Test fun gamePagesAskForButtons() = runBlocking {
+        val main = """
+            exports.actions = function (game) {
+                if (game.steamAppId !== 220) return [];
+                return Promise.resolve([{ label: "Port for " + game.title, screen: "ui/port.json", params: { id: "hl" } }, { label: "" }]);
+            };
+            """
+        val a = instance(main, listOf("library.read"), extra = ""","exports":["actions"],"gameActions":"actions"""")
+        val off = instance(main, listOf("library.read"), grants = emptySet(), extra = ""","exports":["actions"],"gameActions":"actions"""")
+        a.load()
+        off.load()
+        val found = AddonGameActions.ask(mapOf("store" to "steam", "id" to "220", "title" to "Half-Life", "steamAppId" to 220), listOf(a, off))
+        assertEquals(listOf("Port for Half-Life"), found.map { it.label })
+        assertEquals("ui/port.json", found.single().screen)
+        assertEquals(mapOf("id" to "hl"), found.single().params)
+        assertTrue(AddonGameActions.ask(mapOf("title" to "Other"), listOf(a)).isEmpty())
+        a.unload()
+        off.unload()
     }
 }

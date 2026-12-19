@@ -224,6 +224,21 @@ declare namespace DroidDeckAddon {
     buildId: number;
   }
 
+  /** The game a page shows, passed to the manifest's `gameActions` function. */
+  interface GamePage {
+    store: string | null;
+    id: string | null;
+    title: string | null;
+    steamAppId: number | null;
+  }
+
+  /** A button on a game's page; it opens `screen` of the package with `params`. */
+  interface GameAction {
+    label: string;
+    screen: ScreenPath;
+    params?: { [key: string]: Json };
+  }
+
   /** What exporting a Steam game's build would take, from `app.library.steamPlan`. */
   interface SteamPlan {
     downloadBytes: number;

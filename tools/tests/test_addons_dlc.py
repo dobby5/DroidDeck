@@ -203,6 +203,12 @@ class ToolTest(unittest.TestCase):
         (folder / "tests/broken.test.ts").write_text('test("typed", () => { const n: number = "x"; });\n', encoding="utf-8")
         self.assertEqual(run_quiet("test", folder)[0], 1)
 
+    def test_game_actions_need_an_export_and_library_read(self):
+        base = {"id": "com.example.a", "name": "A", "version": "1.0.0", "apiVersion": 1, "entryPoint": "scripts/main.js"}
+        self.assertIn("gameActions must name a function listed under exports", dlc.check_manifest({**base, "gameActions": "actions"}))
+        self.assertIn("gameActions needs the library.read permission", dlc.check_manifest({**base, "exports": ["actions"], "gameActions": "actions"}))
+        self.assertEqual([], dlc.check_manifest({**base, "exports": ["actions"], "permissions": ["library.read"], "gameActions": "actions"}))
+
     def test_screen_and_manifest_problems_are_reported(self):
         folder = self.new()
         screen = folder / "ui/main.json"

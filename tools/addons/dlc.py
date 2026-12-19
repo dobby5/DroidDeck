@@ -90,7 +90,7 @@ PLACEMENTS = {"bar", "more", "hidden"}
 TOP = {
     "$schema", "id", "name", "description", "version", "author", "apiVersion", "minAppVersion", "entryPoint", "icon",
     "permissions", "dependencies", "enabledByDefault", "network", "exports", "events", "settings", "navigation",
-    "defaultLocale", "storage", "settingsScreen",
+    "defaultLocale", "storage", "settingsScreen", "gameActions",
 }
 
 # Screen nodes: (container, required properties, {property: kind}), as ui/Screen.kt's SPECS.
@@ -555,6 +555,12 @@ def check_manifest(m) -> list[str]:
     for name in ("storage", "settingsScreen"):
         if name in m and not (isinstance(m[name], str) and valid_path(m[name]) and m[name].endswith(".json")):
             problems.append(f"{name} must be a .json file inside the package")
+    if "gameActions" in m:
+        exports = m.get("exports") if isinstance(m.get("exports"), list) else []
+        if not (isinstance(m["gameActions"], str) and m["gameActions"] in exports):
+            problems.append("gameActions must name a function listed under exports")
+        elif "library.read" not in perms:
+            problems.append("gameActions needs the library.read permission")
     return problems
 
 
@@ -1193,6 +1199,7 @@ def schemas() -> dict[str, dict]:
         "defaultLocale": {"type": "string", "pattern": _anchored(LOCALE)},
         "storage": json_path,
         "settingsScreen": json_path,
+        "gameActions": name,
     }
     assert set(manifest_props) == TOP
     manifest = {"$schema": SCHEMA_DRAFT, "title": "DroidDeck add-on manifest", "type": "object", "properties": manifest_props,

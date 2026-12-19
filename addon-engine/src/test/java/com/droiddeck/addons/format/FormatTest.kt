@@ -58,6 +58,9 @@ class FormatTest {
             .forEach { want -> assertTrue("missing '$want' in $p", p.any { it.contains(want) }) }
         assertTrue(problems(TestPackages.manifest(extra = """, "permissions": ["network"]""")).any { "network.hosts" in it })
         assertTrue(problems(TestPackages.manifest(extra = """, "dependencies": ["com.example.hello"]""")).any { "itself" in it })
+        assertTrue(problems(TestPackages.manifest(extra = """, "gameActions": "actions"""")).any { "listed under exports" in it })
+        assertTrue(problems(TestPackages.manifest(extra = """, "exports": ["actions"], "gameActions": "actions"""")).any { "library.read" in it })
+        assertEquals("actions", Manifest.parse(TestPackages.manifest(extra = """, "exports": ["actions"], "permissions": ["library.read"], "gameActions": "actions"""")).gameActions)
     }
 
     @Test fun versionsCompareNumerically() {

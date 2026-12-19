@@ -84,6 +84,7 @@ my-counter/
 | `settings` | Settings that DroidDeck draws under Settings › Plugins. |
 | `navigation` | Tabs. `placement` is `bar`, `more` (default), or `hidden`; `after` names the route the tab follows. `icon` is a Material icon name. |
 | `settingsScreen` | A screen that replaces the settings rows with a section of its own. |
+| `gameActions` | A function under `exports` that a game's page calls with `{ store, id, title, steamAppId }` (each may be null). It returns, or resolves with, up to three `{ label, screen, params }`, and each becomes a button that opens that screen. It needs `library.read` and must answer within 3 seconds. |
 | `storage` | The database schema. |
 | `enabledByDefault` | Whether a bundled add-on starts on. |
 | `defaultLocale` | The language used when no translation matches, `en` by default. |

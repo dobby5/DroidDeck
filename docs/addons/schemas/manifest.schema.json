@@ -260,6 +260,10 @@
       "type": "string",
       "maxLength": 200,
       "pattern": "^[A-Za-z0-9_@+-][A-Za-z0-9._@+-]{0,99}(/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]{0,99}){0,7}\\.json$"
+    },
+    "gameActions": {
+      "type": "string",
+      "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]{0,63})$"
     }
   },
   "required": [
