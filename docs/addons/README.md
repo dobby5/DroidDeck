@@ -331,6 +331,44 @@ python tools/addons/dlc.py inspect my-counter-1.0.0.dlc --trust trusted-keys.jso
 
 Add-ons in this repository's `addons/` folder are built into the APK by the Gradle task `packAddons`. They are trusted through the APK's signature and need no key.
 
+## Publishing in a repository
+
+DroidDeck lists no add-ons of its own. Users add a repository under Settings › Plugins › *Add-on repositories* by the https address of its `index.json`. DroidDeck then lists what the repository offers and marks updates of installed add-ons.
+
+```sh
+python tools/addons/dlc.py pack my-counter -o site/packs/counter-1.1.0.dlc --key ~/keys/example.json
+python tools/addons/dlc.py index site/index.json site/packs/counter-1.1.0.dlc --name "Example add-ons" --category tools --changelog "Counts faster"
+```
+
+`dlc.py index` creates or updates the index. It checks each package and records its version, size, SHA-256, signer, API version, and minimum app version. It takes the add-on's name and description from the manifest, one text per language when they are `@locale:` keys. A release with the same version replaces the old entry. Package URLs are relative to the index unless `--url-prefix https://…` names the folder that serves them. Serve the folder over https as it is.
+
+```json
+{
+  "format": 1,
+  "name": "Example add-ons",
+  "addons": [{
+    "id": "com.example.counter",
+    "name": { "en": "Counter", "de": "Zähler" },
+    "description": "Counts presses.",
+    "author": "Example",
+    "categories": ["tools"],
+    "homepage": "https://example.org/counter",
+    "releases": [{
+      "version": "1.1.0", "url": "packs/counter-1.1.0.dlc", "sha256": "…", "size": 5591,
+      "apiVersion": 1, "minAppVersion": "0.8.0", "signer": "…", "changelog": "Counts faster"
+    }]
+  }]
+}
+```
+
+- Text fields hold plain text or one text per language tag.
+- DroidDeck offers the newest release whose `apiVersion` and `minAppVersion` fit the installed app.
+- If several repositories list the same add-on, the newest release wins. With equal versions, the repository added first wins.
+- DroidDeck skips entries it cannot read: an ID that is not a manifest ID, a version that is not a version, a URL that is not https, or a digest that is not 64 hex digits. The rest of the index still loads.
+- Limits: the index may be at most 2 MiB and list at most 1000 add-ons, with at most 50 releases each.
+- The download must match the listed size and SHA-256, and its manifest must match the listed ID and version. Then DroidDeck installs it like a file the user picked, so the signature and trust rules above apply unchanged. An unsigned release from a repository installs only in developer mode.
+- DroidDeck checks a repository when the page opens, if the last check is more than six hours old, and on **Check now**. When a check fails, it keeps showing the last index it read.
+
 ## Editor support
 
 Open the add-on folder in an editor that reads `tsconfig.json`, such as VS Code, for completion and type errors from `droiddeck.d.ts` and the generated declarations.

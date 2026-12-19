@@ -45,15 +45,17 @@ Android app (:app)
 │   ├── ScriptAddon: one running add-on, bridged into PluginRegistry
 │   ├── Host capabilities: navigation, settings, notifications, network, downloads, …
 │   ├── AddonScreen: JSON → Compose renderer on the launcher's design system
+│   ├── AddonStore: the user's repositories, cached indexes, downloads into the import path
 │   └── Manager and store UI (Settings → Plugins)
 └── Add-on engine (:addon-engine, com.droiddeck.addons), no :app dependency
     ├── format: manifest, archive reader, digests, signatures, trust store
     ├── script: sandboxed Rhino scopes, module loader, budgets, Promise jobs, value conversion
     ├── ui: screen model, validation, expressions, bindings
     ├── storage: key-value, schema database, sandboxed files, quotas
-    └── events: event bus with per-add-on subscriptions
+    ├── events: event bus with per-add-on subscriptions
+    └── store: repository index, offer selection, verified download
 addons/<id>/                       TypeScript sources of the add-ons this repository ships
-tools/addons/dlc.py                template, build, validate, pack, sign, keygen, inspect, schemas
+tools/addons/dlc.py                template, build, validate, pack, sign, keygen, inspect, index, schemas
 tools/addons/types/droiddeck.d.ts  declarations of the add-on API
 tools/addons/tsconfig.base.json    compiler settings every add-on extends
 tools/addons/package.json          the pinned TypeScript compiler
@@ -131,7 +133,7 @@ addons/<id>/            a source folder, in this repository or a developer folde
     - Add-on events are namespaced by their sender's ID. An add-on may call another add-on's functions only if that add-on lists them under `exports` and the caller declares it in `dependencies`. Arguments are copied as JSON values.
     - A call runs on the other add-on's thread and returns a Promise, so two add-ons that call each other cannot deadlock.
     - Subscriptions belong to the add-on instance and end with it.
-13. **Store.** A store reads repositories that the user adds, in the spirit of the companion catalog, which pins each package by SHA-256. A repository is a JSON index that lists packages, their categories, versions, changelogs, download URLs, digests, and signers. Installing from a store downloads the file, checks its digest, and then runs the same import as a local file. No repository and no offer is built in.
+13. **Store.** A store reads repositories that the user adds, in the spirit of the companion catalog, which pins each package by SHA-256. A repository is a JSON index that lists packages, their categories, versions, changelogs, download URLs, digests, and signers. Installing from a store downloads the file, checks its size and digest, and then runs the same import as a local file. No repository and no offer is built in. The engine side is `com.droiddeck.addons.store` (index parser, offer selection, verified download), the app side is `AddonStore`, and `dlc.py index` writes the index. The format is in the [author's guide](../addons/README.md#publishing-in-a-repository).
 
 ### TypeScript API, version 1
 
@@ -216,10 +218,10 @@ Rules for each migration:
 | 3. Engine and runtime | Done: `:addon-engine` (format, screens, storage, events, installation) and the host in `com.droiddeck.launcher.addons` |
 | 4. TypeScript | Done: the Rhino sandbox, the API above, budgets, lifecycle hooks, the module loader, Promise jobs, source maps in the log, `droiddeck.d.ts`, generated declarations, and `dlc.py build` |
 | 5. Screens | Done: all 19 node types on the launcher's components |
-| 6. Manager | Done: install from a file or a developer folder, update with rollback, permissions, log, uninstall with or without data |
+| 6. Manager | Done: install from a file, a developer folder or a repository the user added, update with rollback, update detection, permissions, log, uninstall with or without data |
 | 7. Security and storage | Done: digests, signatures, trust store, sandbox, per-add-on storage |
 | 8. Migrations | `example` (MVP) done in TypeScript; `recomps`, `syncthing`, `music` and `emulators` open |
-| 9. Tools and documentation | Done: `dlc.py` (new, build, validate, pack, sign, keygen, inspect, schemas), the TypeScript template, the Gradle task, the [author's guide](../addons/README.md), and JSON schemas generated from the validator's rules |
+| 9. Tools and documentation | Done: `dlc.py` (new, build, validate, pack, sign, keygen, inspect, index, schemas), the TypeScript template, the Gradle task, the [author's guide](../addons/README.md), and JSON schemas generated from the validator's rules |
 | 10. Tests and cleanup | Open |
 
 ## 5. Clean up

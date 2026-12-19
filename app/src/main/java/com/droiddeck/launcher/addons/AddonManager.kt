@@ -95,6 +95,7 @@ internal object AddonManager {
         app = context.applicationContext
         developerMode = prefs().getBoolean("developer", false)
         installation = Installation(File(app.filesDir, "addons"), ::trust, Version.parse(BuildConfig.VERSION_NAME) ?: Version.of("0.0.0"), { developerMode })
+        AddonStore.init(app, File(app.filesDir, "addons"))
         runCatching { syncBundled() }.onFailure { Log.w(TAG, "bundled add-ons could not be synced", it) }
         refresh()
         watchHostEvents()

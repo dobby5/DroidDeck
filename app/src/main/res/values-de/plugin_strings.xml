@@ -84,4 +84,25 @@
     <string name="addons_perm_web_view">Webseiten anzeigen</string>
     <string name="addons_perm_process_native">Native Programme ausführen</string>
     <string name="addons_perm_unknown">Unbekannte Berechtigung</string>
+    <string name="addons_store_group">Verfügbare Add-ons</string>
+    <string name="addons_store_empty">Deine Quellen bieten nichts an, was diese DroidDeck-Version ausführen kann.</string>
+    <string name="addons_store_sources">Add-on-Quellen</string>
+    <string name="addons_store_hint">DroidDeck listet selbst keine Add-ons. Füge die https-Adresse der index.json einer Quelle hinzu, um ihr Angebot zu sehen. Ihre Pakete werden wie jede Datei geprüft, die du installierst.</string>
+    <string name="addons_store_add">Quelle hinzufügen</string>
+    <string name="addons_store_add_button">Hinzufügen</string>
+    <string name="addons_store_add_prompt">Adresse der index.json der Quelle</string>
+    <string name="addons_store_added">%1$s hinzugefügt.</string>
+    <string name="addons_store_remove">Entfernen</string>
+    <string name="addons_store_check">Nach neuen Versionen suchen</string>
+    <string name="addons_store_check_button">Jetzt prüfen</string>
+    <string name="addons_store_checked">Add-ons: %1$d · geprüft %2$s</string>
+    <string name="addons_store_failed">Letzte Prüfung fehlgeschlagen: %1$s</string>
+    <string name="addons_store_https">Eine Quelle braucht eine https-Adresse.</string>
+    <string name="addons_store_known">Diese Quelle ist schon in der Liste.</string>
+    <string name="addons_store_unreachable">Die Quelle lässt sich nicht lesen: %1$s</string>
+    <string name="addons_store_installed">Installiert</string>
+    <string name="addons_store_from">Aus %1$s</string>
+    <string name="addons_store_changes">Neu: %1$s</string>
+    <string name="addons_store_downloading">%1$s wird geladen: %2$s</string>
+    <string name="addons_store_mismatch">Die Quelle hat ein anderes Add-on oder eine andere Version geliefert, als sie angibt.</string>
 </resources>

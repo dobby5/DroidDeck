@@ -262,6 +262,57 @@ class SchemaTest(unittest.TestCase):
             self.assertTrue(set(props) | set(dlc.COMMON) <= set(node["properties"]), kind)
 
 
+class IndexTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def package(self, version, name="@locale:name"):
+        manifest = {"id": "com.example.hello", "name": name, "version": version, "apiVersion": 1,
+                    "minAppVersion": "0.8.0", "entryPoint": "scripts/main.js", "defaultLocale": "en"}
+        files = {"manifest.json": json.dumps(manifest).encode(), "scripts/main.js": b"exports.onEnable = function () {};",
+                 "locales/en.json": b'{"name": "Hello"}', "locales/de.json": b'{"name": "Hallo"}'}
+        out = self.tmp / "packs" / f"hello-{version}.dlc"
+        dlc.write_dlc(out, files, None)
+        return out
+
+    def test_index_lists_releases_newest_first(self):
+        index = self.tmp / "index.json"
+        first = self.package("1.0.0")
+        code, _, err = run("index", index, first, "--name", "Examples", "--category", "tools", "--changelog", "First")
+        self.assertEqual(code, 0, err)
+        newer = self.package("1.2.0", "Hello 2")
+        older = self.package("1.1.0")
+        self.assertEqual(run("index", index, newer, older)[0], 0)
+        self.assertEqual(run("index", index, first)[0], 0)
+        doc = json.loads(index.read_text(encoding="utf-8"))
+        self.assertEqual((doc["format"], doc["name"]), (1, "Examples"))
+        listing = doc["addons"][0]
+        self.assertEqual(list(listing)[:2], ["id", "name"])
+        self.assertEqual(listing["name"], "Hello 2")
+        self.assertEqual(listing["categories"], ["tools"])
+        self.assertEqual([r["version"] for r in listing["releases"]], ["1.2.0", "1.1.0", "1.0.0"])
+        release = listing["releases"][2]
+        self.assertEqual(release["url"], "packs/hello-1.0.0.dlc")
+        self.assertEqual(release["sha256"], dlc.sha256(first.read_bytes()))
+        self.assertEqual((release["size"], release["apiVersion"], release["minAppVersion"]), (first.stat().st_size, 1, "0.8.0"))
+        self.assertNotIn("changelog", release)
+        self.assertNotIn("signer", release)
+
+        localized = self.package("1.3.0")
+        run("index", index, localized)
+        self.assertEqual(json.loads(index.read_text(encoding="utf-8"))["addons"][0]["name"], {"de": "Hallo", "en": "Hello"})
+
+    def test_index_needs_https_and_packages_beside_it(self):
+        pkg = self.package("1.0.0")
+        self.assertEqual(run("index", self.tmp / "sub/index.json", pkg)[0], 1)
+        self.assertEqual(run("index", self.tmp / "index.json", pkg, "--url-prefix", "http://x.example")[0], 1)
+        self.assertEqual(run("index", self.tmp / "sub/index.json", pkg, "--url-prefix", "https://x.example/p/")[0], 0)
+        url = json.loads((self.tmp / "sub/index.json").read_text(encoding="utf-8"))["addons"][0]["releases"][0]["url"]
+        self.assertEqual(url, "https://x.example/p/hello-1.0.0.dlc")
+        self.assertEqual(run("index", self.tmp / "index.json", pkg, "--category", "Bad")[0], 1)
+
+
 class EngineDriftTest(unittest.TestCase):
     """dlc.py repeats the engine's rules; these fail when one side changes alone."""
 
@@ -281,6 +332,12 @@ class EngineDriftTest(unittest.TestCase):
         self.assertEqual(dlc.SCRIPTS, "scripts/")
         version = int(re.search(r"const val VERSION = (\d+)", text)[1])
         self.assertEqual(set(range(1, version + 1)), dlc.API_VERSIONS)
+
+    def test_repository_index(self):
+        text = kotlin("store/Repository.kt")
+        self.assertEqual(int(re.search(r"const val FORMAT = (\d+)", text)[1]), dlc.INDEX_FORMAT)
+        self.assertEqual(int(re.search(r"const val MAX_RELEASES = (\d+)", text)[1]), dlc.MAX_RELEASES)
+        self.assertEqual(regex(text, "CATEGORY"), dlc.CATEGORY.pattern)
 
     def test_source_folders(self):
         self.assertEqual(strings(call(kotlin("format/Archive.kt"), "SOURCE_ONLY = setOf(")), dlc.SOURCE_ONLY)

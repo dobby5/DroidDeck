@@ -34,6 +34,7 @@ internal object PluginOffer {
 internal fun PluginsSettings(host: MenuHost) {
     PluginOfferBanner()
     AddonActions()
+    AddonStoreSettings()
     SettingsGroup(stringResource(R.string.plugins_group)) {
         for (slot in PluginRegistry.slots) PluginRow(slot, host)
     }

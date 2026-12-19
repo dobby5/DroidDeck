@@ -84,4 +84,25 @@
     <string name="addons_perm_web_view">Show web pages</string>
     <string name="addons_perm_process_native">Run native programs</string>
     <string name="addons_perm_unknown">Unknown permission</string>
+    <string name="addons_store_group">Available add-ons</string>
+    <string name="addons_store_empty">Your repositories offer nothing this version of DroidDeck can run.</string>
+    <string name="addons_store_sources">Add-on repositories</string>
+    <string name="addons_store_hint">DroidDeck lists no add-ons of its own. Add the https address of a repository\'s index.json to see what it offers. Its packages are checked like any file you install.</string>
+    <string name="addons_store_add">Add a repository</string>
+    <string name="addons_store_add_button">Add</string>
+    <string name="addons_store_add_prompt">Address of the repository\'s index.json</string>
+    <string name="addons_store_added">Added %1$s.</string>
+    <string name="addons_store_remove">Remove</string>
+    <string name="addons_store_check">Check for new versions</string>
+    <string name="addons_store_check_button">Check now</string>
+    <string name="addons_store_checked">Add-ons: %1$d · checked %2$s</string>
+    <string name="addons_store_failed">Last check failed: %1$s</string>
+    <string name="addons_store_https">A repository needs an https address.</string>
+    <string name="addons_store_known">This repository is already in the list.</string>
+    <string name="addons_store_unreachable">The repository cannot be read: %1$s</string>
+    <string name="addons_store_installed">Installed</string>
+    <string name="addons_store_from">From %1$s</string>
+    <string name="addons_store_changes">New: %1$s</string>
+    <string name="addons_store_downloading">Downloading %1$s: %2$s</string>
+    <string name="addons_store_mismatch">The repository sent a different add-on or version than it lists.</string>
 </resources>

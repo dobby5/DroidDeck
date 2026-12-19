@@ -1353,6 +1353,81 @@ def cmd_inspect(args) -> int:
     return 1 if errors else 0
 
 
+INDEX_FORMAT = 1
+MAX_RELEASES = 50
+CATEGORY = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+
+
+def localized(value, tables: dict[str, dict]):
+    """A manifest text as the index carries it: plain text, or one text per language for an @locale: key."""
+    if not (isinstance(value, str) and value.startswith("@locale:")):
+        return value
+    key = value[len("@locale:"):]
+    texts = {lang: t[key] for lang, t in sorted(tables.items()) if isinstance(t.get(key), str)}
+    return texts or value
+
+
+def cmd_index(args) -> int:
+    """Adds releases to a repository's index.json, which the app reads from the https address the user adds."""
+    path = Path(args.index)
+    try:
+        index = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"format": INDEX_FORMAT, "addons": []}
+    except ValueError as e:
+        raise DlcError(f"{path} is not JSON: {e}")
+    if not isinstance(index, dict) or index.get("format") != INDEX_FORMAT or not isinstance(index.get("addons"), list):
+        raise DlcError(f"{path} is not a repository index of format {INDEX_FORMAT}")
+    if args.name:
+        index["name"] = args.name
+    bad = [c for c in args.category or [] if not CATEGORY.fullmatch(c)]
+    if bad:
+        raise DlcError(f"categories are lowercase letters, digits and '-': {', '.join(bad)}")
+    if args.url_prefix and not args.url_prefix.startswith("https://"):
+        raise DlcError("--url-prefix must start with https://")
+    listings = {a.get("id"): a for a in index["addons"] if isinstance(a, dict)}
+    for dlc in args.dlc:
+        file = Path(dlc)
+        pkg = read_dlc(file)
+        errors, warnings, sig = validate(pkg, load_trust(Path(args.trust) if args.trust else None))
+        if not report(errors, warnings):
+            return 1
+        manifest = json.loads(pkg.text(MANIFEST_FILE))
+        tables, _ = locales(pkg)
+        if args.url_prefix:
+            url = args.url_prefix.rstrip("/") + "/" + file.name
+        else:
+            url = Path(os.path.relpath(file.resolve(), path.resolve().parent)).as_posix()
+            if url.startswith("../"):
+                raise DlcError(f"{file} is not under the index's folder; pass --url-prefix")
+        data = file.read_bytes()
+        release = {"version": manifest["version"], "url": url, "sha256": sha256(data), "size": len(data), "apiVersion": manifest["apiVersion"]}
+        if manifest.get("minAppVersion"):
+            release["minAppVersion"] = manifest["minAppVersion"]
+        if sig["signed"]:
+            release["signer"] = sig["keyId"]
+        if args.changelog:
+            release["changelog"] = args.changelog
+        listing = listings.setdefault(manifest["id"], {"id": manifest["id"], "releases": []})
+        releases = [r for r in listing.get("releases") or [] if isinstance(r, dict) and parse_version(str(r.get("version"))) != parse_version(manifest["version"])]
+        releases.append(release)
+        releases.sort(key=lambda r: parse_version(str(r.get("version"))) or (), reverse=True)
+        listing["releases"] = releases[:MAX_RELEASES]
+        if releases[0] is release:
+            listing["name"] = localized(manifest["name"], tables)
+            if manifest.get("description"):
+                listing["description"] = localized(manifest["description"], tables)
+            if manifest.get("author"):
+                listing["author"] = manifest["author"]
+        if args.category:
+            listing["categories"] = sorted(set(args.category))
+        print(f"{path}: {manifest['id']} {manifest['version']} at {url}")
+    order = ["id", "name", "description", "author", "categories", "homepage", "releases"]
+    addons = [{**{k: a[k] for k in order if k in a}, **a} for a in sorted(listings.values(), key=lambda a: str(a.get("id")))]
+    index = {**{k: index[k] for k in ("format", "name") if k in index}, **index, "addons": addons}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 0
+
+
 TEMPLATE = TOOLS / "template"
 
 
@@ -1429,6 +1504,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("dlc")
     p.add_argument("--trust")
     p.set_defaults(run=cmd_inspect)
+    p = sub.add_parser("index", help="add .dlc releases to a repository's index.json")
+    p.add_argument("index", help="the index.json to create or update")
+    p.add_argument("dlc", nargs="+")
+    p.add_argument("--name", help="the repository's name")
+    p.add_argument("--url-prefix", help="the https folder the packages are served from; default: relative to the index")
+    p.add_argument("--changelog", help="what changed in these releases")
+    p.add_argument("--category", action="append", help="a category of the add-ons; repeat for more")
+    p.add_argument("--trust")
+    p.set_defaults(run=cmd_index)
     p = sub.add_parser("schemas", help="write JSON schemas for editors")
     p.add_argument("folder")
     p.set_defaults(run=cmd_schemas)
