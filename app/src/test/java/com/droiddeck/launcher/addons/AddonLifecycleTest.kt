@@ -68,12 +68,7 @@ class AddonLifecycleTest {
 
     private fun AddonInstance.count(): Int? = (value("count") as? Number)?.toInt()
 
-    // Lua has one table type, so an empty list arrives as an empty map.
-    private fun AddonInstance.notes(): Int? = when (val v = value("notes")) {
-        is List<*> -> v.size
-        is Map<*, *> -> v.size
-        else -> null
-    }
+    private fun AddonInstance.notes(): Int? = (value("notes") as? List<*>)?.size
 
     private fun logged(text: String) = AddonManager.log(id).entries().any { text in it.message }
 
@@ -102,7 +97,7 @@ class AddonLifecycleTest {
         assertFalse(AddonManager.running.containsKey(id))
     }
 
-    @Test fun enableRunsLua() {
+    @Test fun enableRunsTheScripts() {
         val inst = enable()
         assertNotNull(PluginRegistry.page("hello"))
         assertNotNull(PluginRegistry.detail("$id:s1"))
@@ -186,11 +181,12 @@ class AddonLifecycleTest {
         File(folder, "manifest.json").writeText(
             """
             {"id":"dev.counter","name":"Counter","description":"Counts","version":"0.1.0","author":"Test","apiVersion":1,
-             "minAppVersion":"0.0.1","entryPoint":"main.lua",
+             "minAppVersion":"0.0.1","entryPoint":"scripts/main.js",
              "navigation":[{"id":"counter","title":"Counter","icon":"Add","screen":"ui/main.json"}]}
             """.trimIndent(),
         )
-        File(folder, "main.lua").writeText("function onLoad() app.storage.set('seen', true) end")
+        File(folder, "scripts").mkdirs()
+        File(folder, "scripts/main.js").writeText("exports.onLoad = function () { app.storage.set('seen', true); };")
         File(folder, "ui").mkdirs()
         File(folder, "ui/main.json").writeText("""{"type":"Screen","children":[{"type":"Text","text":"Hi"}]}""")
 

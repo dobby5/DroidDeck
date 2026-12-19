@@ -53,7 +53,7 @@ class FormatTest {
     }
 
     @Test fun manifestProblemsAreAllReported() {
-        val p = problems("""{"id": "Bad Id", "name": "", "version": "one", "apiVersion": 99, "entryPoint": "../main.lua", "permissions": ["root"], "colour": 1}""")
+        val p = problems("""{"id": "Bad Id", "name": "", "version": "one", "apiVersion": 99, "entryPoint": "../main.js", "permissions": ["root"], "colour": 1}""")
         listOf("unknown field 'colour'", "id must", "name must", "version must", "apiVersion", "entryPoint", "unknown permission 'root'")
             .forEach { want -> assertTrue("missing '$want' in $p", p.any { it.contains(want) }) }
         assertTrue(problems(TestPackages.manifest(extra = """, "permissions": ["network"]""")).any { "network.hosts" in it })
@@ -80,10 +80,10 @@ class FormatTest {
     /** Produced by tools/addons/dlc.py, whose ECDSA implementation is independent of the JCA. */
     @Test fun signaturesFromTheDeveloperToolVerify() {
         val publicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8maQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ=="
-        val signature = "MEUCIEONWj5UnhVaUzK4vUacza7OEEF+2Fl2n2NShsXwVmJCAiEAlxNTyhaCZCY7uoF/MK3m0TCdVWMKxoVM1HLwvGFi3wo="
-        val files = mapOf("manifest.json" to "{}", "main.lua" to "return 1").mapValues { Archive.sha256(it.value.toByteArray()) }
+        val signature = "MEUCIHg3TcW6lWM0U2nsYDycnkk/koLnzqBasTAgbEE5VGzyAiEAn9INte/VPZNasbpa27/+XNiksl12JjnV391uiKhTuWw="
+        val files = mapOf("manifest.json" to "{}", "scripts/main.js" to "exports.x = 1;").mapValues { Archive.sha256(it.value.toByteArray()) }
         assertTrue(Signatures.verify(Signatures.payload(files), signature, publicKey))
-        assertFalse(Signatures.verify(Signatures.payload(files + ("extra.lua" to files.getValue("main.lua"))), signature, publicKey))
+        assertFalse(Signatures.verify(Signatures.payload(files + ("scripts/extra.js" to files.getValue("scripts/main.js"))), signature, publicKey))
         assertEquals("5a7a78cca4a0f420d9bc62bb669c3c2759e39f723d3ae10dcbe0f0815a07ecd4", Signatures.keyId(publicKey))
     }
 
@@ -100,8 +100,8 @@ class FormatTest {
     @Test fun tamperedOrExtraFilesAreRefused() {
         val key = TestPackages.keyPair()
         val trust = TestPackages.trust(key)
-        assertTrue("digest" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, TestPackages.files(), key, tamper = mapOf("main.lua" to "os.exit()")), trust = trust) })
-        assertTrue("not listed" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, TestPackages.files(), key, tamper = mapOf("extra.lua" to "x")), trust = trust) })
+        assertTrue("digest" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, TestPackages.files(), key, tamper = mapOf("scripts/main.js" to "for (;;) {}")), trust = trust) })
+        assertTrue("not listed" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, TestPackages.files(), key, tamper = mapOf("scripts/extra.js" to "x")), trust = trust) })
         val other = TestPackages.keyPair()
         val forged = TestPackages.dlc(tmp.root, TestPackages.files(), other)
         assertTrue("unknown key" in rejects<PackageException> { verify(forged, trust = trust) })
@@ -121,11 +121,11 @@ class FormatTest {
     }
 
     @Test fun archivesCannotEscapeOrCollide() {
-        for (name in listOf("../evil.lua", "/abs.lua", "a/../../b.lua", "a\\b.lua", ".hidden")) {
+        for (name in listOf("../evil.js", "/abs.js", "a/../../b.js", "a\\b.js", ".hidden")) {
             val f = File(tmp.root, "bad-${name.hashCode()}.dlc").also { TestPackages.zip(it, mapOf(name to "x")) }
             rejects<ArchiveException> { Archive.extract(f, tmp.newFolder()) }
         }
-        val dup = File(tmp.root, "dup.dlc").also { TestPackages.zip(it, mapOf("Main.lua" to "a", "main.lua" to "b")) }
+        val dup = File(tmp.root, "dup.dlc").also { TestPackages.zip(it, mapOf("Main.js" to "a", "main.js" to "b")) }
         assertTrue("twice" in rejects<ArchiveException> { Archive.extract(dup, tmp.newFolder()) })
         val big = File(tmp.root, "big.dlc").also { TestPackages.zip(it, mapOf("a.txt" to "x".repeat(5000))) }
         rejects<ArchiveException> { Archive.extract(big, tmp.newFolder(), ArchiveLimits(maxTotalBytes = 1000)) }
@@ -133,15 +133,23 @@ class FormatTest {
         assertNotNull(ok.file("ui/main.json"))
     }
 
-    @Test fun developerFoldersLeaveOutHiddenEntries() {
+    @Test fun developerFoldersLeaveOutHiddenEntriesAndSources() {
         val dir = tmp.newFolder("dev")
-        File(dir, "main.lua").writeText("return 1")
+        File(dir, "scripts").mkdirs()
+        File(dir, "scripts/main.js").writeText("exports.x = 1;")
         File(dir, ".git").mkdirs()
         File(dir, ".git/HEAD").writeText("ref")
         File(dir, ".editorconfig").writeText("root = true")
-        assertEquals(setOf("main.lua"), Archive.scan(dir).digests.keys)
-        File(dir, "a b.lua").writeText("x")
-        assertTrue("a b.lua" in rejects<ArchiveException> { Archive.scan(dir) })
+        File(dir, "src").mkdirs()
+        File(dir, "src/main.ts").writeText("export const x = 1;")
+        File(dir, "node_modules/x").mkdirs()
+        File(dir, "node_modules/x/a b.js").writeText("")
+        File(dir, "tsconfig.json").writeText("{}")
+        File(dir, "assets/src").mkdirs()
+        File(dir, "assets/src/kept.txt").writeText("kept")
+        assertEquals(setOf("assets/src/kept.txt", "scripts/main.js"), Archive.scan(dir).digests.keys)
+        File(dir, "a b.js").writeText("x")
+        assertTrue("a b.js" in rejects<ArchiveException> { Archive.scan(dir) })
     }
 
     @Test fun updatesKeepTheirSigner() {

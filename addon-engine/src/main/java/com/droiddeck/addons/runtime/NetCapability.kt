@@ -1,8 +1,6 @@
 package com.droiddeck.addons.runtime
 
-import org.luaj.vm2.LuaError
-import org.luaj.vm2.LuaTable
-import org.luaj.vm2.LuaValue
+import com.droiddeck.addons.script.ScriptError
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -72,51 +70,43 @@ class UrlConnectionClient(private val maxBytes: Int = 8 shl 20) : HttpClient {
     }
 }
 
-/** `app.net.request{ url, method, headers, body, timeout }`: HTTPS to the manifest's `network.hosts`, answered on the add-on's thread. */
+/**
+ * `app.net.request({ url, method, headers, body, timeout })`: HTTPS to the manifest's `network.hosts`. The Promise
+ * fulfills with `{ ok, status, headers, body, url }` for any HTTP answer and rejects when there is none.
+ */
 class NetCapability(private val client: HttpClient = UrlConnectionClient()) : Capability {
     override val name = "net"
 
-    override fun install(table: LuaTable, addon: AddonContext) {
+    override fun functions(addon: AddonContext): Map<String, HostCall> {
         val open = AtomicInteger()
-        table.set("request", AddonInstance.fn("net.request") { a ->
+        return mapOf("request" to HostCall.Later { args, result ->
             addon.require("network")
-            val spec = a.checktable(1)
-            val done = addon.callback(a.checkfunction(2))
-            val request = request(spec)
+            val request = request(args.objectArg(0, "net.request"))
             if (open.incrementAndGet() > MAX_OPEN) {
                 open.decrementAndGet()
-                throw LuaError("more than $MAX_OPEN requests at once")
+                throw ScriptError("more than $MAX_OPEN requests at once")
             }
             POOL.execute {
-                val result = try {
+                val answer = try {
                     val r = client.execute(request, addon.manifest::allowsHost)
-                    mapOf("ok" to (r.status in 200..299), "status" to r.status.toLong(), "headers" to r.headers, "body" to r.body, "url" to r.url)
+                    Result.success(mapOf("ok" to (r.status in 200..299), "status" to r.status.toLong(), "headers" to r.headers, "body" to r.body, "url" to r.url))
                 } catch (e: Exception) {
-                    mapOf("ok" to false, "status" to 0L, "error" to (e.message ?: e.javaClass.simpleName))
+                    Result.failure(IOException("net.request: ${e.message ?: e.javaClass.simpleName}"))
                 } finally {
                     open.decrementAndGet()
                 }
-                if (addon.active) done.invoke(result)
+                result(answer)
             }
-            null
         })
     }
 
-    private fun request(spec: LuaTable): HttpRequest {
-        val url = spec.get("url").takeIf { it.isstring() }?.tojstring() ?: throw LuaError("net.request needs a url")
-        val method = spec.get("method").optjstring("GET").uppercase()
-        if (method !in METHODS) throw LuaError("unsupported method $method")
-        val headers = LinkedHashMap<String, String>()
-        val h = spec.get("headers")
-        if (h.istable()) {
-            var k = h.next(LuaValue.NIL)
-            while (!k.arg1().isnil()) {
-                headers[k.arg1().tojstring()] = k.arg(2).tojstring()
-                k = h.next(k.arg1())
-            }
-        }
-        val body = spec.get("body").takeIf { it.isstring() }?.tojstring()
-        val timeout = spec.get("timeout").optint(15_000).coerceIn(1_000, 60_000)
+    private fun request(spec: Map<String, Any?>): HttpRequest {
+        val url = spec.text("url") ?: throw ScriptError("net.request needs a url")
+        val method = (spec.text("method") ?: "GET").uppercase()
+        if (method !in METHODS) throw ScriptError("unsupported method $method")
+        val headers = (spec["headers"] as? Map<*, *>).orEmpty().entries.associate { (k, v) -> k.toString() to (v?.toString() ?: "") }
+        val body = spec.text("body")
+        val timeout = ((spec["timeout"] as? Number)?.toInt() ?: 15_000).coerceIn(1_000, 60_000)
         return HttpRequest(url, method, headers, body, timeout)
     }
 

@@ -5,8 +5,9 @@ import com.droiddeck.addons.format.Archive
 import com.droiddeck.addons.format.Origin
 import com.droiddeck.addons.format.PackageVerifier
 import com.droiddeck.addons.format.TrustStore
-import com.droiddeck.addons.lua.AddonScriptException
+import com.droiddeck.addons.script.AddonScriptException
 import com.droiddeck.addons.ui.Action
+import com.droiddeck.addons.ui.Expr
 import com.droiddeck.addons.ui.Prop
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -20,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -41,7 +43,7 @@ class AddonInstanceTest {
     }
 
     private fun manifest(id: String, extra: String = "") =
-        """{"id": "$id", "name": "Test", "version": "1.2.0", "apiVersion": 1, "entryPoint": "main.lua"$extra}"""
+        """{"id": "$id", "name": "Test", "version": "1.2.0", "apiVersion": 1, "entryPoint": "scripts/main.js"$extra}"""
 
     private fun instance(
         main: String,
@@ -52,7 +54,7 @@ class AddonInstanceTest {
         capabilities: List<Capability> = emptyList(),
     ): AddonInstance {
         val dir = tmp.newFolder()
-        (mapOf("manifest.json" to manifest(id, extra), "main.lua" to main) + files).forEach { (path, text) ->
+        (mapOf("manifest.json" to manifest(id, extra), "scripts/main.js" to main) + files).forEach { (path, text) ->
             File(dir, path).apply { parentFile!!.mkdirs() }.writeText(text)
         }
         val pkg = PackageVerifier.verify(Archive.scan(dir), Origin.DEVELOPER, TrustStore.EMPTY, developerMode = true)
@@ -61,16 +63,26 @@ class AddonInstanceTest {
 
     private fun AddonInstance.messages() = log.entries().map { it.message }
 
+    private fun AddonInstance.until(what: String, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            if (System.currentTimeMillis() > end) fail("timed out waiting for $what; log: ${messages()}")
+            Thread.sleep(10)
+        }
+        settle()
+    }
+
     @Test fun hooksRunInOrderAndUnloadEndsEverything() = runBlocking {
         val a = instance("""
-            function onInstall() print("install") end
-            function onLoad() print("load")
-                app.events.on("app.foreground", function(on) print("foreground " .. tostring(on)) end)
-                app.tasks.every(100, function() print("tick") end)
-            end
-            function onEnable() print("enable") end
-            function onDisable() print("disable") end
-            function onUnload() print("unload") end
+            exports.onInstall = function () { console.log("install"); };
+            exports.onLoad = function () {
+                console.log("load");
+                app.events.on("app.foreground", function (on) { console.log("foreground " + on); });
+                app.tasks.every(100, function () { console.log("tick"); });
+            };
+            exports.onEnable = function () { console.log("enable"); };
+            exports.onDisable = function () { console.log("disable"); };
+            exports.onUnload = function () { console.log("unload"); };
         """)
         a.load(AddonInstance.Start.INSTALL)
         a.enabled()
@@ -85,23 +97,54 @@ class AddonInstanceTest {
         Thread.sleep(250)
         assertEquals(after, a.messages().size)
         assertEquals(0, bus.count("test"))
+
+        val updated = instance("exports.onUpdate = function (from) { console.log('from ' + from); };", id = "updated")
+        updated.load(AddonInstance.Start.UPDATE, previous = "1.1.0")
+        assertEquals(listOf("from 1.1.0"), updated.messages())
+        updated.unload()
+    }
+
+    @Test fun anAsyncHookEndsWhenItsPromiseSettlesAndTimersRun() = runBlocking {
+        val a = instance("""
+            var ticks = 0;
+            exports.onLoad = function () {
+                return new Promise(function (resolve) {
+                    setTimeout(function (s, n) { app.state.set("args", [s, n]); resolve(); }, 20, "x", 2);
+                }).then(function () { console.log("loaded late"); });
+            };
+            exports.start = function () {
+                var h = setInterval(function () { if (++ticks === 2) { clearInterval(h); app.state.set("ticks", ticks); } }, 1);
+                clearTimeout(setTimeout(function () { app.state.set("never", true); }, 1));
+            };
+        """)
+        a.load()
+        assertEquals(listOf("loaded late"), a.messages())
+        assertEquals(listOf("x", 2L), a.state.root["args"])
+        a.call("start")
+        a.until("two ticks") { a.state.root["ticks"] != null }
+        Thread.sleep(150)
+        assertEquals(2L, a.state.root["ticks"])
+        assertNull(a.state.root["never"])
+        a.unload()
     }
 
     @Test fun theApiReachesStateStorageSettingsDatabaseAndTranslations() = runBlocking {
         val a = instance(
             """
-            function onLoad()
-                app.state.set("user.name", "Deck")
-                app.state.update({ count = 2 })
-                app.storage.set("visits", (app.storage.get("visits") or 0) + 1)
-                app.settings.set("volume", 7)
-                app.db.insert("notes", { text = "hi" })
-                app.files.write("a/b.txt", "data")
-                app.state.set("rows", app.db.query("notes"))
-                app.state.set("greeting", app.locale.get("hello", "Deck"))
-                app.state.set("json", app.json.decode(app.json.encode({ 1, 2, { x = true } })))
-                app.state.set("permitted", app.permissions.has("network"))
-            end
+            exports.onLoad = function () {
+                app.state.set("user.name", "Deck");
+                app.state.update({ count: 2 });
+                app.storage.set("visits", (app.storage.get("visits") || 0) + 1);
+                app.settings.set("volume", 7);
+                app.db.insert("notes", { text: "hi" });
+                app.files.write("a/b.txt", "data");
+                app.state.set("rows", app.db.query("notes"));
+                app.state.set("greeting", app.locale.get("hello", "Deck"));
+                app.state.set("json", JSON.parse(JSON.stringify([1, 2, { x: true }])));
+                app.state.set("permitted", app.permissions.has("network"));
+                app.state.set("clock", typeof Date.now());
+                app.state.set("self", app.addon.id + "@" + app.addon.version);
+            };
             """,
             extra = """, "settings": [{"key": "volume", "type": "number", "title": "Volume", "default": 5, "min": 0, "max": 10}], "storage": "storage/schema.json"""",
             files = mapOf(
@@ -118,16 +161,17 @@ class AddonInstanceTest {
         assertEquals("Hallo Deck", a.state.root["greeting"])
         assertEquals(listOf(1L, 2L, mapOf("x" to true)), a.state.root["json"])
         assertEquals(false, a.state.root["permitted"])
+        assertEquals("number", a.state.root["clock"])
+        assertEquals("test@1.2.0", a.state.root["self"])
         assertEquals("data", a.files.read("a/b.txt"))
         a.unload()
     }
 
-    @Test fun undeclaredOrUngrantedPermissionsAreRefused() = runBlocking {
+    @Test fun undeclaredOrUngrantedPermissionsRejectThePromise() = runBlocking {
         val main = """
-            function onLoad()
-                local ok, err = pcall(app.net.request, { url = "https://example.com" }, function() end)
-                app.state.set("err", err)
-            end
+            exports.onLoad = function () {
+                return app.net.request({ url: "https://example.com" }).catch(function (e) { app.state.set("err", e.message); });
+            };
         """
         val undeclared = instance(main, capabilities = listOf(NetCapability { _, _ -> error("not reached") }))
         undeclared.load()
@@ -137,51 +181,84 @@ class AddonInstanceTest {
         assertTrue("not granted" in ungranted.state.root["err"].toString())
     }
 
-    @Test fun networkResultsArriveOnTheAddonThread() = runBlocking {
+    @Test fun networkResultsAndFailuresArriveOnTheAddonThread() = runBlocking {
         val net = NetCapability { request, allowed ->
             assertTrue(allowed("api.example.com"))
+            if (request.url.endsWith("/down")) throw IOException("offline")
             HttpResponse(200, emptyMap(), "{\"v\": 3}", request.url)
         }
         val a = instance(
             """
-            function onLoad()
-                app.net.request({ url = "https://api.example.com/x" }, function(r) app.state.set("v", app.json.decode(r.body).v) end)
-            end
+            exports.onLoad = function () {
+                return Promise.all([
+                    app.net.request({ url: "https://api.example.com/x" }),
+                    app.net.request({ url: "https://api.example.com/down" }).catch(function (e) { return e.message; }),
+                ]).then(function (r) { app.state.update({ v: JSON.parse(r[0].body).v, ok: r[0].ok, status: r[0].status, err: r[1] }); });
+            };
             """,
             extra = """, "permissions": ["network"], "network": {"hosts": ["*.example.com"]}""",
             grants = setOf("network"), capabilities = listOf(net),
         )
         a.load()
-        repeat(50) { if (a.state.root["v"] == null) Thread.sleep(20) }
-        a.settle()
         assertEquals(3L, a.state.root["v"])
+        assertEquals(true, a.state.root["ok"])
+        assertEquals(200L, a.state.root["status"])
+        assertEquals("net.request: offline", a.state.root["err"])
+        a.unload()
+    }
+
+    @Test fun aDialogAnswersThroughItsPromise() = runBlocking {
+        val a = instance("""
+            exports.ask = function () {
+                return app.ui.dialog({ title: "Delete?", text: "All notes", confirm: "Yes", dismiss: "No" })
+                    .then(function (button) { app.state.set("answers", (app.state.get("answers") || []).concat([button])); });
+            };
+        """)
+        a.load()
+        a.call("ask")
+        a.until("the dialog") { a.dialog != null }
+        assertEquals("Delete?", a.dialog!!.title)
+        a.call("ask")
+        a.until("the first answer") { a.state.root["answers"] != null }
+        a.answer(true)
+        a.until("the second answer") { (a.state.root["answers"] as List<*>).size == 2 }
+        assertEquals(listOf("dismiss", "confirm"), a.state.root["answers"])
+        assertNull(a.dialog)
+        a.unload()
     }
 
     @Test fun anEndlessLoadFailsAndFiveFailingCallbacksTurnTheAddonOff() = runBlocking {
-        val endless = instance("function onLoad() while true do end end")
+        val endless = instance("exports.onLoad = function () { for (;;) {} };")
         try { endless.load(); fail() } catch (e: AddonScriptException) { assertTrue(e.budget) }
 
-        val flaky = instance("function boom() error('nope') end")
+        val flaky = instance("""
+            exports.boom = function () { throw new Error("nope"); };
+            exports.lose = function () { Promise.reject(new Error("lost")); };
+            exports.later = function () { return Promise.reject(new Error("late")); };
+        """, id = "flaky")
         flaky.load()
-        repeat(4) { flaky.call("boom") }
-        flaky.settle()
-        assertTrue(failed.isEmpty())
+        repeat(2) { flaky.call("boom") }
+        flaky.call("later")
         flaky.call("boom")
         flaky.settle()
+        assertTrue(failed.isEmpty())
+        assertTrue(flaky.messages().toString(), flaky.messages().any { "Error: late" in it })
+        flaky.call("lose")
+        flaky.settle()
         assertEquals(1, failed.size)
-        assertTrue(failed.single(), "nope" in failed.single())
+        assertTrue(failed.single(), "lost" in failed.single())
     }
 
-    @Test fun screenActionsWriteBindingsAndCallLua() = runBlocking {
+    @Test fun screenActionsWriteBindingsAndCallExports() = runBlocking {
         val a = instance(
-            "function save(e) app.state.set('saved', e.value .. ':' .. e.id) end",
+            "exports.save = function (e) { app.state.set('saved', e.value + ':' + e.id); };",
             files = mapOf("ui/detail.json" to """{"type": "Screen", "children": []}"""),
         )
         a.load()
         val scope = a.scope(params = mapOf("id" to 4L))
         a.perform(Action.Set(Prop.Binding("state", listOf("on")), Prop.Value(true, null)), scope)
         a.perform(Action.Toggle(Prop.Binding("state", listOf("on"))), scope)
-        a.perform(Action.Call("save", mapOf("id" to Prop.Value(null, com.droiddeck.addons.ui.Expr.parse("params.id")))), scope, mapOf("value" to "x"))
+        a.perform(Action.Call("save", mapOf("id" to Prop.Value(null, Expr.parse("params.id")))), scope, mapOf("value" to "x"))
         a.perform(Action.Navigate("ui/detail.json", mapOf("n" to Prop.Value(1L, null))), scope)
         a.settle()
         assertEquals(false, a.state.root["on"])
@@ -193,33 +270,43 @@ class AddonInstanceTest {
 
     @Test fun addonsTalkThroughDeclaredEventsAndExports() = runBlocking {
         val provider = instance(
-            "function double(n) return n * 2 end function ping() app.events.emit('pinged', { n = 1 }) end",
-            id = "provider", extra = """, "exports": ["double"], "events": ["pinged"]""",
+            """
+            exports.double = function (n) { return n * 2; };
+            exports.slow = function (n) { return new Promise(function (resolve) { setTimeout(function () { resolve(n + 1); }, 30); }); };
+            exports.ping = function () { app.events.emit("pinged", { n: 1 }); };
+            """,
+            id = "provider", extra = """, "exports": ["double", "slow"], "events": ["pinged"]""",
         )
         val user = instance(
             """
-            function onLoad()
-                app.state.set("twice", app.addons.call("provider", "double", 21))
-                app.events.on("provider:pinged", function(p, name, sender) app.state.set("got", sender .. ":" .. p.n) end)
-                local ok, err = pcall(app.addons.call, "provider", "ping")
-                app.state.set("refused", not ok)
-            end
+            exports.onLoad = function () {
+                app.events.on("provider:pinged", function (p, name, sender) { app.state.set("got", sender + ":" + p.n + ":" + name); });
+                function message(e) { return e.message; }
+                return Promise.all([
+                    app.addons.call("provider", "double", 21),
+                    app.addons.call("provider", "slow", 1),
+                    app.addons.call("provider", "ping").catch(message),
+                    app.addons.call("stranger", "x").catch(message),
+                ]).then(function (r) { app.state.update({ twice: r[0], slow: r[1], refused: r[2], stranger: r[3] }); });
+            };
             """,
             id = "user", extra = """, "dependencies": ["provider@^1.0.0"]""",
         )
         provider.load()
         user.load()
         assertEquals(42L, user.state.root["twice"])
-        assertEquals(true, user.state.root["refused"])
+        assertEquals(2L, user.state.root["slow"])
+        assertTrue(user.state.root["refused"].toString(), "does not export 'ping'" in user.state.root["refused"].toString())
+        assertTrue("not listed under dependencies" in user.state.root["stranger"].toString())
         provider.call("ping")
         provider.settle()
-        user.settle()
-        assertEquals("provider:1", user.state.root["got"])
+        user.until("the event") { user.state.root["got"] != null }
+        assertEquals("provider:1:provider:pinged", user.state.root["got"])
     }
 
     @Test fun aScriptChangedAfterInstallIsRefused() = runBlocking {
-        val a = instance("function onLoad() end")
-        File(a.pkg.contents.dir, "main.lua").writeText("function onLoad() print('evil') end")
+        val a = instance("exports.onLoad = function () {};")
+        File(a.pkg.contents.dir, "scripts/main.js").writeText("exports.onLoad = function () { console.log('evil'); };")
         try { a.load(); fail("ran a changed script") } catch (e: SecurityException) { }
         assertNull(a.messages().firstOrNull { it == "evil" })
     }

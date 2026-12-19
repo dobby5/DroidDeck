@@ -43,7 +43,7 @@ sealed class Prop {
 }
 
 sealed class Action {
-    /** Calls the add-on's global Lua function [function] with an event table built from [args]. */
+    /** Calls the entry module's export [function] with an event object built from [args]. */
     class Call(val function: String, val args: Map<String, Prop.Value>) : Action()
     class Navigate(val screen: String, val params: Map<String, Prop.Value>) : Action()
     object Back : Action()

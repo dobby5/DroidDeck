@@ -335,6 +335,7 @@ def stageShortcuts = tasks.register('stageShortcuts', Copy) {
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('shortcutsAssets'))
 tasks.named('preBuild').configure { dependsOn(stageShortcuts) }
 
+ext.addonPython = pythonExecutable
 apply from: rootProject.file('gradle/addons.gradle')
 
 def stageGogNotices = tasks.register('stageGogNotices', Copy) {

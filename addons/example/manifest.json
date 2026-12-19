@@ -6,7 +6,7 @@
   "author": "DroidDeck",
   "apiVersion": 1,
   "minAppVersion": "0.8.0",
-  "entryPoint": "main.lua",
+  "entryPoint": "scripts/main.js",
   "icon": "assets/icon.svg",
   "enabledByDefault": false,
   "permissions": ["notifications"],

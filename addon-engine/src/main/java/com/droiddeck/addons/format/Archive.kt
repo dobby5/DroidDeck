@@ -35,6 +35,9 @@ class PackageContents(val dir: File, val digests: Map<String, String>) {
  * against [ArchiveLimits] while it is read, whatever the archive claims.
  */
 object Archive {
+    /** Top-level entries of an add-on's source folder that its package never holds: TypeScript sources and their tools. */
+    val SOURCE_ONLY = setOf("src", "node_modules", "tsconfig.json")
+
     fun extract(archive: File, target: File, limits: ArchiveLimits = ArchiveLimits.DEFAULT): PackageContents {
         if (target.exists() && target.list()?.isNotEmpty() == true) throw ArchiveException("target folder is not empty")
         target.mkdirs()
@@ -78,8 +81,9 @@ object Archive {
     }
 
     /**
-     * Lists an unpacked package folder in place, for developer mode. Hidden entries such as `.git` are left out; links
-     * and invalid names are refused.
+     * Lists an unpacked package folder in place, for developer mode. Hidden entries such as `.git` and what only a
+     * source folder holds ([SOURCE_ONLY]) are left out, as `dlc.py pack` leaves them out; links and invalid names are
+     * refused.
      */
     fun scan(dir: File, limits: ArchiveLimits = ArchiveLimits.DEFAULT): PackageContents {
         if (!dir.isDirectory) throw ArchiveException("not a folder: $dir")
@@ -89,7 +93,7 @@ object Archive {
         fun walk(folder: File, prefix: String) {
             val children = folder.listFiles()?.sortedBy { it.name } ?: throw ArchiveException("cannot read $folder")
             for (child in children) {
-                if (child.name.startsWith(".")) continue
+                if (child.name.startsWith(".") || (prefix.isEmpty() && child.name in SOURCE_ONLY)) continue
                 val path = prefix + child.name
                 if (Files.isSymbolicLink(child.toPath())) throw ArchiveException("'$path' is a link")
                 if (!PackagePaths.valid(path)) throw ArchiveException("invalid name '$path'")

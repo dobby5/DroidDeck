@@ -1,7 +1,7 @@
 package com.droiddeck.addons.runtime
 
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.droiddeck.addons.events.EventBus
@@ -11,10 +11,10 @@ import com.droiddeck.addons.format.PackagePaths
 import com.droiddeck.addons.format.VerifiedPackage
 import com.droiddeck.addons.locale.Locales
 import com.droiddeck.addons.locale.Translator
-import com.droiddeck.addons.lua.AddonScriptException
-import com.droiddeck.addons.lua.Budget
-import com.droiddeck.addons.lua.LuaSandbox
-import com.droiddeck.addons.lua.LuaValues
+import com.droiddeck.addons.script.AddonScriptException
+import com.droiddeck.addons.script.Budget
+import com.droiddeck.addons.script.ScriptError
+import com.droiddeck.addons.script.ScriptSandbox
 import com.droiddeck.addons.state.StateStore
 import com.droiddeck.addons.storage.FileSandbox
 import com.droiddeck.addons.storage.KeyValueStore
@@ -26,24 +26,28 @@ import com.droiddeck.addons.ui.Scope
 import com.droiddeck.addons.ui.Screen
 import com.droiddeck.addons.ui.ScreenParser
 import com.droiddeck.addons.ui.Values
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
-import org.luaj.vm2.LuaError
-import org.luaj.vm2.LuaTable
-import org.luaj.vm2.LuaValue
-import org.luaj.vm2.Varargs
-import org.luaj.vm2.lib.VarArgFunction
+import kotlinx.coroutines.withTimeoutOrNull
+import org.mozilla.javascript.BaseFunction
+import org.mozilla.javascript.Function
+import org.mozilla.javascript.Scriptable
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * One running add-on: its Lua state on a thread of its own, its screens, state, settings and storage, and every
+ * One running add-on: its scripts on a thread of its own, its screens, state, settings and storage, and every
  * subscription, timer and callback it holds. [unload] ends all of them, whatever the add-on's own hooks do.
+ *
+ * The host calls the exports of the entry module: the lifecycle hooks, the actions screens name, and the functions
+ * listed under `exports`. A hook may return a Promise; its phase ends when the Promise settles.
  */
 class AddonInstance(
     val pkg: VerifiedPackage,
@@ -74,13 +78,14 @@ class AddonInstance(
     private val executor = ScheduledThreadPoolExecutor(1) { r -> Thread(null, r, "addon-$id", STACK_BYTES).apply { isDaemon = true } }
         .apply { removeOnCancelPolicy = true }
     private val dispatcher = executor.asCoroutineDispatcher()
-    private lateinit var sandbox: LuaSandbox
+    private lateinit var sandbox: ScriptSandbox
     @Volatile private var started = false
     @Volatile private var closing = false
+    @Volatile private var unloading = false
     private var failures = 0
 
     private val subscriptions = HashMap<Int, () -> Unit>()
-    private val local = HashMap<String, MutableMap<Int, LuaValue>>()
+    private val local = HashMap<String, MutableMap<Int, Function>>()
     private val timers = HashMap<Int, ScheduledFuture<*>>()
     private val cleanups = ArrayDeque<() -> Unit>()
     private var handles = 0
@@ -110,44 +115,31 @@ class AddonInstance(
         try {
             onThread {
                 started = true
-                try {
-                    open()
-                    when (start) {
-                        Start.INSTALL -> hook("onInstall")
-                        Start.UPDATE -> hook("onUpdate", previous)
-                        Start.LOAD -> {}
-                    }
-                    hook("onLoad")
-                } catch (e: Throwable) {
-                    teardown()
-                    throw e
-                }
+                open()
             }
+            when (start) {
+                Start.INSTALL -> hook("onInstall")
+                Start.UPDATE -> hook("onUpdate", previous)
+                Start.LOAD -> {}
+            }
+            hook("onLoad")
         } catch (e: Throwable) {
-            shutdown()
+            close()
             throw e
         }
     }
 
     /** Runs `onEnable` once the host shows the add-on's entries. */
-    fun enabled() = post { lifecycleCallback("onEnable") }
+    fun enabled() = post { callExport("onEnable", emptyList(), Budget.LIFECYCLE, optional = true) }
 
     /** Runs `onDisable` and `onUnload`, then removes every subscription, timer and callback and closes storage. */
     suspend fun unload() {
         if (!started) return shutdown()
-        closing = true
-        try {
-            onThread {
-                for (name in listOf("onDisable", "onUnload")) {
-                    runCatching { hook(name) }.onFailure { log(AddonLog.Level.ERROR, "$name: ${it.message}") }
-                }
-                teardown()
-            }
-        } catch (e: RejectedExecutionException) {
-            teardown()
-        } finally {
-            shutdown()
+        unloading = true
+        for (name in listOf("onDisable", "onUnload")) {
+            runCatching { hook(name) }.onFailure { log(AddonLog.Level.ERROR, it.message ?: name) }
         }
+        close()
     }
 
     /** Loads the scripts of an add-on that is about to be removed and runs its `onUninstall`. */
@@ -156,23 +148,56 @@ class AddonInstance(
             onThread {
                 started = true
                 open()
-                runCatching { hook("onUninstall") }.onFailure { log(AddonLog.Level.ERROR, "onUninstall: ${it.message}") }
-                closing = true
-                teardown()
             }
+            unloading = true
+            runCatching { hook("onUninstall") }.onFailure { log(AddonLog.Level.ERROR, it.message ?: "onUninstall") }
         } finally {
-            shutdown()
+            close()
         }
     }
 
     private fun open() {
-        sandbox = LuaSandbox({ path -> text(path) }, { line -> log(AddonLog.Level.INFO, line) })
+        sandbox = ScriptSandbox({ path -> text(path) }, { level, line -> log(level, line) })
         manifest.storage?.let { path ->
             val schema = StorageSchema.parse(text(path) ?: throw AddonScriptException("$path is missing"))
             db = SchemaDatabase(File(dataDir, "data.sqlite"), schema)
         }
-        sandbox.globals.set("app", api())
-        sandbox.runFile(manifest.entryPoint)
+        sandbox.run(Budget.LIFECYCLE) {
+            sandbox.define("app", api())
+            globals()
+        }
+        sandbox.loadMain(manifest.entryPoint)
+    }
+
+    /** Runs export [name] if there is one and waits, off the add-on's thread, until the Promise it returns settles. */
+    private suspend fun hook(name: String, vararg args: Any?) {
+        val done = CompletableDeferred<Unit>()
+        try {
+            onThread {
+                sandbox.run(Budget.LIFECYCLE) {
+                    val fn = sandbox.export(name)
+                    if (fn == null) done.complete(Unit)
+                    else sandbox.whenSettled(sandbox.invoke(fn, args.toList()), convert = false) { r ->
+                        r.fold({ done.complete(Unit) }, { done.completeExceptionally(AddonScriptException("$name: ${it.message}", cause = it)) })
+                    }
+                }
+            }
+        } catch (e: AddonScriptException) {
+            throw AddonScriptException("$name: ${e.message}", e.budget, e)
+        }
+        withTimeoutOrNull(Budget.LIFECYCLE.millis) { done.await() }
+            ?: throw AddonScriptException("$name: the Promise it returned did not settle within ${Budget.LIFECYCLE.millis / 1000} s", budget = true)
+    }
+
+    private suspend fun close() {
+        closing = true
+        try {
+            onThread { teardown() }
+        } catch (e: Exception) {
+            teardown()
+        } finally {
+            shutdown()
+        }
     }
 
     private fun teardown() {
@@ -188,6 +213,7 @@ class AddonInstance(
         }
         runCatching { db?.close() }
         db = null
+        dialog?.answer?.invoke(false)
         dialog = null
         badges.clear()
         state.clear()
@@ -204,17 +230,7 @@ class AddonInstance(
         runCatching { executor.submit {}.get(5, TimeUnit.SECONDS) }
     }
 
-    private fun hook(name: String, vararg args: Any?) {
-        val fn = sandbox.function(name) ?: return
-        sandbox.call(fn, args.toList(), Budget.LIFECYCLE)
-    }
-
-    private fun lifecycleCallback(name: String) {
-        val fn = sandbox.function(name) ?: return
-        invoke(name, fn, emptyList(), Budget.LIFECYCLE)
-    }
-
-    // Calls into Lua
+    // Calls into script
 
     override fun post(block: () -> Unit) {
         if (!active) return
@@ -224,55 +240,73 @@ class AddonInstance(
         }
     }
 
-    /** Calls the add-on's global function [function] with [event], from any thread. */
-    fun call(function: String, event: Map<String, Any?> = emptyMap()) = post {
-        val fn = sandbox.function(function)
-        if (fn == null) log(AddonLog.Level.ERROR, "no function '$function'") else invoke(function, fn, listOf(event))
-    }
+    /** Calls the entry module's export [function] with [event], from any thread. */
+    fun call(function: String, event: Map<String, Any?> = emptyMap()) = post { callExport(function, listOf(event)) }
 
-    /** Calls an exported function for another add-on and waits for its result. */
-    fun export(name: String, args: List<Any?>, caller: String): Any? {
-        if (name !in manifest.exports) throw IllegalArgumentException("$id does not export '$name'")
-        if (!active) throw IllegalStateException("$id is not running")
-        val future = try {
-            executor.submit<Any?> {
-                val fn = sandbox.function(name) ?: throw IllegalStateException("$id has no function '$name'")
-                Json.normalize(sandbox.call(fn, args, Budget.CALLBACK))
-            }
-        } catch (e: RejectedExecutionException) {
-            throw IllegalStateException("$id is not running")
-        }
-        return try {
-            future.get(PEER_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        } catch (e: java.util.concurrent.TimeoutException) {
-            future.cancel(true)
-            throw IllegalStateException("$id did not answer $caller in time")
-        } catch (e: java.util.concurrent.ExecutionException) {
-            throw IllegalStateException(e.cause?.message ?: "$id failed")
+    private fun callExport(name: String, args: List<Any?>, budget: Budget = Budget.CALLBACK, optional: Boolean = false) = guarded(name, budget) {
+        val fn = sandbox.export(name)
+        if (fn == null) {
+            if (!optional) log(AddonLog.Level.ERROR, "the entry module exports no function '$name'")
+        } else {
+            sandbox.whenSettled(sandbox.invoke(fn, args), convert = false) { r -> r.onFailure { failed(name, it) } }
         }
     }
 
-    private fun invoke(what: String, fn: LuaValue, args: List<Any?>, budget: Budget = Budget.CALLBACK): Any? = try {
-        sandbox.call(fn, args, budget).also { failures = 0 }
-    } catch (e: AddonScriptException) {
+    private fun callFunction(what: String, fn: Function, args: List<Any?>) = guarded(what) {
+        sandbox.whenSettled(sandbox.invoke(fn, args), convert = false) { r -> r.onFailure { failed(what, it) } }
+    }
+
+    private fun guarded(what: String, budget: Budget = Budget.CALLBACK, block: () -> Unit) {
+        val before = failures
+        try {
+            sandbox.run(budget, block)
+            if (failures == before) failures = 0
+        } catch (e: AddonScriptException) {
+            failed(what, e)
+        }
+    }
+
+    private fun failed(what: String, e: Throwable) {
         failures++
         log(AddonLog.Level.ERROR, "$what: ${e.message}")
-        if (failures >= MAX_FAILURES && !closing) host.failed(id, e.message ?: what)
-        null
+        if (failures >= MAX_FAILURES && !closing && !unloading) host.failed(id, e.message ?: what)
     }
 
-    override fun callback(fn: LuaValue): Callback {
-        if (!fn.isfunction()) throw LuaError("a callback must be a function")
-        return Callback { args -> post { invoke("callback", fn, args.toList()) } }
+    /**
+     * Calls the export [name] for the add-on [caller]. [done] gets the plain result once the function's Promise, if it
+     * returns one, settles; it runs on this add-on's thread, or on the caller's when this add-on is not running.
+     */
+    fun export(name: String, args: List<Any?>, caller: String, done: (Result<Any?>) -> Unit) {
+        val once = AtomicBoolean()
+        val finish = { r: Result<Any?> -> if (once.compareAndSet(false, true)) done(r) }
+        if (name !in manifest.exports) return finish(Result.failure(ScriptError("$id does not export '$name'")))
+        if (!active) return finish(Result.failure(ScriptError("$id is not running")))
+        try {
+            executor.execute {
+                if (!active) return@execute finish(Result.failure(ScriptError("$id is not running")))
+                try {
+                    sandbox.run(Budget.CALLBACK) {
+                        val fn = sandbox.export(name) ?: throw ScriptError("$id has no function '$name'")
+                        sandbox.whenSettled(sandbox.invoke(fn, args)) { r -> finish(r.fold({ Result.success(it) }, { Result.failure(ScriptError("$id.$name: ${it.message}")) })) }
+                    }
+                } catch (e: Exception) {
+                    finish(Result.failure(ScriptError("$id.$name: ${e.message}")))
+                }
+            }
+        } catch (e: RejectedExecutionException) {
+            finish(Result.failure(ScriptError("$id is not running")))
+        }
     }
+
+    private fun settle(deferred: ScriptSandbox.Deferred, result: Result<Any?>, what: String) = post { guarded(what) { deferred.settle(result) } }
 
     // Context for capabilities
 
     override fun granted(permission: String) = permission in manifest.permissions && permission in grants()
 
     override fun require(permission: String) {
-        if (permission !in manifest.permissions) throw LuaError("the permission '$permission' is not declared in manifest.json")
-        if (permission !in grants()) throw LuaError("the permission '$permission' was not granted")
+        if (permission !in manifest.permissions) throw ScriptError("the permission '$permission' is not declared in manifest.json")
+        if (permission !in grants()) throw ScriptError("the permission '$permission' was not granted")
     }
 
     override fun log(level: AddonLog.Level, message: String) {
@@ -281,7 +315,7 @@ class AddonInstance(
     }
 
     override fun emit(name: String, payload: Any?) {
-        if (name !in manifest.events) throw LuaError("event '$name' is not declared under events in manifest.json")
+        if (name !in manifest.events) throw ScriptError("event '$name' is not declared under events in manifest.json")
         bus.publish("$id:$name", Json.normalize(payload), id)
     }
 
@@ -404,150 +438,180 @@ class AddonInstance(
     }
 
     private fun notifyLocal(name: String, payload: Any?) = post {
-        local[name]?.values?.toList()?.forEach { fn -> invoke(name, fn, listOf(payload, name)) }
+        local[name]?.values?.toList()?.forEach { fn -> callFunction(name, fn, listOf(payload, name)) }
     }
 
-    // The `app` table
+    // The `app` object
 
-    private fun api(): LuaTable {
-        val app = LuaTable()
-        app["addon"] = table("id" to id, "version" to manifest.version.toString(), "apiVersion" to manifest.apiVersion)
-        app["now"] = fn("now") { System.currentTimeMillis() }
-        app["log"] = LuaTable().also { t ->
-            for (level in AddonLog.Level.values()) {
-                t[level.name.lowercase()] = fn("log") { a -> log(level, (1..a.narg()).joinToString(" ") { a.arg(it).tojstring() }); null }
-            }
+    private fun api(): Scriptable {
+        val s = sandbox
+        fun f(name: String, body: (List<Any?>) -> Any?) = s.function(name) { a -> s.toJs(body(a.map(s::fromJs))) }
+        val app = s.obj(
+            "addon" to s.obj("id" to id, "version" to manifest.version.toString(), "apiVersion" to manifest.apiVersion),
+            "log" to s.obj(*AddonLog.Level.values().map { level ->
+                level.name.lowercase() to s.function("log.${level.name.lowercase()}") { a -> log(level, a.joinToString(" ") { s.describe(it) }) }
+            }.toTypedArray()),
+            "locale" to s.obj(
+                "get" to f("locale.get") { a -> translator().text(a.stringArg(0, "locale.get"), a.drop(1)) },
+                "language" to f("locale.language") { host.languages().firstOrNull() ?: manifest.defaultLocale },
+            ),
+            "state" to s.obj(
+                "get" to f("state.get") { a -> if (a.isEmpty() || a[0] == null) state.root else state.get(path(a.stringArg(0, "state.get"))) },
+                "set" to f("state.set") { a -> state.set(path(a.stringArg(0, "state.set")), a.getOrNull(1)) },
+                "update" to f("state.update") { a -> state.update(a.objectArg(0, "state.update")) },
+            ),
+            "settings" to s.obj(
+                "get" to f("settings.get") { a -> settings.get(a.stringArg(0, "settings.get")) },
+                "set" to f("settings.set") { a -> setSetting(a.stringArg(0, "settings.set"), a.getOrNull(1)) },
+                "all" to f("settings.all") { settings.values },
+            ),
+            "storage" to s.obj(
+                "get" to f("storage.get") { a -> store.get(a.stringArg(0, "storage.get")) },
+                "set" to f("storage.set") { a -> store.set(a.stringArg(0, "storage.set"), a.getOrNull(1)); changed("storage") },
+                "remove" to f("storage.remove") { a -> store.remove(a.stringArg(0, "storage.remove")); changed("storage") },
+                "keys" to f("storage.keys") { store.keys() },
+            ),
+            "db" to s.obj(
+                "insert" to f("db.insert") { a -> db().insert(a.stringArg(0, "db.insert"), a.objectArg(1, "db.insert")).also { changed(a[0] as String) } },
+                "query" to f("db.query") { a -> db().query(a.stringArg(0, "db.query"), if (a.getOrNull(1) == null) emptyMap() else a.objectArg(1, "db.query")) },
+                "update" to f("db.update") { a -> db().update(a.stringArg(0, "db.update"), a.getOrNull(1), a.objectArg(2, "db.update")).also { changed(a[0] as String) } },
+                "delete" to f("db.delete") { a -> db().delete(a.stringArg(0, "db.delete"), a.getOrNull(1)).also { changed(a[0] as String) } },
+                "count" to f("db.count") { a -> db().count(a.stringArg(0, "db.count"), a.getOrNull(1)) },
+            ),
+            "files" to s.obj(
+                "read" to f("files.read") { a -> files.read(a.stringArg(0, "files.read")) },
+                "write" to f("files.write") { a -> files.write(a.stringArg(0, "files.write"), a.stringArg(1, "files.write")) },
+                "append" to f("files.append") { a -> files.append(a.stringArg(0, "files.append"), a.stringArg(1, "files.append")) },
+                "list" to f("files.list") { a -> files.list(a.getOrNull(0) as? String ?: "") },
+                "exists" to f("files.exists") { a -> files.exists(a.stringArg(0, "files.exists")) },
+                "delete" to f("files.delete") { a -> files.delete(a.stringArg(0, "files.delete")) },
+                "size" to f("files.size") { a -> files.size(a.stringArg(0, "files.size")) },
+            ),
+            "events" to s.obj(
+                "on" to s.function("events.on") { a -> subscribe(string(a, 0, "events.on"), fn(a, 1, "events.on")) },
+                "off" to f("events.off") { a -> (a.getOrNull(0) as? Number)?.let { subscriptions.remove(it.toInt())?.invoke() } },
+                "emit" to f("events.emit") { a -> emit(a.stringArg(0, "events.emit"), a.getOrNull(1)) },
+            ),
+            "tasks" to s.obj(
+                "after" to s.function("tasks.after") { a -> timer(delay(a, 0, "tasks.after"), fn(a, 1, "tasks.after"), repeat = false) },
+                "every" to s.function("tasks.every") { a ->
+                    val ms = delay(a, 0, "tasks.every")
+                    if (ms < MIN_INTERVAL_MS) throw ScriptError("an interval must be at least $MIN_INTERVAL_MS ms")
+                    timer(ms, fn(a, 1, "tasks.every"), repeat = true)
+                },
+                "cancel" to f("tasks.cancel") { a -> (a.getOrNull(0) as? Number)?.let { cancel(it.toInt()) } },
+            ),
+            "ui" to s.obj(
+                "open" to f("ui.open") { a -> host.open(id, push(a.stringArg(0, "ui.open"), if (a.getOrNull(1) == null) emptyMap() else a.objectArg(1, "ui.open"))) },
+                "back" to f("ui.back") { host.back(id) },
+                "toast" to f("ui.toast") { a -> host.toast(id, a.stringArg(0, "ui.toast").take(200)) },
+                "dialog" to s.function("ui.dialog") { a ->
+                    promise("ui.dialog") { finish ->
+                        val spec = listOf(s.fromJs(a.getOrNull(0))).objectArg(0, "ui.dialog")
+                        val text = { key: String -> spec.text(key)?.let(::resolve) }
+                        dialog?.answer?.invoke(false)
+                        dialog = Dialog(text("title") ?: "", text("text") ?: "", text("confirm") ?: "OK", text("dismiss")) { confirmed ->
+                            finish(Result.success(if (confirmed) "confirm" else "dismiss"))
+                        }
+                    }
+                },
+            ),
+            "navigation" to s.obj(
+                "open" to f("navigation.open") { a -> host.open(id, a.stringArg(0, "navigation.open")) },
+                "badge" to f("navigation.badge") { a ->
+                    val nav = a.stringArg(0, "navigation.badge")
+                    if (manifest.navigation.none { it.id == nav }) throw ScriptError("no navigation entry '$nav' in manifest.json")
+                    val v = a.getOrNull(1)
+                    if (v == null || v == false || v == 0L) badges.remove(nav) else badges[nav] = v
+                },
+            ),
+            "permissions" to s.obj(
+                "has" to f("permissions.has") { a -> granted(a.stringArg(0, "permissions.has")) },
+                "list" to f("permissions.list") { manifest.permissions.filter(::granted) },
+            ),
+            "addons" to s.obj(
+                "installed" to f("addons.installed") { a -> host.installedVersion(a.stringArg(0, "addons.installed")) },
+                "call" to s.function("addons.call") { a -> promise("addons.call") { finish -> callPeer(a, finish) } },
+            ),
+        )
+        for (c in capabilities) {
+            val calls = c.functions(this).map { (name, call) -> name to hostFunction("${c.name}.$name", call) }
+            app.put(c.name, app, s.obj(*calls.toTypedArray()))
         }
-        app["locale"] = LuaTable().also { t ->
-            t["get"] = fn("locale.get") { a -> translator().text(a.checkjstring(1), LuaValues.args(a, 2)) }
-            t["language"] = fn("locale.language") { host.languages().firstOrNull() ?: manifest.defaultLocale }
-        }
-        app["state"] = LuaTable().also { t ->
-            t["get"] = fn("state.get") { a -> if (a.isnil(1)) state.root else state.get(path(a.checkjstring(1))) }
-            t["set"] = fn("state.set") { a -> state.set(path(a.checkjstring(1)), LuaValues.fromLua(a.arg(2))); null }
-            t["update"] = fn("state.update") { a ->
-                @Suppress("UNCHECKED_CAST")
-                val values = LuaValues.fromLua(a.checktable(1)) as? Map<String, Any?> ?: throw LuaError("state.update takes a table with names")
-                state.update(values)
-                null
-            }
-        }
-        app["settings"] = LuaTable().also { t ->
-            t["get"] = fn("settings.get") { a -> settings.get(a.checkjstring(1)) }
-            t["set"] = fn("settings.set") { a -> setSetting(a.checkjstring(1), LuaValues.fromLua(a.arg(2))); null }
-            t["all"] = fn("settings.all") { settings.values }
-        }
-        app["storage"] = LuaTable().also { t ->
-            t["get"] = fn("storage.get") { a -> store.get(a.checkjstring(1)) }
-            t["set"] = fn("storage.set") { a -> store.set(a.checkjstring(1), LuaValues.fromLua(a.arg(2))); changed("storage"); null }
-            t["remove"] = fn("storage.remove") { a -> store.remove(a.checkjstring(1)); changed("storage"); null }
-            t["keys"] = fn("storage.keys") { store.keys() }
-        }
-        app["db"] = LuaTable().also { t ->
-            fun db() = db ?: throw LuaError("the add-on has no storage schema (manifest.json \"storage\")")
-            t["insert"] = fn("db.insert") { a -> db().insert(a.checkjstring(1), map(a, 2)).also { changed(a.checkjstring(1)) } }
-            t["query"] = fn("db.query") { a -> db().query(a.checkjstring(1), if (a.isnil(2)) emptyMap() else map(a, 2)) }
-            t["update"] = fn("db.update") { a -> db().update(a.checkjstring(1), LuaValues.fromLua(a.arg(2)), map(a, 3)).also { changed(a.checkjstring(1)) } }
-            t["delete"] = fn("db.delete") { a -> db().delete(a.checkjstring(1), LuaValues.fromLua(a.arg(2))).also { changed(a.checkjstring(1)) } }
-            t["count"] = fn("db.count") { a -> db().count(a.checkjstring(1), LuaValues.fromLua(a.arg(2))) }
-        }
-        app["files"] = LuaTable().also { t ->
-            t["read"] = fn("files.read") { a -> files.read(a.checkjstring(1)) }
-            t["write"] = fn("files.write") { a -> files.write(a.checkjstring(1), a.checkjstring(2)); null }
-            t["append"] = fn("files.append") { a -> files.append(a.checkjstring(1), a.checkjstring(2)); null }
-            t["list"] = fn("files.list") { a -> files.list(a.optjstring(1, "")) }
-            t["exists"] = fn("files.exists") { a -> files.exists(a.checkjstring(1)) }
-            t["delete"] = fn("files.delete") { a -> files.delete(a.checkjstring(1)) }
-            t["size"] = fn("files.size") { a -> files.size(a.checkjstring(1)) }
-        }
-        app["events"] = LuaTable().also { t ->
-            t["on"] = fn("events.on") { a -> subscribe(a.checkjstring(1), a.checkfunction(2)) }
-            t["off"] = fn("events.off") { a -> unsubscribe(a.checkint(1)); null }
-            t["emit"] = fn("events.emit") { a -> emit(a.checkjstring(1), LuaValues.fromLua(a.arg(2))); null }
-        }
-        app["tasks"] = LuaTable().also { t ->
-            t["after"] = fn("tasks.after") { a -> timer(a.checklong(1), a.checkfunction(2), repeat = false) }
-            t["every"] = fn("tasks.every") { a -> timer(a.checklong(1), a.checkfunction(2), repeat = true) }
-            t["cancel"] = fn("tasks.cancel") { a -> synchronized(timers) { timers.remove(a.checkint(1)) }?.cancel(false); null }
-        }
-        app["ui"] = LuaTable().also { t ->
-            t["open"] = fn("ui.open") { a -> host.open(id, push(a.checkjstring(1), if (a.isnil(2)) emptyMap() else map(a, 2))); null }
-            t["back"] = fn("ui.back") { host.back(id); null }
-            t["toast"] = fn("ui.toast") { a -> host.toast(id, a.checkjstring(1).take(200)); null }
-            t["dialog"] = fn("ui.dialog") { a ->
-                val spec = a.checktable(1)
-                val done = if (a.isfunction(2)) callback(a.arg(2)) else null
-                val text: (String) -> String? = { key -> spec.get(key).takeIf { it.isstring() }?.tojstring()?.let(::resolve) }
-                dialog = Dialog(
-                    text("title") ?: "", text("text") ?: "", text("confirm") ?: "OK", text("dismiss"),
-                ) { confirmed -> done?.invoke(confirmed) }
-                null
-            }
-        }
-        app["navigation"] = LuaTable().also { t ->
-            t["open"] = fn("navigation.open") { a -> host.open(id, a.checkjstring(1)); null }
-            t["badge"] = fn("navigation.badge") { a ->
-                val nav = a.checkjstring(1)
-                if (manifest.navigation.none { it.id == nav }) throw LuaError("no navigation entry '$nav' in manifest.json")
-                val v = LuaValues.fromLua(a.arg(2))
-                if (v == null || v == false || v == 0L) badges.remove(nav) else badges[nav] = v
-                null
-            }
-        }
-        app["permissions"] = LuaTable().also { t ->
-            t["has"] = fn("permissions.has") { a -> granted(a.checkjstring(1)) }
-            t["list"] = fn("permissions.list") { manifest.permissions.filter(::granted) }
-        }
-        app["addons"] = LuaTable().also { t ->
-            t["installed"] = fn("addons.installed") { a -> host.installedVersion(a.checkjstring(1)) }
-            t["call"] = fn("addons.call") { a ->
-                val other = a.checkjstring(1)
-                if (manifest.dependencies.none { it.id == other }) throw LuaError("'$other' is not listed under dependencies")
-                val peer = host.peer(other) ?: throw LuaError("$other is not running")
-                LuaValues.toLua(peer.export(a.checkjstring(2), LuaValues.args(a, 3), id))
-            }
-        }
-        app["json"] = LuaTable().also { t ->
-            t["encode"] = fn("json.encode") { a -> Json.encode(LuaValues.fromLua(a.arg(1))) }
-            t["decode"] = fn("json.decode") { a ->
-                val text = a.checkjstring(1)
-                if (text.length > MAX_JSON) throw LuaError("JSON text longer than $MAX_JSON characters")
-                Json.parse(text)
-            }
-        }
-        for (c in capabilities) app[c.name] = LuaTable().also { c.install(it, this) }
         return app
     }
 
+    /** `setTimeout` and the rest of the timer globals, on `app.tasks`. */
+    private fun globals() {
+        val s = sandbox
+        s.define("setTimeout", s.function("setTimeout") { a -> timer(delay(a, 1, "setTimeout", lenient = true), fn(a, 0, "setTimeout"), false, a.drop(2)) })
+        s.define("setInterval", s.function("setInterval") { a ->
+            timer(delay(a, 1, "setInterval", lenient = true).coerceAtLeast(MIN_INTERVAL_MS), fn(a, 0, "setInterval"), true, a.drop(2))
+        })
+        for (name in listOf("clearTimeout", "clearInterval")) {
+            s.define(name, s.function(name) { a -> (a.getOrNull(0) as? Number)?.let { cancel(it.toInt()) } })
+        }
+    }
+
+    private fun hostFunction(name: String, call: HostCall): BaseFunction = when (call) {
+        is HostCall.Now -> sandbox.function(name) { a -> sandbox.toJs(call.call(a.map(sandbox::fromJs))) }
+        is HostCall.Later -> sandbox.function(name) { a -> promise(name) { finish -> call.call(a.map(sandbox::fromJs), finish) } }
+    }
+
+    /**
+     * A Promise that [start] settles, once, through the function it gets, from any thread. What [start] throws rejects
+     * the Promise, so a bad call reaches the script the same way a failed one does.
+     */
+    private fun promise(name: String, start: (finish: (Result<Any?>) -> Unit) -> Unit): Scriptable {
+        val d = sandbox.deferred()
+        val once = AtomicBoolean()
+        try {
+            start { r -> if (once.compareAndSet(false, true)) settle(d, r, name) }
+        } catch (e: Exception) {
+            val error = e as? ScriptError ?: ScriptError("$name: ${e.message ?: e.javaClass.simpleName}")
+            if (once.compareAndSet(false, true)) d.settle(Result.failure(error))
+        }
+        return d.promise
+    }
+
+    private fun callPeer(a: Array<Any?>, finish: (Result<Any?>) -> Unit) {
+        val other = string(a, 0, "addons.call")
+        val function = string(a, 1, "addons.call")
+        val args = a.drop(2).map(sandbox::fromJs)
+        if (manifest.dependencies.none { it.id == other }) throw ScriptError("'$other' is not listed under dependencies")
+        val peer = host.peer(other) ?: throw ScriptError("$other is not running")
+        val timeout = executor.schedule({ finish(Result.failure(ScriptError("$other did not answer in time"))) }, PEER_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        peer.export(function, args, id) { r ->
+            timeout.cancel(false)
+            finish(r)
+        }
+    }
+
+    private fun db() = db ?: throw ScriptError("the add-on has no storage schema (manifest.json \"storage\")")
+
     private fun changed(what: String) = notifyLocal(STORAGE_CHANGED, mapOf("table" to what))
 
-    private fun subscribe(name: String, fn: LuaValue): Int {
-        if (subscriptions.size + local.values.sumOf { it.size } >= MAX_SUBSCRIPTIONS) throw LuaError("more than $MAX_SUBSCRIPTIONS subscriptions")
+    private fun subscribe(name: String, fn: Function): Int {
+        if (subscriptions.size >= MAX_SUBSCRIPTIONS) throw ScriptError("more than $MAX_SUBSCRIPTIONS subscriptions")
         val handle = ++handles
         if (name in LOCAL_EVENTS) {
             local.getOrPut(name) { LinkedHashMap() }[handle] = fn
             subscriptions[handle] = { local[name]?.remove(handle) }
         } else {
-            if (name.length > 129 || name.isBlank()) throw LuaError("invalid event name '$name'")
-            subscriptions[handle] = bus.subscribe(owner, name) { e -> post { invoke(e.name, fn, listOf(e.payload, e.name, e.sender)) } }
+            if (name.length > 129 || name.isBlank()) throw ScriptError("invalid event name '$name'")
+            subscriptions[handle] = bus.subscribe(owner, name) { e -> post { callFunction(e.name, fn, listOf(e.payload, e.name, e.sender)) } }
         }
         return handle
     }
 
-    private fun unsubscribe(handle: Int) {
-        subscriptions.remove(handle)?.invoke()
-    }
-
-    private fun timer(millis: Long, fn: LuaValue, repeat: Boolean): Int {
-        if (millis < 0 || millis > MAX_DELAY_MS) throw LuaError("a delay must be 0 to $MAX_DELAY_MS ms")
-        if (repeat && millis < MIN_INTERVAL_MS) throw LuaError("an interval must be at least $MIN_INTERVAL_MS ms")
+    private fun timer(millis: Long, fn: Function, repeat: Boolean, args: List<Any?> = emptyList()): Int {
         val handle = ++handles
         synchronized(timers) {
-            if (timers.size >= MAX_TIMERS) throw LuaError("more than $MAX_TIMERS timers")
+            if (timers.size >= MAX_TIMERS) throw ScriptError("more than $MAX_TIMERS timers")
             val task = Runnable {
                 if (!active) return@Runnable
                 if (!repeat) synchronized(timers) { timers.remove(handle) }
-                invoke("timer", fn, emptyList())
+                callFunction("timer", fn, args)
             }
             timers[handle] = if (repeat) executor.scheduleWithFixedDelay(task, millis, millis, TimeUnit.MILLISECONDS)
                 else executor.schedule(task, millis, TimeUnit.MILLISECONDS)
@@ -555,17 +619,32 @@ class AddonInstance(
         return handle
     }
 
-    private fun path(text: String): List<String> {
-        val parts = text.split('.')
-        if (parts.any { it.isEmpty() || it.length > 64 } || parts.size > 16) throw LuaError("invalid state path '$text'")
-        return parts
+    private fun cancel(handle: Int) {
+        synchronized(timers) { timers.remove(handle) }?.cancel(false)
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun map(a: Varargs, i: Int): Map<String, Any?> =
-        LuaValues.fromLua(a.checktable(i)) as? Map<String, Any?> ?: (if (a.checktable(i).length() == 0) emptyMap() else throw LuaError("argument $i must be a table with names"))
+    private fun delay(a: Array<Any?>, i: Int, call: String, lenient: Boolean = false): Long {
+        val n = a.getOrNull(i) as? Number
+        if (n == null && !lenient) throw ScriptError("$call takes a delay in milliseconds as argument ${i + 1}")
+        val ms = n?.toDouble()?.takeIf { !it.isNaN() } ?: 0.0
+        if (ms < 0 || ms > MAX_DELAY_MS) {
+            if (lenient) return ms.coerceIn(0.0, MAX_DELAY_MS.toDouble()).toLong()
+            throw ScriptError("a delay must be 0 to $MAX_DELAY_MS ms")
+        }
+        return ms.toLong()
+    }
 
-    private fun table(vararg values: Pair<String, Any?>) = LuaTable().also { t -> values.forEach { (k, v) -> t[k] = LuaValues.toLua(v) } }
+    private fun string(a: Array<Any?>, i: Int, call: String): String =
+        (a.getOrNull(i) as? CharSequence)?.toString() ?: throw ScriptError("$call takes a string as argument ${i + 1}")
+
+    private fun fn(a: Array<Any?>, i: Int, call: String): Function =
+        a.getOrNull(i) as? Function ?: throw ScriptError("$call takes a function as argument ${i + 1}")
+
+    private fun path(text: String): List<String> {
+        val parts = text.split('.')
+        if (parts.any { it.isEmpty() || it.length > 64 } || parts.size > 16) throw ScriptError("invalid state path '$text'")
+        return parts
+    }
 
     companion object {
         const val MAX_FAILURES = 5
@@ -574,24 +653,12 @@ class AddonInstance(
         const val MAX_ENTRIES = 64
         const val MIN_INTERVAL_MS = 100L
         const val MAX_DELAY_MS = 86_400_000L
-        const val MAX_JSON = 4 shl 20
-        const val PEER_TIMEOUT_MS = 2_500L
+        const val PEER_TIMEOUT_MS = 30_000L
         const val ROUTE = ":"
         const val SETTINGS_CHANGED = EventBus.SETTINGS
         const val STORAGE_CHANGED = EventBus.STORAGE
         private val LOCAL_EVENTS = setOf(SETTINGS_CHANGED, STORAGE_CHANGED)
         private const val STACK_BYTES = 8L shl 20
         private val SERIAL = AtomicInteger()
-
-        /** A host function: exceptions become Lua errors that name [name], so scripts can catch them with `pcall`. */
-        fun fn(name: String, body: (Varargs) -> Any?): LuaValue = object : VarArgFunction() {
-            override fun invoke(args: Varargs): Varargs = try {
-                LuaValues.toLua(body(args))
-            } catch (e: LuaError) {
-                throw e
-            } catch (e: Exception) {
-                throw LuaError("$name: ${e.message ?: e.javaClass.simpleName}")
-            }
-        }
     }
 }

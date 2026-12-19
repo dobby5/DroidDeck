@@ -31,6 +31,9 @@ app/src/main/assets/droiddeck-esync/
 droiddeck-release-key/
 password.txt
 __pycache__/
+/tools/addons/node_modules/
+/addons/*/scripts/
+/addons/*/.droiddeck/
 
 .signing.env
 app/src/main/assets/directaudio/

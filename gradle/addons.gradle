@@ -1,18 +1,35 @@
-// Packs every add-on folder under addons/ into assets/addons/<id>.dlc, the format tools/addons/dlc.py writes, and
-// lists them in assets/addons/index.json. Adding or removing a folder is all it takes to bundle an add-on or drop it.
+// Builds and packs every add-on folder under addons/ into assets/addons/<id>.dlc with tools/addons/dlc.py, which
+// compiles the add-on's TypeScript first, and lists them in assets/addons/index.json. Adding or removing a folder is all
+// it takes to bundle an add-on or drop it. Building needs Node.js; dlc.py installs the pinned compiler on first use.
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.security.MessageDigest
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
+import java.util.zip.ZipFile
+import javax.inject.Inject
 
 abstract class PackAddons extends DefaultTask {
-    @InputDirectory
+    @InputFiles
     @PathSensitive(PathSensitivity.RELATIVE)
-    abstract DirectoryProperty getSource()
+    abstract ConfigurableFileCollection getSources()
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getTools()
+
+    @Internal
+    abstract DirectoryProperty getAddons()
+
+    @Internal
+    abstract RegularFileProperty getDlc()
+
+    @Input
+    abstract Property<String> getPython()
 
     @OutputDirectory
     abstract DirectoryProperty getOutput()
+
+    @Inject
+    abstract ExecOperations getExec()
 
     @TaskAction
     void pack() {
@@ -20,27 +37,13 @@ abstract class PackAddons extends DefaultTask {
         out.deleteDir()
         out.mkdirs()
         def index = new TreeMap()
-        def root = source.get().asFile
+        def root = addons.get().asFile
         root.listFiles().findAll { it.isDirectory() && new File(it, 'manifest.json').isFile() }.sort { it.name }.each { folder ->
             def manifest = new JsonSlurper().parse(new File(folder, 'manifest.json'))
             if (manifest.id != folder.name) throw new GradleException("addons/${folder.name}: manifest.json has the id ${manifest.id}")
-            def files = new TreeMap<String, File>()
-            folder.eachFileRecurse(groovy.io.FileType.FILES) { f ->
-                def rel = folder.toPath().relativize(f.toPath()).toString().replace('\\', '/')
-                if (rel != 'signature.json' && !rel.split('/').any { it.startsWith('.') }) files[rel] = f
-            }
-            def digests = new TreeMap<String, String>()
-            files.each { rel, f -> digests[rel] = MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
-            def signature = JsonOutput.toJson([format: 1, files: digests]).getBytes('UTF-8')
-            new ZipOutputStream(new File(out, "${manifest.id}.dlc").newOutputStream()).withCloseable { zip ->
-                (files.keySet() + ['signature.json']).sort().each { name ->
-                    def entry = new ZipEntry(name)
-                    entry.time = 315532800000L
-                    zip.putNextEntry(entry)
-                    zip.write(name == 'signature.json' ? signature : files[name].bytes)
-                    zip.closeEntry()
-                }
-            }
+            def target = new File(out, "${manifest.id}.dlc")
+            exec.exec { commandLine python.get(), dlc.get().asFile.path, 'pack', folder.path, '-o', target.path }
+            def signature = new ZipFile(target).withCloseable { zip -> zip.getInputStream(zip.getEntry('signature.json')).bytes }
             index[manifest.id] = [version: manifest.version, signature: MessageDigest.getInstance('SHA-256').digest(signature).encodeHex().toString()]
         }
         def keys = new File(root, 'trusted-keys.json')
@@ -49,8 +52,14 @@ abstract class PackAddons extends DefaultTask {
     }
 }
 
+def addonSources = rootProject.layout.projectDirectory.dir('addons')
+def addonTools = rootProject.layout.projectDirectory.dir('tools/addons')
 def packAddons = tasks.register('packAddons', PackAddons) {
-    source = rootProject.layout.projectDirectory.dir('addons')
+    sources.from(rootProject.fileTree(addonSources) { exclude '*/scripts/**', '*/.droiddeck/**', '*/node_modules/**' })
+    tools.from(rootProject.fileTree(addonTools) { include 'dlc.py', 'package-lock.json', 'tsconfig.base.json', 'types/**' })
+    addons = addonSources
+    dlc = addonTools.file('dlc.py')
+    python = project.ext.addonPython.toString()
     output = layout.buildDirectory.dir('addonAssets')
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('addonAssets'))

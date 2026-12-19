@@ -11,6 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / "addon-engine/src/main/java/com/droiddeck/addons"
+NODE = shutil.which("node") is not None
+needs_node = unittest.skipUnless(NODE, "building add-ons needs Node.js")
 
 spec = importlib.util.spec_from_file_location("dlc", ROOT / "tools/addons/dlc.py")
 dlc = importlib.util.module_from_spec(spec)
@@ -19,9 +21,9 @@ spec.loader.exec_module(dlc)
 # The key from RFC 6979, A.2.5.
 RFC_KEY = 0xC9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721
 # FormatTest.signaturesFromTheDeveloperToolVerify checks the same signature with the JCA.
-ENGINE_FILES = {"main.lua": b"return 1", "manifest.json": b"{}"}
+ENGINE_FILES = {"scripts/main.js": b"exports.x = 1;", "manifest.json": b"{}"}
 ENGINE_PUBLIC = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8maQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ=="
-ENGINE_SIGNATURE = "MEUCIEONWj5UnhVaUzK4vUacza7OEEF+2Fl2n2NShsXwVmJCAiEAlxNTyhaCZCY7uoF/MK3m0TCdVWMKxoVM1HLwvGFi3wo="
+ENGINE_SIGNATURE = "MEUCIHg3TcW6lWM0U2nsYDycnkk/koLnzqBasTAgbEE5VGzyAiEAn9INte/VPZNasbpa27/+XNiksl12JjnV391uiKhTuWw="
 
 
 def run(*argv):
@@ -70,7 +72,7 @@ class SignatureTest(unittest.TestCase):
     def test_verify_refuses_other_payloads_and_keys(self):
         files = {p: dlc.sha256(b) for p, b in ENGINE_FILES.items()}
         self.assertTrue(dlc.verify(dlc.payload(files), ENGINE_SIGNATURE, ENGINE_PUBLIC))
-        self.assertFalse(dlc.verify(dlc.payload({**files, "main.lua": dlc.sha256(b"return 2")}), ENGINE_SIGNATURE, ENGINE_PUBLIC))
+        self.assertFalse(dlc.verify(dlc.payload({**files, "scripts/main.js": dlc.sha256(b"exports.x = 2;")}), ENGINE_SIGNATURE, ENGINE_PUBLIC))
         other = dlc.encode_public(dlc._mul(RFC_KEY + 1, dlc.G))
         self.assertFalse(dlc.verify(dlc.payload(files), ENGINE_SIGNATURE, other))
         self.assertFalse(dlc.verify(dlc.payload(files), "not base64!", ENGINE_PUBLIC))
@@ -79,6 +81,7 @@ class SignatureTest(unittest.TestCase):
         self.assertEqual(dlc.payload({"b": "2", "a": "1"}), b"1  a\n2  b\n")
 
 
+@needs_node
 class ToolTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -137,29 +140,50 @@ class ToolTest(unittest.TestCase):
         with zipfile.ZipFile(signed) as src, zipfile.ZipFile(tampered, "w") as dst:
             for info in src.infolist():
                 data = src.read(info)
-                dst.writestr(info, b"os.exit()" if info.filename == "main.lua" else data)
+                dst.writestr(info, b"for (;;) {}" if info.filename == "scripts/main.js" else data)
         code, _, err = run("validate", tampered)
         self.assertEqual(code, 1)
-        self.assertIn("main.lua", err)
+        self.assertIn("scripts/main.js", err)
 
-    def test_archives_cannot_escape_or_bomb(self):
-        for name in ("../evil.lua", "/abs.lua", "a/../b.lua", ".hidden", "a\\b.lua"):
-            bad = self.tmp / "bad.dlc"
-            with zipfile.ZipFile(bad, "w") as z:
-                z.writestr("manifest.json", "{}")
-                info = zipfile.ZipInfo("x")
-                info.filename = name
-                z.writestr(info, "x")
-            self.assertTrue(any(name in p for p in dlc.read_dlc(bad).problems), name)
-        dup = self.tmp / "dup.dlc"
-        with zipfile.ZipFile(dup, "w") as z:
-            z.writestr("Main.lua", "a")
-            z.writestr("main.lua", "b")
-        self.assertTrue(any("twice" in p for p in dlc.read_dlc(dup).problems))
-        bomb = self.tmp / "bomb.dlc"
-        with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("big.txt", b"\0" * (1 << 20))
-        self.assertTrue(any("compressed" in p for p in dlc.read_dlc(bomb).problems))
+    def test_build_types_the_manifest_and_prunes_old_modules(self):
+        folder = self.new()
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        manifest["settings"] = [{"key": "mode", "type": "choice", "title": "Mode", "default": "a",
+                                 "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]}]
+        manifest["storage"] = "storage/schema.json"
+        (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (folder / "storage").mkdir()
+        (folder / "storage/schema.json").write_text(json.dumps({"version": 1, "tables": {"items": {"columns": {"label": "text"}}}}), encoding="utf-8")
+        (folder / "src/extra.ts").write_text(
+            'export function first(): string | null {\n'
+            '  const mode: "a" | "b" = app.settings.get("mode");\n'
+            '  return app.db.query("items", { orderBy: "label" })[0]?.label ?? mode;\n'
+            '}\n', encoding="utf-8")
+        self.assertEqual(run("build", folder)[0], 0)
+        self.assertTrue((folder / "scripts/extra.js").is_file())
+        generated = (folder / ".droiddeck/addon.d.ts").read_text(encoding="utf-8")
+        self.assertIn('"mode": "a" | "b";', generated)
+        self.assertIn('"items": { id: number; "label": string | null };', generated)
+
+        (folder / "src/extra.ts").write_text('export const x: number = app.settings.get("mode");\n', encoding="utf-8")
+        code, out, err = run("build", folder)
+        self.assertEqual(code, 1)
+        self.assertIn("TS2322", out)
+        (folder / "src/extra.ts").unlink()
+        self.assertEqual(run("build", folder)[0], 0)
+        self.assertEqual(sorted(p.name for p in (folder / "scripts").iterdir()), ["main.js", "main.js.map"])
+
+    def test_pack_leaves_out_the_sources(self):
+        folder = self.new()
+        (folder / "node_modules/x").mkdir(parents=True)
+        (folder / "node_modules/x/index.js").write_text("", encoding="utf-8")
+        out = self.tmp / "out.dlc"
+        self.assertEqual(run("pack", folder, "-o", out)[0], 0)
+        names = set(dlc.read_dlc(out).files)
+        self.assertIn("scripts/main.js", names)
+        self.assertIn("scripts/main.js.map", names)
+        self.assertFalse({n for n in names if n.split("/")[0] in ("src", "node_modules", "tsconfig.json", ".droiddeck", ".gitignore")})
+
 
     def test_screen_and_manifest_problems_are_reported(self):
         folder = self.new()
@@ -178,14 +202,43 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(dlc.validate(dlc.read_folder(folder))[0], ["unknown permission 'root'"])
 
 
+class ArchiveTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_archives_cannot_escape_or_bomb(self):
+        for name in ("../evil.js", "/abs.js", "a/../b.js", ".hidden", "a\\b.js"):
+            bad = self.tmp / "bad.dlc"
+            with zipfile.ZipFile(bad, "w") as z:
+                z.writestr("manifest.json", "{}")
+                info = zipfile.ZipInfo("x")
+                info.filename = name
+                z.writestr(info, "x")
+            self.assertTrue(any(name in p for p in dlc.read_dlc(bad).problems), name)
+        dup = self.tmp / "dup.dlc"
+        with zipfile.ZipFile(dup, "w") as z:
+            z.writestr("Main.js", "a")
+            z.writestr("main.js", "b")
+        self.assertTrue(any("twice" in p for p in dlc.read_dlc(dup).problems))
+        bomb = self.tmp / "bomb.dlc"
+        with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("big.txt", b"\0" * (1 << 20))
+        self.assertTrue(any("compressed" in p for p in dlc.read_dlc(bomb).problems))
+
+
+@needs_node
 class RepositoryTest(unittest.TestCase):
-    def test_every_addon_in_the_repository_validates(self):
+    def test_every_addon_in_the_repository_builds_and_validates(self):
         folders = [f for f in sorted((ROOT / "addons").iterdir()) if (f / "manifest.json").is_file()]
         self.assertTrue(folders)
         for folder in folders:
+            code, out, err = run("build", folder)
+            self.assertEqual(code, 0, out + err)
             errors, _, _ = dlc.validate(dlc.read_folder(folder))
             self.assertEqual(errors, [], folder.name)
 
+    @needs_node
     def test_the_template_validates_once_filled_in(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, _, err = run("new", Path(tmp) / "a", "--id", "x.y")
@@ -204,10 +257,25 @@ class EngineDriftTest(unittest.TestCase):
         self.assertEqual(strings(call(text, "TOP = setOf(")), dlc.TOP)
         self.assertEqual(strings(call(text, "SETTING_TYPES = setOf(")), dlc.SETTING_TYPES)
         self.assertEqual(strings(call(text, "PLACEMENTS = setOf(")), dlc.PLACEMENTS)
-        for name in ("ID", "KEY", "LUA_NAME", "EVENT", "HOST", "LOCALE", "SEGMENT"):
+        for name in ("ID", "KEY", "EVENT", "HOST", "LOCALE", "SEGMENT"):
             self.assertEqual(regex(text, name), getattr(dlc, name).pattern, name)
+        self.assertEqual(regex(text, "EXPORT_NAME"), dlc.NAME.pattern)
+        self.assertIn('startsWith("scripts/") && it.endsWith(".js")', text)
+        self.assertEqual(dlc.SCRIPTS, "scripts/")
         version = int(re.search(r"const val VERSION = (\d+)", text)[1])
         self.assertEqual(set(range(1, version + 1)), dlc.API_VERSIONS)
+
+    def test_source_folders(self):
+        self.assertEqual(strings(call(kotlin("format/Archive.kt"), "SOURCE_ONLY = setOf(")), dlc.SOURCE_ONLY)
+
+    def test_type_declarations(self):
+        text = (ROOT / "tools/addons/types/droiddeck.d.ts").read_text(encoding="utf-8")
+        permissions = re.search(r"type Permission =([^;]*);", text)[1]
+        self.assertEqual(set(re.findall(r'"([^"]+)"', permissions)), set(dlc.PERMISSIONS))
+        events = re.findall(r'const val \w+ = "([a-z]+\.[a-z]+)"', kotlin("events/EventBus.kt"))
+        for event in events:
+            self.assertIn(f"`{event}`", text)
+        self.assertIn(f"type ApiVersion = {max(dlc.API_VERSIONS)};", text)
 
     def test_version_and_locale_patterns(self):
         self.assertEqual(regex(kotlin("format/Version.kt"), "PATTERN"), dlc.VERSION.pattern)
@@ -239,6 +307,7 @@ class EngineDriftTest(unittest.TestCase):
         self.assertEqual(int(re.search(r"const val MAX_NODES = (\d+)", text)[1]), dlc.MAX_NODES)
         self.assertEqual(int(re.search(r"const val MAX_DEPTH = (\d+)", text)[1]), dlc.MAX_DEPTH)
         self.assertEqual(regex(text, "ID"), dlc.NODE_ID.pattern)
+        self.assertEqual(regex(text, "NAME"), dlc.NAME.pattern)
 
     def test_storage_rules(self):
         text = kotlin("storage/SchemaDatabase.kt")

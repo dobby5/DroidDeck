@@ -5,5 +5,5 @@ android {
 }
 
 dependencies {
-    api 'org.luaj:luaj-jse:3.0.1'
+    api 'org.mozilla:rhino-runtime:1.7.15'
 }

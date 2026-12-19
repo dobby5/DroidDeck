@@ -2,15 +2,20 @@
 """Make, check, pack, sign and inspect DroidDeck add-ons (.dlc).
 
   dlc.py new <folder> --id <id> [--name <name>]   start an add-on from the template
+  dlc.py build <folder> [--watch]                 compile src/*.ts into scripts/, once or on every change
   dlc.py validate <folder|file.dlc>               check it the way DroidDeck does before it installs
-  dlc.py pack <folder> [-o out.dlc] [--key key]   write a .dlc, signed when a key is given
+  dlc.py pack <folder> [-o out.dlc] [--key key]   build, then write a .dlc, signed when a key is given
   dlc.py sign <file.dlc> --key <key> [-o out]     sign (or re-sign) a packed add-on
   dlc.py keygen <key.json> [--name <name>]        make a signing key and print its trust-store entry
   dlc.py inspect <file.dlc> [--trust keys.json]   show what a package holds and who signed it
 
 A .dlc is a ZIP archive. signature.json lists the SHA-256 of every other file; a signed package adds an ECDSA P-256
 signature (SHA-256, DER) of the lines "<sha256>  <path>\\n", sorted by path, and the signer's public key as Base64
-X.509 SubjectPublicKeyInfo. The tool needs nothing beyond the Python standard library.
+X.509 SubjectPublicKeyInfo.
+
+Add-ons are written in TypeScript. `build` type-checks src/ against types/droiddeck.d.ts and declarations it generates
+from the manifest, then compiles it with the TypeScript version pinned in package-lock.json, which it installs with npm
+the first time. Building needs Node.js; everything else needs only the Python standard library.
 
 The rules below mirror addon-engine (format/Manifest.kt, format/Permissions.kt, ui/Screen.kt, storage/SchemaDatabase.kt,
 locale/Locales.kt). tools/tests/test_addons_dlc.py fails when they drift apart. Expressions inside ${...} are checked by
@@ -30,7 +35,9 @@ import os
 import re
 import secrets
 import shutil
+import subprocess
 import sys
+import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +49,9 @@ MAX_ENTRIES = 4000
 MAX_TOTAL = 256 << 20
 MAX_FILE = 128 << 20
 MAX_RATIO = 200
+SCRIPTS = "scripts/"
+# Top-level entries of a source folder that a package never holds; addon-engine's Archive.SOURCE_ONLY.
+SOURCE_ONLY = {"src", "node_modules", "tsconfig.json"}
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 PERMISSIONS = {
@@ -64,7 +74,7 @@ PERMISSIONS = {
 
 ID = re.compile(r"[a-z][a-z0-9]*([._-][a-z0-9]+)*")
 KEY = re.compile(r"[a-z][A-Za-z0-9_]{0,63}")
-LUA_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 EVENT = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 HOST = re.compile(r"(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 LOCALE = re.compile(r"[a-z]{2,3}([-_][A-Za-z0-9]{2,8})?")
@@ -324,7 +334,8 @@ def read_folder(folder: Path) -> Package:
     files, problems, lower = {}, [], set()
     for f in sorted(folder.rglob("*")):
         rel = f.relative_to(folder).as_posix()
-        if any(part.startswith(".") for part in rel.split("/")) or not f.is_file() or rel == SIGNATURE_FILE:
+        parts = rel.split("/")
+        if any(part.startswith(".") for part in parts) or parts[0] in SOURCE_ONLY or not f.is_file() or rel == SIGNATURE_FILE:
             continue
         if rel.lower() in lower:
             problems.append(f"{rel}: listed twice, ignoring case")
@@ -465,8 +476,8 @@ def check_manifest(m) -> list[str]:
     if "minAppVersion" in m and parse_version(m["minAppVersion"]) is None:
         problems.append("minAppVersion must look like 0.8.0")
     entry = m.get("entryPoint")
-    if not (isinstance(entry, str) and valid_path(entry) and entry.endswith(".lua")):
-        problems.append("entryPoint must be a .lua file inside the package")
+    if not (isinstance(entry, str) and valid_path(entry) and entry.startswith(SCRIPTS) and entry.endswith(".js")):
+        problems.append("entryPoint must be a compiled module under scripts/, such as scripts/main.js")
     if "icon" in m and not (isinstance(m["icon"], str) and valid_path(m["icon"])):
         problems.append("icon must be a path inside the package")
     perms = m.get("permissions", [])
@@ -511,7 +522,7 @@ def check_manifest(m) -> list[str]:
             problems.append(f"dependency has an invalid id '{dep_id}'")
         elif dep_id == m.get("id"):
             problems.append("an add-on cannot depend on itself")
-    for name, pattern in (("exports", LUA_NAME), ("events", EVENT)):
+    for name, pattern in (("exports", NAME), ("events", EVENT)):
         value = m.get(name, [])
         if not isinstance(value, list):
             problems.append(f"{name} must be a list")
@@ -709,19 +720,19 @@ class ScreenCheck:
 
     def binding(self, raw, at: str):
         parts = raw.split(".") if isinstance(raw, str) else []
-        if len(parts) < 2 or parts[0] not in ("state", "settings") or not all(LUA_NAME.fullmatch(p) for p in parts[1:]):
+        if len(parts) < 2 or parts[0] not in ("state", "settings") or not all(NAME.fullmatch(p) for p in parts[1:]):
             self.problem(f"{at} must be a path under state. or settings.")
 
     def action(self, raw, at: str):
         if isinstance(raw, str):
-            if not LUA_NAME.fullmatch(raw):
+            if not NAME.fullmatch(raw):
                 self.problem(f"{at}: '{raw}' is not a function name")
         elif isinstance(raw, list):
             for i, a in enumerate(raw):
                 self.action(a, f"{at}[{i}]")
         elif isinstance(raw, dict):
             if "call" in raw:
-                if not (isinstance(raw["call"], str) and LUA_NAME.fullmatch(raw["call"])):
+                if not (isinstance(raw["call"], str) and NAME.fullmatch(raw["call"])):
                     self.problem(f"{at}: call needs a function name")
                 self.args(raw.get("args"), at)
             elif "navigate" in raw:
@@ -751,7 +762,7 @@ class ScreenCheck:
         if not isinstance(raw, dict):
             return self.problem(f"{at}: arguments must be an object")
         for k in raw:
-            if not LUA_NAME.fullmatch(str(k)):
+            if not NAME.fullmatch(str(k)):
                 self.problem(f"{at}: invalid argument name '{k}'")
 
 
@@ -852,7 +863,8 @@ def validate(pkg: Package, trust: dict[str, dict] | None = None) -> tuple[list[s
     needed += [n["screen"] for n in manifest.get("navigation") or []]
     for path in needed:
         if path and path not in files:
-            errors.append(f"manifest.json names '{path}', which is not in the package")
+            hint = "; run dlc.py build first" if path == manifest["entryPoint"] and pkg.source.is_dir() else ""
+            errors.append(f"manifest.json names '{path}', which is not in the package{hint}")
     tables, locale_problems = locales(pkg)
     errors += locale_problems
     default = manifest.get("defaultLocale", "en")
@@ -889,6 +901,158 @@ def load_trust(path: Path | None) -> dict[str, dict] | None:
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
     return {key_id(k["publicKey"]): k for k in data.get("keys", [])}
+
+
+# Building TypeScript
+
+
+TOOLS = Path(__file__).resolve().parent
+GENERATED = ".droiddeck/addon.d.ts"
+JSON_TYPE = "DroidDeckAddon.Json"
+SETTING_TS = {"text": "string", "toggle": "boolean", "number": "number"}
+COLUMN_TS = {"integer": "number", "real": "number", "text": "string", "boolean": "boolean", "json": JSON_TYPE}
+
+
+def compiler() -> list[str]:
+    """The command that runs the pinned TypeScript compiler, installed with `npm ci` when it is missing or another version."""
+    node = shutil.which("node")
+    if node is None:
+        raise DlcError("building an add-on needs Node.js 18 or newer on the PATH")
+    lock = json.loads((TOOLS / "package-lock.json").read_text(encoding="utf-8"))
+    pinned = lock["packages"]["node_modules/typescript"]["version"]
+    installed = TOOLS / "node_modules/typescript/package.json"
+    if not installed.is_file() or json.loads(installed.read_text(encoding="utf-8")).get("version") != pinned:
+        npm = shutil.which("npm")
+        if npm is None:
+            raise DlcError("npm is needed once, to install TypeScript into tools/addons/node_modules")
+        print(f"installing TypeScript {pinned} into {TOOLS / 'node_modules'}")
+        r = subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=TOOLS, capture_output=True, text=True)
+        if r.returncode != 0:
+            raise DlcError(f"npm ci failed:\n{(r.stdout + r.stderr).strip()}")
+    return [node, str(TOOLS / "node_modules/typescript/lib/tsc.js")]
+
+
+def ts_string(text: str) -> str:
+    return json.dumps(text, ensure_ascii=False)
+
+
+def declarations(folder: Path, manifest: dict) -> str:
+    """The `DroidDeckAddon` interfaces for this add-on's settings, tables, locale keys, screens and events."""
+    lines = ["// Generated by dlc.py build from manifest.json, the storage schema and the default locale. Do not edit.",
+             "declare namespace DroidDeckAddon {", "  interface Settings {"]
+    for s in manifest.get("settings") or []:
+        if not isinstance(s, dict) or not isinstance(s.get("key"), str):
+            continue
+        if s.get("type") == "choice":
+            kind = " | ".join(json.dumps(o.get("value")) for o in s.get("options") or [] if isinstance(o, dict)) or JSON_TYPE
+        else:
+            kind = SETTING_TS.get(s.get("type"), JSON_TYPE)
+        lines.append(f"    {ts_string(s['key'])}: {kind}{'' if s.get('default') is not None else ' | null'};")
+    lines += ["  }", "  interface Tables {"]
+    schema_path = manifest.get("storage")
+    if isinstance(schema_path, str) and (folder / schema_path).is_file():
+        try:
+            schema = json.loads((folder / schema_path).read_text(encoding="utf-8"))
+        except ValueError:
+            schema = {}
+        for name, table in (schema.get("tables") or {}).items() if isinstance(schema, dict) else ():
+            columns = (table.get("columns") or {}) if isinstance(table, dict) else {}
+            fields = ["id: number"] + [f"{ts_string(c)}: {COLUMN_TS.get(k, JSON_TYPE)} | null" for c, k in columns.items()]
+            lines.append(f"    {ts_string(name)}: {{ {'; '.join(fields)} }};")
+    lines += ["  }", "  interface Locale {"]
+    default = manifest.get("defaultLocale", "en")
+    table = {}
+    for candidate in [default] + sorted(p.stem for p in (folder / "locales").glob("*.json")):
+        path = folder / "locales" / f"{candidate}.json"
+        if path.is_file():
+            try:
+                table = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                table = {}
+            break
+    keys = sorted({k.removesuffix(".one").removesuffix(".other") for k in table} if isinstance(table, dict) else set())
+    lines += [f"    {ts_string(k)}: true;" for k in keys]
+    lines += ["  }", "  interface Screens {"]
+    screens = {p.relative_to(folder).as_posix() for p in (folder / "ui").rglob("*.json")}
+    if isinstance(manifest.get("settingsScreen"), str):
+        screens.add(manifest["settingsScreen"])
+    lines += [f"    {ts_string(p)}: true;" for p in sorted(screens)]
+    lines += ["  }", "  interface Events {"]
+    lines += [f"    {ts_string(e)}: true;" for e in manifest.get("events") or [] if isinstance(e, str)]
+    lines += ["  }", "}", ""]
+    return "\n".join(lines)
+
+
+def prepare(folder: Path) -> dict:
+    """Checks the source folder and writes its generated declarations; returns the manifest."""
+    if not (folder / "tsconfig.json").is_file():
+        raise DlcError(f"{folder} has no tsconfig.json; 'dlc.py new' writes one that extends {TOOLS / 'tsconfig.base.json'}")
+    if not (folder / "src").is_dir():
+        raise DlcError(f"{folder} has no src/ folder with the add-on's TypeScript")
+    try:
+        manifest = json.loads((folder / MANIFEST_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise DlcError(f"{folder / MANIFEST_FILE}: {e}")
+    if not isinstance(manifest, dict):
+        raise DlcError(f"{folder / MANIFEST_FILE} is not a JSON object")
+    out = folder / GENERATED
+    text = declarations(folder, manifest)
+    if not out.is_file() or out.read_text(encoding="utf-8") != text:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8", newline="\n")
+    return manifest
+
+
+def build(folder: Path):
+    """Compiles src/ into scripts/ and removes what an earlier build left there that this one did not write."""
+    manifest = prepare(folder)
+    r = subprocess.run(compiler() + ["-p", str(folder / "tsconfig.json"), "--listEmittedFiles", "--pretty", "false"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    emitted, messages = set(), []
+    for line in (r.stdout + r.stderr).splitlines():
+        if line.startswith("TSFILE: "):
+            emitted.add(Path(line[len("TSFILE: "):]).resolve())
+        elif line.strip():
+            messages.append(line)
+    if messages:
+        print("\n".join(messages))
+    if r.returncode != 0:
+        raise DlcError(f"{folder}: the TypeScript compiler reported errors")
+    scripts = folder / SCRIPTS
+    for f in sorted(scripts.rglob("*"), reverse=True) if scripts.is_dir() else []:
+        if f.is_file() and f.resolve() not in emitted:
+            f.unlink()
+        elif f.is_dir() and not any(f.iterdir()):
+            f.rmdir()
+    entry = manifest.get("entryPoint")
+    if isinstance(entry, str) and not (folder / entry).is_file():
+        raise DlcError(f"{folder}: the build wrote no {entry}; src/ needs the module it is compiled from")
+
+
+def watch(folder: Path) -> int:
+    """Runs the compiler in watch mode and regenerates the declarations when the manifest, schema or locales change."""
+    prepare(folder)
+    inputs = lambda: {p: p.stat().st_mtime_ns for p in [folder / MANIFEST_FILE, *(folder / "storage").glob("*.json"),
+                                                        *(folder / "locales").glob("*.json"), *(folder / "ui").rglob("*.json")]}
+    seen = inputs()
+    process = subprocess.Popen(compiler() + ["-p", str(folder / "tsconfig.json"), "--watch", "--preserveWatchOutput"])
+    try:
+        while process.poll() is None:
+            time.sleep(1)
+            now = inputs()
+            if now != seen:
+                seen = now
+                try:
+                    prepare(folder)
+                except DlcError as e:
+                    print(f"error: {e}", file=sys.stderr)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait()
+    return 0
 
 
 # Writing packages
@@ -934,8 +1098,20 @@ def cmd_validate(args) -> int:
     return 1
 
 
+def cmd_build(args) -> int:
+    folder = Path(args.folder)
+    if args.watch:
+        return watch(folder)
+    build(folder)
+    count = sum(1 for _ in (folder / SCRIPTS).rglob("*.js"))
+    print(f"{folder}: built {count} module{'' if count == 1 else 's'}")
+    return 0
+
+
 def cmd_pack(args) -> int:
     folder = Path(args.folder)
+    if (folder / "tsconfig.json").is_file():
+        build(folder)
     pkg = read_folder(folder)
     errors, warnings, _ = validate(pkg)
     warnings = [w for w in warnings if not w.startswith("the package is unsigned")]
@@ -1018,7 +1194,7 @@ def cmd_inspect(args) -> int:
     return 1 if errors else 0
 
 
-TEMPLATE = Path(__file__).resolve().parent / "template"
+TEMPLATE = TOOLS / "template"
 
 
 def cmd_new(args) -> int:
@@ -1031,19 +1207,32 @@ def cmd_new(args) -> int:
         return 1
     name = args.name or args.id.split(".")[-1].replace("-", " ").replace("_", " ").title()
     tab = re.sub(r"[^a-z0-9_]", "_", args.id)
+    folder.mkdir(parents=True, exist_ok=True)
+    inside = folder.resolve().is_relative_to(TOOLS.parents[1])
+    tools = Path(os.path.relpath(TOOLS, folder.resolve())).as_posix() if inside else TOOLS.as_posix()
+    values = {"{{id}}": args.id, "{{tab}}": tab, "{{name}}": name, "{{tools}}": tools}
     for src in sorted(TEMPLATE.rglob("*")):
-        if src.is_dir():
+        if src.is_dir() or "node_modules" in src.parts or src.name == "__pycache__":
             continue
         dst = folder / src.relative_to(TEMPLATE)
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if src.suffix in (".json", ".lua", ".md"):
-            dst.write_text(src.read_text(encoding="utf-8").replace("{{id}}", args.id).replace("{{tab}}", tab).replace("{{name}}", name), encoding="utf-8")
+        if src.suffix in (".json", ".ts", ".md") or src.name == ".gitignore":
+            text = src.read_text(encoding="utf-8")
+            for k, v in values.items():
+                text = text.replace(k, v)
+            dst.write_text(text, encoding="utf-8")
         else:
             shutil.copyfile(src, dst)
+    try:
+        build(folder)
+    except DlcError as e:
+        print(f"warning: {e}")
+        print(f"{folder}: new add-on {args.id}. Build it with: dlc.py build {folder}")
+        return 0
     errors, _, _ = validate(read_folder(folder))
     if not report(errors, []):
         return 1
-    print(f"{folder}: new add-on {args.id}. Edit it, then run: dlc.py validate {folder}")
+    print(f"{folder}: new add-on {args.id}. Edit src/, then run: dlc.py build {folder} --watch")
     return 0
 
 
@@ -1055,6 +1244,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--id", required=True)
     p.add_argument("--name")
     p.set_defaults(run=cmd_new)
+    p = sub.add_parser("build", help="compile an add-on's TypeScript")
+    p.add_argument("folder")
+    p.add_argument("--watch", action="store_true", help="recompile on every change until interrupted")
+    p.set_defaults(run=cmd_build)
     p = sub.add_parser("validate", help="check a folder or a .dlc")
     p.add_argument("path")
     p.add_argument("--trust", help="a trusted-keys.json to check the signer against")

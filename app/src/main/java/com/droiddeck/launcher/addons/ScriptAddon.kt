@@ -17,7 +17,7 @@ import com.droiddeck.plugin.PluginValue
  * An installed add-on as a plugin: [load] verifies the package and runs its scripts on the add-on's thread, [register]
  * shows its navigation entries, screens and settings, and [stop] ends the instance with everything it registered.
  */
-internal class LuaAddon(private val id: String) : DroidDeckPlugin {
+internal class ScriptAddon(private val id: String) : DroidDeckPlugin {
     private var instance: AddonInstance? = null
 
     override suspend fun load(host: PluginHost) {

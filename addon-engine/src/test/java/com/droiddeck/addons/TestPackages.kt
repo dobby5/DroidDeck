@@ -21,12 +21,12 @@ object TestPackages {
         TrustStore(listOf(TrustStore.TrustedKey(Signatures.keyId(publicKey(pair)), publicKey(pair), "test", privileged)))
 
     fun manifest(id: String = "com.example.hello", extra: String = "") = """
-        {"id": "$id", "name": "Hello", "version": "1.0.0", "apiVersion": 1, "entryPoint": "main.lua"$extra}
+        {"id": "$id", "name": "Hello", "version": "1.0.0", "apiVersion": 1, "entryPoint": "scripts/main.js"$extra}
     """.trimIndent()
 
-    fun files(manifest: String = manifest(), main: String = "function onEnable() end") = mapOf(
+    fun files(manifest: String = manifest(), main: String = "exports.onEnable = function () {};") = mapOf(
         "manifest.json" to manifest,
-        "main.lua" to main,
+        "scripts/main.js" to main,
     )
 
     /** Writes [files] with a `signature.json`, signed by [signer] when given; [tamper] changes files after signing. */

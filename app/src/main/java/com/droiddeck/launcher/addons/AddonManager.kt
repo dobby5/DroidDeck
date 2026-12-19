@@ -50,7 +50,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The add-ons installed in `files/addons`: what the plugin manager lists, installs, updates and removes. Each installed
- * add-on becomes a [PluginDescriptor] whose plugin is a [LuaAddon], so it runs under [PluginRegistry] like any plugin.
+ * add-on becomes a [PluginDescriptor] whose plugin is a [ScriptAddon], so it runs under [PluginRegistry] like any plugin.
  */
 internal object AddonManager {
     private const val TAG = "Addons"
@@ -198,10 +198,10 @@ internal object AddonManager {
             settings = section,
             search = m.settings.map { PluginSearchEntry(text(it.title), listOf(m.id, m.name)) },
             downloads = if ("downloads" in m.permissions) listOf(m.id) else emptyList(),
-        ) { LuaAddon(m.id) }
+        ) { ScriptAddon(m.id) }
     }
 
-    /** A fresh instance of [id], verified again; the registry starts it through [LuaAddon]. */
+    /** A fresh instance of [id], verified again; the registry starts it through [ScriptAddon]. */
     fun newInstance(id: String): AddonInstance {
         val pkg = installation.open(id)
         return AddonInstance(pkg, installation.dataDir(id), AppAddonHost, capabilities, { installation.get(id)?.granted ?: emptySet() }, bus, log(id))

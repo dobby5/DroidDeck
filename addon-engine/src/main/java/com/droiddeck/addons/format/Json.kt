@@ -6,7 +6,7 @@ import org.json.JSONTokener
 
 /**
  * Plain JSON values as add-ons exchange them with the host: null, Boolean, Long, Double, String, List and Map with
- * string keys. Every value crossing between Lua, screens, storage and events has this shape.
+ * string keys. Every value crossing between scripts, screens, storage and events has this shape.
  */
 object Json {
     const val MAX_DEPTH = 32

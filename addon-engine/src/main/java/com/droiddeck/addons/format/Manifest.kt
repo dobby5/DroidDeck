@@ -65,7 +65,7 @@ class Manifest(
 
         val ID = Regex("[a-z][a-z0-9]*([._-][a-z0-9]+)*")
         private val KEY = Regex("[a-z][A-Za-z0-9_]{0,63}")
-        private val LUA_NAME = Regex("[A-Za-z_][A-Za-z0-9_]{0,63}")
+        private val EXPORT_NAME = Regex("[A-Za-z_][A-Za-z0-9_]{0,63}")
         private val EVENT = Regex("[a-z][a-z0-9_.-]{0,63}")
         private val HOST = Regex("(\\*\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
         private val LOCALE = Regex("[a-z]{2,3}([-_][A-Za-z0-9]{2,8})?")
@@ -100,8 +100,8 @@ class Manifest(
             val apiVersion = json.long("apiVersion")?.toInt()?.takeIf { it in AddonApi.SUPPORTED }
                 ?: problem("apiVersion must be one of ${AddonApi.SUPPORTED.joinToString()}")
             val minApp = json["minAppVersion"]?.let { (it as? String)?.let(Version::parse) ?: problem("minAppVersion must look like 0.8.0") }
-            val entry = json.string("entryPoint")?.takeIf { PackagePaths.valid(it) && it.endsWith(".lua") }
-                ?: problem("entryPoint must be a .lua file inside the package")
+            val entry = json.string("entryPoint")?.takeIf { PackagePaths.valid(it) && it.startsWith("scripts/") && it.endsWith(".js") }
+                ?: problem("entryPoint must be a compiled module under scripts/, such as scripts/main.js")
             val icon = json["icon"]?.let { (it as? String)?.takeIf(PackagePaths::valid) ?: problem("icon must be a path inside the package") }
 
             val permissions = (json["permissions"] ?: emptyList<Any>()).let { p ->
@@ -123,7 +123,7 @@ class Manifest(
                 if (json["dependencies"] != null) problem("dependencies must be a list")
             }).mapNotNull { d -> dependency(d, id, ::problem) }
 
-            val exports = names(json["exports"], "exports", LUA_NAME, ::problem)
+            val exports = names(json["exports"], "exports", EXPORT_NAME, ::problem)
             val events = names(json["events"], "events", EVENT, ::problem)
             val settings = (json["settings"] as? List<*>).orEmpty().mapNotNull { setting(it, ::problem) }
             if (settings.size != settings.map { it.key }.toSet().size) problem("settings keys must be unique")

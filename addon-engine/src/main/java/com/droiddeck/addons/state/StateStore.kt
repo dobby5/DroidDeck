@@ -4,7 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.droiddeck.addons.format.Json
 
 /**
- * The values an add-on's screens bind to. Lua writes them through `app.state`, inputs write them through bindings,
+ * The values an add-on's screens bind to. Scripts write them through `app.state`, inputs write them through bindings,
  * and reading [root] in composition observes every change. Values are plain JSON; every write replaces the tree, so a
  * reader never sees half an update.
  */

@@ -97,13 +97,13 @@ class InstallationTest {
     }
 
     @Test fun aDeveloperFolderRunsInPlaceOnlyInDeveloperMode() {
-        val folder = tmp.newFolder("dev").also { dir -> TestPackages.files().forEach { (p, t) -> File(dir, p).writeText(t) } }
+        val folder = tmp.newFolder("dev").also { dir -> TestPackages.files().forEach { (p, t) -> File(dir, p).apply { parentFile!!.mkdirs() }.writeText(t) } }
         try { installation.prepareFolder(folder); fail() } catch (e: InstallException) { }
         developer = true
         val e = installation.prepareFolder(folder).commit()
         assertEquals(folder.absolutePath, e.folder)
-        File(folder, "main.lua").writeText("function onLoad() end")
-        assertTrue(installation.open(e.id).contents.digests.containsKey("main.lua"))
+        File(folder, "scripts/main.js").writeText("exports.onLoad = function () {};")
+        assertTrue(installation.open(e.id).contents.digests.containsKey("scripts/main.js"))
     }
 
     @Test fun stateSurvivesANewInstance() {

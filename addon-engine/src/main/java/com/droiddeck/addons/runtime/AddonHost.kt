@@ -1,9 +1,8 @@
 package com.droiddeck.addons.runtime
 
 import com.droiddeck.addons.format.Manifest
+import com.droiddeck.addons.script.ScriptError
 import com.droiddeck.addons.storage.FileSandbox
-import org.luaj.vm2.LuaTable
-import org.luaj.vm2.LuaValue
 import java.io.File
 
 /** What the app does for running add-ons. Calls come from add-on threads unless noted. */
@@ -35,13 +34,26 @@ interface AddonHost {
 }
 
 /**
- * A table of host functions, `app.<name>`, that the app contributes. The engine installs it for every add-on; each
- * function checks the caller's permissions through [AddonContext.require].
+ * The functions of `app.<name>` that the app contributes. The engine installs them for every add-on; each one checks
+ * the caller's permissions through [AddonContext.require].
  */
 interface Capability {
     val name: String
 
-    fun install(table: LuaTable, addon: AddonContext)
+    fun functions(addon: AddonContext): Map<String, HostCall>
+}
+
+/** A host function. It gets the call's arguments as plain JSON values and throws [ScriptError] for a bad call. */
+sealed interface HostCall {
+    /** Answers at once with a plain value. */
+    fun interface Now : HostCall {
+        fun call(args: List<Any?>): Any?
+    }
+
+    /** Answers later, from any thread, through [result]; the script gets a Promise. */
+    fun interface Later : HostCall {
+        fun call(args: List<Any?>, result: (Result<Any?>) -> Unit)
+    }
 }
 
 /** What a [Capability] may use of the add-on it serves. */
@@ -58,16 +70,13 @@ interface AddonContext {
 
     fun granted(permission: String): Boolean
 
-    /** Throws a Lua error unless [permission] is declared and granted. */
+    /** Throws a [ScriptError] unless [permission] is declared and granted. */
     fun require(permission: String)
 
     fun log(level: AddonLog.Level, message: String)
 
     /** Runs [block] on the add-on's thread while it is active. */
     fun post(block: () -> Unit)
-
-    /** Keeps [fn] to call later on the add-on's thread with plain values; it is released when the add-on stops. */
-    fun callback(fn: LuaValue): Callback
 
     /** Publishes `<id>:<name>` if the manifest declares [name] under `events`. */
     fun emit(name: String, payload: Any?)
@@ -76,6 +85,12 @@ interface AddonContext {
     fun onStop(cleanup: () -> Unit)
 }
 
-fun interface Callback {
-    fun invoke(vararg args: Any?)
-}
+/** Argument [i] as an object with names, or [ScriptError] naming [call]. */
+@Suppress("UNCHECKED_CAST")
+fun List<Any?>.objectArg(i: Int, call: String): Map<String, Any?> =
+    getOrNull(i) as? Map<String, Any?> ?: throw ScriptError("$call takes an object as argument ${i + 1}")
+
+fun List<Any?>.stringArg(i: Int, call: String): String =
+    getOrNull(i) as? String ?: throw ScriptError("$call takes a string as argument ${i + 1}")
+
+fun Map<String, Any?>.text(key: String): String? = this[key]?.let { it as? String ?: throw ScriptError("$key must be a string") }
