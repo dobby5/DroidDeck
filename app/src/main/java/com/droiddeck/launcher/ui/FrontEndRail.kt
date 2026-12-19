@@ -198,7 +198,10 @@ internal fun SideRail(
 }
 
 // Solid icons in the Steam Deck menu's style; where Steam has the same place (Library, Store, Downloads, Settings) its glyph is used.
-internal fun railLabelIcon(key: String): Pair<Int, ImageVector> = when (key) {
+internal fun railLabelIcon(key: String): Pair<Int, ImageVector> =
+    com.droiddeck.launcher.plugins.PluginRegistry.tabs.firstOrNull { it.route == key }?.let { it.title to it.icon } ?: coreLabelIcon(key)
+
+private fun coreLabelIcon(key: String): Pair<Int, ImageVector> = when (key) {
     "steam" -> R.string.rail_steam to Icons.Filled.SportsEsports
     "games" -> R.string.rail_games to Icons.Filled.GridView
     "frozen" -> R.string.frozen_session to Icons.Outlined.Save
@@ -231,13 +234,13 @@ internal fun railBadge(s: FrontEndState, key: String, setupNeedsAttention: Boole
     "updates" -> s.updates.hasUpdate
     PORTS_TAB -> com.droiddeck.launcher.ports.PortsState.updates.isNotEmpty()
     NavTabs.MORE -> NavTabs.more(s).any { it != NavTabs.MORE && railBadge(s, it, setupNeedsAttention) }
-    else -> false
+    else -> com.droiddeck.launcher.plugins.PluginRegistry.page(key)?.badge?.invoke() ?: false
 }
 
 internal fun railCount(s: FrontEndState, key: String): Int = when (key) {
     "downloads" -> s.storeDownloadsActive
     NavTabs.MORE -> if ("downloads" in NavTabs.more(s)) s.storeDownloadsActive else 0
-    else -> 0
+    else -> com.droiddeck.launcher.plugins.PluginRegistry.page(key)?.count?.invoke() ?: 0
 }
 
 @Composable

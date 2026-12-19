@@ -47,6 +47,10 @@ object SessionState {
 
     @Volatile
     var running = false
+        set(value) {
+            field = value
+            com.droiddeck.launcher.plugins.HostEvents.sessionChanged(value)
+        }
     /** Zoom level retained across activity recreation for the active session. */
     @Volatile
     var gameZoom = 1.0f

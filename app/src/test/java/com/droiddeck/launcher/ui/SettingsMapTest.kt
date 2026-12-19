@@ -8,8 +8,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsMapTest {
+    private val catalog get() = SettingsIndex.catalog(com.droiddeck.launcher.plugins.BundledPlugins.descriptors)
+
+    private val sections get() = SettingsSection.core +
+        com.droiddeck.launcher.plugins.BundledPlugins.descriptors.mapNotNull { d -> d.settings?.let { SettingsSection(it.key, it.title, d.id) } }
+
+    private val resources = listOf(File("src/main/res/values")) +
+        File("../plugins").listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }.map { File(it, "src/main/res/values") }
+
+    private val rClasses: List<Class<*>> = listOf(R.string::class.java, com.droiddeck.plugins.example.R.string::class.java)
+
     private val strings: Map<String, String> by lazy {
-        File("src/main/res/values").listFiles { f -> f.extension == "xml" }.orEmpty().flatMap { file ->
+        resources.flatMap { dir -> dir.listFiles { f -> f.extension == "xml" }.orEmpty().toList() }.flatMap { file ->
             val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
             val nodes = doc.getElementsByTagName("string")
             (0 until nodes.length).map { i ->
@@ -20,7 +30,7 @@ class SettingsMapTest {
     }
 
     private val names: Map<Int, String> by lazy {
-        R.string::class.java.fields.associate { it.getInt(null) to it.name }
+        rClasses.flatMap { it.fields.toList() }.associate { it.getInt(null) to it.name }
     }
 
     private fun text(id: Int): String = strings.getValue(names.getValue(id))
@@ -32,7 +42,7 @@ class SettingsMapTest {
         appendLine()
         appendLine("Links of the form `droiddeck://settings/<section>` open a Settings section directly.")
         appendLine()
-        SettingsIndex.entries.groupBy { it.place }.forEach { (place, entries) ->
+        catalog.groupBy { it.place }.forEach { (place, entries) ->
             appendLine("## ${text(place.title)}")
             appendLine()
             appendLine("| Setting | Where | Also matches |")
@@ -48,10 +58,10 @@ class SettingsMapTest {
 
     @Test
     fun everyIndexedStringExists() {
-        SettingsIndex.entries.forEach { e ->
+        catalog.forEach { e ->
             listOfNotNull(e.title, e.within).forEach { id -> assertTrue("missing string $id", names[id] in strings) }
         }
-        SettingsSection.entries.forEach { assertTrue(names[it.title] in strings) }
+        sections.forEach { assertTrue(names[it.title] in strings) }
     }
 
     @Test
@@ -64,6 +74,7 @@ class SettingsMapTest {
 
     @Test
     fun sectionKeysRoundTrip() {
-        SettingsSection.entries.forEach { assertEquals(it, SettingsSection.of(it.key)) }
+        SettingsSection.core.forEach { assertEquals(it, SettingsSection.known(it.key)) }
+        assertEquals("section keys must be unique", sections.size, sections.map { it.key }.toSet().size)
     }
 }

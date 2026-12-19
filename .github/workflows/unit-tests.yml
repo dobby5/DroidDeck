@@ -197,6 +197,10 @@ jobs:
             app/build/unit-tests.log
             app/build/test-results/testReleaseUnitTest/
             app/build/reports/tests/testReleaseUnitTest/
+            plugin-api/build/test-results/testReleaseUnitTest/
+            plugin-api/build/reports/tests/testReleaseUnitTest/
+            plugins/*/build/test-results/testReleaseUnitTest/
+            plugins/*/build/reports/tests/testReleaseUnitTest/
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true

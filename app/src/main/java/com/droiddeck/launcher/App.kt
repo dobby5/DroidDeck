@@ -60,6 +60,7 @@ class App : Application(), coil.ImageLoaderFactory {
         CrashHandler.install(this)
         com.droiddeck.launcher.input.ShortcutsRelay.Holder.install(this)
         com.droiddeck.launcher.agent.AgentHost.refresh(this)
+        com.droiddeck.launcher.plugins.PluginRegistry.install(this, com.droiddeck.launcher.plugins.BundledPlugins.descriptors)
         com.droiddeck.launcher.ui.NavTabs.load(this)
         com.droiddeck.launcher.ui.DrawerPages.load(this)
         com.droiddeck.launcher.ui.DeveloperTools.load(this)

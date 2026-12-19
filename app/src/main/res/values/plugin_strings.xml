@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_tab_plugins">Plugins</string>
+    <string name="plugins_group">Bundled plugins</string>
+    <string name="plugins_hint">Plugins ship with DroidDeck. Turning one off stops its background work and hides its pages; its files and settings stay for when you turn it on again.</string>
+    <string name="plugins_id">ID: %1$s</string>
+    <string name="plugins_starting">Starting…</string>
+    <string name="plugins_stopping">Turning off…</string>
+    <string name="plugins_waiting">Will turn off when finished: %1$s</string>
+    <string name="plugins_error">Error: %1$s</string>
+    <string name="plugins_retry">Retry</string>
+    <string name="plugins_edit">Edit</string>
+    <string name="plugins_settings">%1$s settings</string>
+    <string name="plugins_error_duplicate">Another plugin already uses the ID %1$s.</string>
+    <string name="plugins_error_route">Another part of DroidDeck already uses %1$s.</string>
+    <string name="plugins_error_crashed">DroidDeck closed while this plugin was starting, so it stays off until you retry.</string>
+    <string name="plugins_offer_title">Plugin turned off</string>
+    <string name="plugins_offer">%1$s is off. Turn it on to open this page.</string>
+    <string name="plugins_turn_on">Turn on</string>
+    <string name="plugins_not_now">Not now</string>
+    <string name="plugins_off_title">%1$s is off</string>
+    <string name="plugins_open_manager">Open plugins</string>
+</resources>

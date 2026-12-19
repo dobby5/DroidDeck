@@ -94,13 +94,14 @@ import com.droiddeck.launcher.R
 
 internal enum class CheckState { OK, WARN, BUSY }
 
-private val OVERVIEW_TAB = SettingsSection.OVERVIEW.ordinal
-private val PERFORMANCE_TAB = SettingsSection.PERFORMANCE.ordinal
-private val CONTROLLER_TAB = SettingsSection.CONTROLLER.ordinal
-private val GLASSES_TAB = SettingsSection.GLASSES.ordinal
-private val LAUNCHER_TAB = SettingsSection.LAUNCHER.ordinal
-private val EMULATORS_TAB = SettingsSection.EMULATORS.ordinal
-private val DEVELOPER_TAB = SettingsSection.DEVELOPER.ordinal
+private val OVERVIEW_TAB = SettingsSection.OVERVIEW.key
+private val PERFORMANCE_TAB = SettingsSection.PERFORMANCE.key
+private val CONTROLLER_TAB = SettingsSection.CONTROLLER.key
+private val GLASSES_TAB = SettingsSection.GLASSES.key
+private val LAUNCHER_TAB = SettingsSection.LAUNCHER.key
+private val EMULATORS_TAB = SettingsSection.EMULATORS.key
+private val PLUGINS_TAB = SettingsSection.PLUGINS.key
+private val DEVELOPER_TAB = SettingsSection.DEVELOPER.key
 
 internal object SetupTabs {
     var openLauncher = false
@@ -219,26 +220,30 @@ internal fun SetupPanel(
         onDismiss = { editDownloadProxy = false },
         onSave = { a.onDownloadProxy(it); editDownloadProxy = false },
     )
-    val tabs = SettingsSection.entries.map { stringResource(it.title) }
+    val sections = SettingsSection.entries
+    val tabs = sections.map { stringResource(it.title) }
     val launcherTabLayout = rememberLauncherTabLayout()
     val orientation = androidx.compose.ui.platform.LocalConfiguration.current.orientation
-    var tab by rememberSaveable { mutableStateOf(SetupTabs.openSection?.ordinal ?: if (SetupTabs.openLauncher) LAUNCHER_TAB else OVERVIEW_TAB) }
+    var tabKey by rememberSaveable { mutableStateOf(SetupTabs.openSection?.key ?: if (SetupTabs.openLauncher) LAUNCHER_TAB else OVERVIEW_TAB) }
+    val tab = sections.indexOfFirst { it.key == tabKey }.coerceAtLeast(0)
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var logsRefresh by remember { mutableStateOf(0) }
     var deleteSessionLogs by remember { mutableStateOf<java.io.File?>(null) }
     SetupTabs.openLauncher = false
-    if (SetupTabs.openOverview) { tab = OVERVIEW_TAB; SetupTabs.openOverview = false }
+    if (SetupTabs.openOverview) { tabKey = OVERVIEW_TAB; SetupTabs.openOverview = false }
     LaunchedEffect(SetupTabs.openSection) {
-        SetupTabs.openSection?.let { tab = it.ordinal; searching = false; query = "" }
+        SetupTabs.openSection?.let { tabKey = it.key; searching = false; query = "" }
         SetupTabs.openSection = null
     }
-    val chipFocus = remember { List(tabs.size) { FocusRequester() } }
+    val chipFocus = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
+    // A plugin turned off while its section is open leaves Settings on the plugin manager.
+    LaunchedEffect(tabKey, sections) { if (sections.none { it.key == tabKey }) tabKey = PLUGINS_TAB }
     var tabTurned by remember { mutableStateOf(false) }
     remember { SettingsSearchHistory.load(ctx) }
     var fromHistory by remember { mutableStateOf(false) }
     val keepSearch = { if (searching && SettingsIndex.search(ctx, query, frostRow).isNotEmpty()) SettingsSearchHistory.add(ctx, query) }
-    val pick: (Int) -> Unit = { i -> keepSearch(); tab = i; tabTurned = true; searching = false; query = ""; if (i == DEVELOPER_TAB) logsRefresh++ }
+    val pick: (String) -> Unit = { key -> keepSearch(); tabKey = key; tabTurned = true; searching = false; query = ""; if (key == DEVELOPER_TAB) logsRefresh++ }
     val inputModeManager = LocalInputModeManager.current
     LaunchedEffect(Unit) {
         while (true) {
@@ -259,8 +264,8 @@ internal fun SetupPanel(
     Rise(0, Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize().bumpers(
-                onPrevious = { pick((tab + tabs.size - 1) % tabs.size) },
-                onNext = { pick((tab + 1) % tabs.size) },
+                onPrevious = { pick(sections[(tab + tabs.size - 1) % tabs.size].key) },
+                onNext = { pick(sections[(tab + 1) % tabs.size].key) },
             ),
         ) {
             val sectionBar: @Composable (Modifier) -> Unit = { m ->
@@ -271,7 +276,7 @@ internal fun SetupPanel(
                 ) {
                     SheetChips(tabs, tab, chipFocus, useDropdown = { width ->
                         launcherTabLayout.usesDropdown(tabs.size, orientation, tabsAsMenu(width, tabs.size))
-                    }, onPick = pick)
+                    }, onPick = { pick(sections[it].key) })
                 }
             }
             if (orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
@@ -280,11 +285,11 @@ internal fun SetupPanel(
             } else PageHeader(stringResource(R.string.setup_title)) { sectionBar(Modifier.weight(1f)) }
             val listing = searching && query.isNotBlank()
             val history = searching && query.isBlank() && SettingsSearchHistory.items.isNotEmpty()
-            val fixed = tab == CONTROLLER_TAB && !listing && !history
+            val fixed = tabKey == CONTROLLER_TAB && !listing && !history
             Column(modifier = Modifier.weight(1f).fillMaxWidth().then(if (fixed) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(bottom = if (fixed) 0.dp else 24.dp)) {
-                if (listing) SettingsSearchResults(query, frostRow, focusFirst = fromHistory, onSearched = keepSearch) { section -> pick(section.ordinal) }
+                if (listing) SettingsSearchResults(query, frostRow, focusFirst = fromHistory, onSearched = keepSearch) { section -> if (section in sections) pick(section.key) }
                 else if (history) SettingsSearchHistoryList(onPick = { fromHistory = true; query = it }) { SettingsSearchHistory.clear(ctx) }
-                else when (tab) {
+                else when (tabKey) {
                     OVERVIEW_TAB -> {
                         OnboardingCard(limitBlocks, a.onShowPhantomGate)
                         // Setup's "Safe mode" row, under the GPU row while the bridge is on and can be used here.
@@ -731,6 +736,7 @@ internal fun SetupPanel(
                         }
                     }
                     EMULATORS_TAB -> EmulatorSettings(s, a, host)
+                    PLUGINS_TAB -> PluginsSettings(host)
                     DEVELOPER_TAB -> {
                         var manageLogs by rememberSaveable { mutableStateOf(false) }
                         SettingsGroup(stringResource(R.string.dev_tools_title)) {
@@ -837,6 +843,7 @@ internal fun SetupPanel(
                         }
                     }
                     GLASSES_TAB -> GlassesSetupPanel()
+                    else -> sections.getOrNull(tab)?.plugin?.let { PluginSection(it, host) }
                 }
             }
         }

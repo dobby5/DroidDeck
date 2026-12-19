@@ -205,6 +205,11 @@ internal fun Pane(
     }
 }
 
+/** The launcher state a bridge page of a migrated plugin draws with; plugin modules never see it. */
+internal class PluginFrontEnd(val s: FrontEndState, val a: FrontEndActions, val onSelect: (String) -> Unit)
+
+internal val LocalPluginFrontEnd = androidx.compose.runtime.staticCompositionLocalOf<PluginFrontEnd?> { null }
+
 internal fun inPane(o: Origin): Origin =
     if (o.bounds.right > 0f) o else o.translate(Offset(-o.bounds.right + o.bounds.width / 2f, 0f))
 
@@ -245,6 +250,25 @@ private fun Content(
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val padH = if (narrow) 16.dp else 22.dp
     val padV = if (narrow) 12.dp else 18.dp
+    val plugin = com.droiddeck.launcher.plugins.PluginRegistry.owner(selected)
+    if (plugin != null) {
+        val padded = modifier.padding(horizontal = padH).padding(top = padV)
+        val page = com.droiddeck.launcher.plugins.PluginRegistry.page(selected)
+        val detail = if (page == null) com.droiddeck.launcher.plugins.PluginRegistry.detail(selected) else null
+        if (!com.droiddeck.launcher.plugins.PluginRegistry.isActive(plugin.id)) {
+            PluginOffPage(plugin.id, selected, padded)
+            return
+        }
+        if (page != null || detail != null) {
+            CompositionLocalProvider(
+                LocalPluginFrontEnd provides PluginFrontEnd(s, a, onSelect),
+                androidx.compose.material3.LocalContentColor provides colors.onBackground,
+            ) {
+                if (page != null) page.content(if (page.padded) padded else modifier) else detail?.content?.invoke(selected, padded)
+            }
+            return
+        }
+    }
     if (selected == "setup") {
         Column(modifier = modifier.padding(horizontal = padH).padding(top = padV)) {
             SetupPanel(s, a, onOpenDeveloperOptions, onRequestWirelessAdb, onPairWirelessDebugging)

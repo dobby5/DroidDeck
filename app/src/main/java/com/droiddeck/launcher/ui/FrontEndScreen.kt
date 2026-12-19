@@ -519,8 +519,6 @@ fun FrontEndScreen(s: FrontEndState, a: FrontEndActions, page: (@Composable () -
     }
 }
 
-private val SETTINGS_NAV = SettingsSection.entries.map { "settings:${it.key}" }.toSet() + "settings"
-
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Composable () -> Unit)?, frontFocus: FrontFocus) {
@@ -528,8 +526,22 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
         mutableStateOf(if (s.shortcutPicker) "games" else if (NavTabs.place(s, "steam") == TabPlace.HIDDEN) navigationKeys(s).first { it != "components" } else "steam")
     }
     LaunchedEffect(s.shortcutPicker) { if (s.shortcutPicker) selected = "games" }
+    // A route whose plugin is off leads to the plugin manager, which offers to turn it on and then opens the route.
+    val pluginOff: (String) -> Boolean = { target ->
+        val owner = com.droiddeck.launcher.plugins.PluginRegistry.owner(target)
+        if (owner != null && !com.droiddeck.launcher.plugins.PluginRegistry.isActive(owner.id)) {
+            PluginOffer.show(owner.id, target)
+            SetupTabs.openSection = SettingsSection.PLUGINS
+            selected = "setup"
+            true
+        } else false
+    }
     LaunchedEffect(s.navigate) {
         val target = s.navigate ?: return@LaunchedEffect
+        if (pluginOff(target) || com.droiddeck.launcher.plugins.PluginRegistry.intercept(target)) {
+            a.onNavigated()
+            return@LaunchedEffect
+        }
         when (target) {
             "stores:downloads" -> selected = "downloads"
             "components" -> a.onComponents(true)
@@ -538,7 +550,8 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
             "setup:launcher" -> { SetupTabs.openLauncher = true; selected = "setup" }
             com.droiddeck.launcher.sync.SyncthingService.NAV -> com.droiddeck.launcher.sync.Syncthing.requestOpen()
             "setup:integration" -> { SetupTabs.openOverview = true; selected = "setup" }
-            in SETTINGS_NAV -> { SetupTabs.openSection = SettingsSection.of(target.removePrefix("settings:")) ?: SettingsSection.OVERVIEW; selected = "setup" }
+            "settings" -> { SetupTabs.openSection = SettingsSection.OVERVIEW; selected = "setup" }
+            in SettingsSection.entries.map { "settings:${it.key}" } -> { SetupTabs.openSection = SettingsSection.of(target.removePrefix("settings:")) ?: SettingsSection.OVERVIEW; selected = "setup" }
             com.droiddeck.launcher.core.AppUiPrefs.HOME_PAGE_APPS -> {
                 // Home lands on the apps page itself, so a page open over the rail (Components, Performance) closes first.
                 if (s.pageKey != null) a.onPageBack()
@@ -550,6 +563,22 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
             else -> selected = target
         }
         a.onNavigated()
+    }
+    LaunchedEffect(com.droiddeck.launcher.plugins.PluginRegistry.openRequest) {
+        val target = com.droiddeck.launcher.plugins.PluginRegistry.openRequest ?: return@LaunchedEffect
+        com.droiddeck.launcher.plugins.PluginRegistry.openRequest = null
+        if (pluginOff(target) || com.droiddeck.launcher.plugins.PluginRegistry.intercept(target)) return@LaunchedEffect
+        if (s.pageKey != null) a.onPageBack()
+        if (target.startsWith("settings:")) {
+            SetupTabs.openSection = SettingsSection.of(target.removePrefix("settings:")) ?: SettingsSection.OVERVIEW
+            selected = "setup"
+        } else selected = target
+    }
+    val selectedOwner = com.droiddeck.launcher.plugins.PluginRegistry.owner(selected)
+    val selectedOwnerPhase = selectedOwner?.let { com.droiddeck.launcher.plugins.PluginRegistry.status(it.id).phase }
+    LaunchedEffect(selected, selectedOwnerPhase) {
+        if (selectedOwnerPhase != null && selectedOwnerPhase != com.droiddeck.plugin.PluginPhase.ACTIVE &&
+            selectedOwnerPhase != com.droiddeck.plugin.PluginPhase.STARTING) pluginOff(selected)
     }
     LaunchedEffect(com.droiddeck.launcher.stores.StoresState.openGameRequest) {
         if (com.droiddeck.launcher.stores.StoresState.openGameRequest != null) selected = "stores"
@@ -659,8 +688,13 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
     }
     remember { Motion.refresh(ctx); true }
 
+    val pluginDetail = com.droiddeck.launcher.plugins.PluginRegistry.detail(selected)
+    BackHandler(enabled = !processSettingsPageVisible && s.pageKey == null && pluginDetail != null) {
+        pluginDetail?.let { selected = it.back(selected) }
+    }
     val openTab = when {
         Hops.origin != null && s.pageKey == Hops.origin?.page -> Hops.origin!!.dest
+        pluginDetail != null -> pluginDetail.parent
         s.pageKey == "performance" -> "setup"
         s.pageKey == "controller-mapping" -> "setup"
         selected.startsWith("app:") -> "games"

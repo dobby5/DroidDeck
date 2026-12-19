@@ -6,17 +6,34 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.droiddeck.launcher.R
 
-internal enum class SettingsSection(val key: String, @StringRes val title: Int) {
-    OVERVIEW("overview", R.string.setup_tab_overview),
-    PERFORMANCE("performance", R.string.setup_tab_performance),
-    CONTROLLER("controller", R.string.setup_tab_controller),
-    GLASSES("glasses", R.string.setup_tab_glasses),
-    LAUNCHER("launcher", R.string.setup_tab_launcher),
-    EMULATORS("emulators", R.string.setup_tab_emulators),
-    DEVELOPER("developer", R.string.setup_tab_diagnostics);
-
+/** A Settings tab, found by its stable [key]; plugins add theirs between the launcher's tabs and Plugins. */
+internal data class SettingsSection(val key: String, @StringRes val title: Int, val plugin: String? = null) {
     companion object {
+        val OVERVIEW = SettingsSection("overview", R.string.setup_tab_overview)
+        val PERFORMANCE = SettingsSection("performance", R.string.setup_tab_performance)
+        val CONTROLLER = SettingsSection("controller", R.string.setup_tab_controller)
+        val GLASSES = SettingsSection("glasses", R.string.setup_tab_glasses)
+        val LAUNCHER = SettingsSection("launcher", R.string.setup_tab_launcher)
+        val EMULATORS = SettingsSection("emulators", R.string.setup_tab_emulators)
+        val PLUGINS = SettingsSection("plugins", R.string.setup_tab_plugins)
+        val DEVELOPER = SettingsSection("developer", R.string.setup_tab_diagnostics)
+
+        private val LEADING = listOf(OVERVIEW, PERFORMANCE, CONTROLLER, GLASSES, LAUNCHER, EMULATORS)
+        private val TRAILING = listOf(PLUGINS, DEVELOPER)
+        val core: List<SettingsSection> = LEADING + TRAILING
+
+        /** Every bundled plugin's section, whether the plugin runs or not. */
+        val plugins: List<SettingsSection>
+            get() = com.droiddeck.launcher.plugins.PluginRegistry.descriptors.mapNotNull { d -> d.settings?.let { SettingsSection(it.key, it.title, d.id) } }
+
+        /** The tabs Settings shows now: a plugin's only while it is active. */
+        val entries: List<SettingsSection>
+            get() = LEADING + plugins.filter { com.droiddeck.launcher.plugins.PluginRegistry.isActive(it.plugin!!) } + TRAILING
+
         fun of(key: String?): SettingsSection? = entries.firstOrNull { it.key == key }
+
+        /** Core and plugin sections alike, for links that may name a plugin that is off. */
+        fun known(key: String?): SettingsSection? = (core + plugins).firstOrNull { it.key == key }
     }
 }
 
@@ -43,6 +60,7 @@ internal class SettingsEntry(
     val frost: Boolean = false,
     val gameSpaceFan: Boolean = false,
     val discordPresence: Boolean = false,
+    val plugin: String? = null,
 ) {
     /** Settings that only some devices or choices draw: [frost] is whether the frosted launcher is on. */
     fun shown(frost: Boolean): Boolean =
@@ -195,6 +213,24 @@ internal object SettingsIndex {
         sh(R.string.stores_tab_library, R.string.stores_tab_library, "second library", "sd card", "steam library"),
     )
 
+    /** Each bundled plugin's searchable settings, in its own section or under Plugins. */
+    fun pluginEntries(descriptors: List<com.droiddeck.plugin.PluginDescriptor>): List<SettingsEntry> = descriptors.flatMap { d ->
+        val section = d.settings?.let { SettingsSection(it.key, it.title, d.id) } ?: SettingsSection.PLUGINS
+        listOf(SettingsEntry(SettingsPlace.SETTINGS, d.title, section = SettingsSection.PLUGINS, words = listOf("plugin", d.id))) +
+            d.search.map { SettingsEntry(SettingsPlace.SETTINGS, it.title, section = section, words = it.words, plugin = d.id) }
+    }
+
+    /** The core entries with [descriptors]' entries before Developer; [live] drops those of plugins that are off. */
+    fun catalog(descriptors: List<com.droiddeck.plugin.PluginDescriptor>, live: (String) -> Boolean = { true }): List<SettingsEntry> {
+        val plugins = pluginEntries(descriptors).filter { e -> e.plugin == null || live(e.plugin) }
+        val at = entries.indexOfFirst { it.section == SettingsSection.DEVELOPER }.takeIf { it >= 0 } ?: entries.size
+        return entries.subList(0, at) + plugins + entries.subList(at, entries.size)
+    }
+
+    /** What search finds now: plugin settings only while their plugin is active. */
+    fun current(): List<SettingsEntry> =
+        catalog(com.droiddeck.launcher.plugins.PluginRegistry.descriptors) { com.droiddeck.launcher.plugins.PluginRegistry.isActive(it) }
+
     fun search(context: Context, query: String, frost: Boolean = false): List<SettingsEntry> =
-        entries.filter { it.shown(frost) && it.matches(context, query) }
+        current().filter { it.shown(frost) && it.matches(context, query) }
 }

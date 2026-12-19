@@ -37,11 +37,14 @@ if [[ "${behind}" != 0 ]]; then
 fi
 
 app=0 settings=0
-tests=() python_tests=()
+tests=() python_tests=() modules=()
 for path in "${changed[@]}"; do
     case "${path}" in
         app/src/main/*|app/build.gradle|gradle.properties|gradle/*) app=1 ;;
         app/src/test/*Test.kt) app=1; [[ ! -f "${path}" ]] || tests+=("$(basename "${path}" .kt)") ;;
+        settings.gradle) app=1 ;;
+        plugin-api/*) app=1; modules+=(:plugin-api) ;;
+        plugins/*/*) app=1; modules+=(":plugins:$(cut -d/ -f2 <<<"${path}")") ;;
     esac
     case "${path}" in
         */SettingsIndex.kt) settings=1 ;;
@@ -61,6 +64,10 @@ done
 
 if [[ "${app}" == 1 ]]; then
     gradle_tasks=(:app:compileReleaseKotlin :app:lintVitalRelease)
+    # A module's whole suite runs before the app's tests, since --tests filters only the task just before it.
+    for module in $(printf '%s\n' "${modules[@]+"${modules[@]}"}" | sort -u); do
+        [[ ! -d "$(tr ':' '/' <<<"${module#:}")" ]] || gradle_tasks+=("${module}:testReleaseUnitTest")
+    done
     test_args=()
     if [[ ${#tests[@]} -gt 0 ]]; then
         gradle_tasks+=(:app:testReleaseUnitTest)

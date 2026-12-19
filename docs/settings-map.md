@@ -60,6 +60,8 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | ROM folders | Settings › Emulators (`droiddeck://settings/emulators`) | roms, folder, games, retroarch |
 | Look for updates | Settings › Emulators (`droiddeck://settings/emulators`) | update, emulator, android |
 | Last update check | Settings › Emulators (`droiddeck://settings/emulators`) | update, emulator, android |
+| Hello DroidDeck | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, example |
+| Name to greet | Settings › Plugins (`droiddeck://settings/plugins`) | hello, example, greeting |
 | Latest session logs | Settings › Developer (`droiddeck://settings/developer`) | logs, log, bug, report, crash, zip |
 | Session logs | Settings › Developer (`droiddeck://settings/developer`) | logs |
 | Game debug logs | Settings › Developer (`droiddeck://settings/developer`) | logs, wine, proton |

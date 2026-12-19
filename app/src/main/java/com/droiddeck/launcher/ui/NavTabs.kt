@@ -5,7 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.droiddeck.launcher.agent.AgentHost
+import com.droiddeck.launcher.plugins.PluginRegistry
 import com.droiddeck.launcher.session.SessionPrefs
+import com.droiddeck.plugin.Placement
+import com.droiddeck.plugin.PluginTab
 
 internal enum class TabPlace { BAR, MORE, HIDDEN }
 
@@ -26,13 +29,31 @@ internal object DeveloperTools {
 
 internal object NavTabs {
     const val MORE = "more"
-    val ALL = listOf("steam", "desktop", "games", "frozen", "downloads", "setup", "updates", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent")
-    val DEFAULT_SHELVED = setOf("frozen", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
-    val DEFAULT_HIDDEN = setOf("android-apps", "agent")
-    private val SHELVED_WHEN_NEW = setOf("frozen", "recomps", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
+    val CORE = listOf("steam", "desktop", "games", "frozen", "downloads", "setup", "updates", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent")
+    private val CORE_SHELVED = setOf("frozen", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
+    private val CORE_HIDDEN = setOf("android-apps", "agent")
+    private val CORE_SHELVED_WHEN_NEW = setOf("frozen", "recomps", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
     private val OLD_ORDER = listOf("steam", "games", "soundtracks", "stores", "downloads", "desktop", "agent", "components", "android-apps", "storage", "sync", "setup", "updates")
     private val OLD_SHELVED = setOf("soundtracks", "agent", "storage", "sync")
     private const val LAYOUT_VERSION = 3
+
+    /** Every tab the layout knows: the core tabs and each bundled plugin's, whether that plugin runs or not. */
+    val ALL: List<String> get() = withPlugins(CORE, PluginRegistry.tabs)
+    val DEFAULT_SHELVED: Set<String> get() = CORE_SHELVED + pluginTabs(Placement.MORE)
+    val DEFAULT_HIDDEN: Set<String> get() = CORE_HIDDEN + pluginTabs(Placement.HIDDEN)
+    private val SHELVED_WHEN_NEW: Set<String> get() = CORE_SHELVED_WHEN_NEW + pluginTabs(Placement.MORE)
+
+    private fun pluginTabs(placement: Placement) = PluginRegistry.tabs.filter { it.placement == placement }.map { it.route }.toSet()
+
+    fun withPlugins(core: List<String>, tabs: List<PluginTab>): List<String> {
+        val out = core.toMutableList()
+        for (tab in tabs) {
+            if (tab.route in out) continue
+            val at = tab.after?.let(out::indexOf) ?: -1
+            if (at >= 0) out.add(at + 1, tab.route) else out.add(tab.route)
+        }
+        return out
+    }
 
     var order by mutableStateOf(ALL)
         private set
@@ -98,7 +119,7 @@ internal object NavTabs {
         COMPANIONS_TAB -> s.dualScreenDevice
         // Nexus Mods allows a public app only with an OAuth client it registered.
         NEXUS_TAB -> com.droiddeck.launcher.nexus.NexusOAuth.available
-        else -> true
+        else -> PluginRegistry.routeLive(key)
     }
 
     // Apps only has content when DroidDeck is the home app, so it follows that state on each change and

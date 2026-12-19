@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_tab_plugins">Plugins</string>
+    <string name="plugins_group">Mitgelieferte Plugins</string>
+    <string name="plugins_hint">Plugins sind Teil von DroidDeck. Ein ausgeschaltetes Plugin beendet seine Hintergrundarbeit und blendet seine Seiten aus; Dateien und Einstellungen bleiben erhalten, bis du es wieder einschaltest.</string>
+    <string name="plugins_id">ID: %1$s</string>
+    <string name="plugins_starting">Startet…</string>
+    <string name="plugins_stopping">Wird ausgeschaltet…</string>
+    <string name="plugins_waiting">Wird ausgeschaltet, sobald fertig: %1$s</string>
+    <string name="plugins_error">Fehler: %1$s</string>
+    <string name="plugins_retry">Erneut versuchen</string>
+    <string name="plugins_edit">Bearbeiten</string>
+    <string name="plugins_settings">Einstellungen: %1$s</string>
+    <string name="plugins_error_duplicate">Ein anderes Plugin verwendet bereits die ID %1$s.</string>
+    <string name="plugins_error_route">Ein anderer Teil von DroidDeck verwendet bereits %1$s.</string>
+    <string name="plugins_error_crashed">DroidDeck wurde beendet, während dieses Plugin startete. Es bleibt aus, bis du es erneut versuchst.</string>
+    <string name="plugins_offer_title">Plugin ausgeschaltet</string>
+    <string name="plugins_offer">%1$s ist ausgeschaltet. Schalte es ein, um diese Seite zu öffnen.</string>
+    <string name="plugins_turn_on">Einschalten</string>
+    <string name="plugins_not_now">Nicht jetzt</string>
+    <string name="plugins_off_title">%1$s ist ausgeschaltet</string>
+    <string name="plugins_open_manager">Plugins öffnen</string>
+</resources>
