@@ -1,0 +1,16 @@
+{
+  "id": "{{id}}",
+  "name": "@locale:title",
+  "description": "@locale:description",
+  "version": "0.1.0",
+  "author": "",
+  "apiVersion": 1,
+  "minAppVersion": "0.8.0",
+  "entryPoint": "main.lua",
+  "icon": "assets/icon.svg",
+  "permissions": [],
+  "navigation": [
+    { "id": "{{tab}}", "title": "@locale:title", "icon": "Extension", "screen": "ui/main.json", "placement": "more" }
+  ],
+  "defaultLocale": "en"
+}

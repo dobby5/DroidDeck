@@ -77,7 +77,10 @@ object Archive {
         return PackageContents(target, digests)
     }
 
-    /** Lists an unpacked package folder in place, for developer mode. Links and invalid names are refused. */
+    /**
+     * Lists an unpacked package folder in place, for developer mode. Hidden entries such as `.git` are left out; links
+     * and invalid names are refused.
+     */
     fun scan(dir: File, limits: ArchiveLimits = ArchiveLimits.DEFAULT): PackageContents {
         if (!dir.isDirectory) throw ArchiveException("not a folder: $dir")
         val digests = sortedMapOf<String, String>()
@@ -86,6 +89,7 @@ object Archive {
         fun walk(folder: File, prefix: String) {
             val children = folder.listFiles()?.sortedBy { it.name } ?: throw ArchiveException("cannot read $folder")
             for (child in children) {
+                if (child.name.startsWith(".")) continue
                 val path = prefix + child.name
                 if (Files.isSymbolicLink(child.toPath())) throw ArchiveException("'$path' is a link")
                 if (!PackagePaths.valid(path)) throw ArchiveException("invalid name '$path'")

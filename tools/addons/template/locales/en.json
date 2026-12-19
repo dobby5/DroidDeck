@@ -1,0 +1,7 @@
+{
+  "title": "{{name}}",
+  "description": "What {{name}} does, in one sentence.",
+  "count.one": "Pressed once",
+  "count.other": "Pressed {1} times",
+  "add": "Press"
+}

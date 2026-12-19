@@ -77,6 +77,16 @@ class FormatTest {
         assertEquals(Signatures.keyId(TestPackages.publicKey(key)), pkg.trust.signer)
     }
 
+    /** Produced by tools/addons/dlc.py, whose ECDSA implementation is independent of the JCA. */
+    @Test fun signaturesFromTheDeveloperToolVerify() {
+        val publicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8maQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ=="
+        val signature = "MEUCIEONWj5UnhVaUzK4vUacza7OEEF+2Fl2n2NShsXwVmJCAiEAlxNTyhaCZCY7uoF/MK3m0TCdVWMKxoVM1HLwvGFi3wo="
+        val files = mapOf("manifest.json" to "{}", "main.lua" to "return 1").mapValues { Archive.sha256(it.value.toByteArray()) }
+        assertTrue(Signatures.verify(Signatures.payload(files), signature, publicKey))
+        assertFalse(Signatures.verify(Signatures.payload(files + ("extra.lua" to files.getValue("main.lua"))), signature, publicKey))
+        assertEquals("5a7a78cca4a0f420d9bc62bb669c3c2759e39f723d3ae10dcbe0f0815a07ecd4", Signatures.keyId(publicKey))
+    }
+
     @Test fun importsMustBeSignedByATrustedKey() {
         val key = TestPackages.keyPair()
         assertTrue("not signed" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, TestPackages.files())) })
@@ -121,6 +131,17 @@ class FormatTest {
         rejects<ArchiveException> { Archive.extract(big, tmp.newFolder(), ArchiveLimits(maxTotalBytes = 1000)) }
         val ok = Archive.extract(File(tmp.root, "ok.dlc").also { TestPackages.zip(it, mapOf("ui/main.json" to "{}")) }, tmp.newFolder())
         assertNotNull(ok.file("ui/main.json"))
+    }
+
+    @Test fun developerFoldersLeaveOutHiddenEntries() {
+        val dir = tmp.newFolder("dev")
+        File(dir, "main.lua").writeText("return 1")
+        File(dir, ".git").mkdirs()
+        File(dir, ".git/HEAD").writeText("ref")
+        File(dir, ".editorconfig").writeText("root = true")
+        assertEquals(setOf("main.lua"), Archive.scan(dir).digests.keys)
+        File(dir, "a b.lua").writeText("x")
+        assertTrue("a b.lua" in rejects<ArchiveException> { Archive.scan(dir) })
     }
 
     @Test fun updatesKeepTheirSigner() {

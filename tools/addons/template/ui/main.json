@@ -1,0 +1,8 @@
+{
+  "type": "Screen",
+  "title": "@locale:title",
+  "children": [
+    { "type": "Text", "text": "${t('count', state.count)}", "style": "title" },
+    { "type": "Button", "id": "add", "text": "@locale:add", "style": "primary", "onClick": "add" }
+  ]
+}
