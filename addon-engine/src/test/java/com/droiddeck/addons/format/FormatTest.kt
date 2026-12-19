@@ -145,6 +145,8 @@ class FormatTest {
         File(dir, "node_modules/x").mkdirs()
         File(dir, "node_modules/x/a b.js").writeText("")
         File(dir, "tsconfig.json").writeText("{}")
+        File(dir, "tests").mkdirs()
+        File(dir, "tests/main.test.ts").writeText("test(\"x\", () => {});")
         File(dir, "assets/src").mkdirs()
         File(dir, "assets/src/kept.txt").writeText("kept")
         assertEquals(setOf("assets/src/kept.txt", "scripts/main.js"), Archive.scan(dir).digests.keys)

@@ -34,6 +34,7 @@ my-counter/
 ├── manifest.json        what the add-on is, needs, and shows
 ├── tsconfig.json        extends tools/addons/tsconfig.base.json
 ├── src/main.ts          the entry module and further modules (not packed)
+├── tests/*.test.ts      tests that dlc.py test runs in Node (not packed)
 ├── scripts/             build output: main.js and source maps (packed, not committed)
 ├── ui/main.json         screens
 ├── locales/en.json      translations, one file per language
@@ -42,7 +43,7 @@ my-counter/
 └── .droiddeck/          generated declarations and schemas (not packed, not committed)
 ```
 
-`dlc.py pack` leaves out `src/`, `tsconfig.json`, `node_modules/`, and every hidden entry. DroidDeck leaves out the same entries when it loads a folder.
+`dlc.py pack` leaves out `src/`, `tests/`, `tsconfig.json`, `node_modules/`, and every hidden entry. DroidDeck leaves out the same entries when it loads a folder.
 
 ## The manifest
 
@@ -192,6 +193,25 @@ An add-on imports only its own modules, by relative path. npm packages are not b
 ### Errors and the log
 
 Uncaught errors, rejected hook Promises, and budget stops go to the add-on's log with the TypeScript file and line, mapped through the source maps. The manager shows the log on the add-on's details page. A failing lifecycle hook puts the add-on into an error state, and the manager shows the reason.
+
+### Tests
+
+```sh
+python tools/addons/dlc.py test my-counter
+```
+
+`dlc.py test` compiles `src/` and `tests/` together and runs every `tests/**/*.test.ts` in Node. Each `test(name, fn)` gets a fresh in-memory `app`: state, settings with their defaults, storage, files, the database, events, and timers work as in DroidDeck. Host functions such as `app.net.request` and `app.packages.info` throw until the test assigns them. `assert` is Node's strict assert. `testing.deliver(name, payload)` calls event listeners as the host would, and `testing.log()` returns the log lines.
+
+```ts
+import * as main from "../src/main";
+
+test("add counts", () => {
+  main.add();
+  assert.equal(app.state.get("count"), 1);
+});
+```
+
+The tests run in Node, not in DroidDeck's engine, so they check the add-on's logic, not the engine's limits. The repository's Python suite runs the tests of every add-on in `addons/`.
 
 ## Screens
 

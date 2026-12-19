@@ -4,6 +4,7 @@ import io
 import json
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -31,6 +32,13 @@ def run(*argv):
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = dlc.main([str(a) for a in argv])
     return code, out.getvalue(), err.getvalue()
+
+
+def run_quiet(*argv):
+    """As run, for commands whose child processes print: their output is captured too."""
+    import subprocess
+    r = subprocess.run([sys.executable, str(ROOT / "tools/addons/dlc.py"), *map(str, argv)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return r.returncode, r.stdout, r.stderr
 
 
 def kotlin(rel):
@@ -183,8 +191,17 @@ class ToolTest(unittest.TestCase):
         names = set(dlc.read_dlc(out).files)
         self.assertIn("scripts/main.js", names)
         self.assertIn("scripts/main.js.map", names)
-        self.assertFalse({n for n in names if n.split("/")[0] in ("src", "node_modules", "tsconfig.json", ".droiddeck", ".gitignore")})
+        self.assertFalse({n for n in names if n.split("/")[0] in ("src", "tests", "node_modules", "tsconfig.json", ".droiddeck", ".gitignore")})
 
+    def test_tests_run_in_node(self):
+        folder = self.new()
+        code, out, err = run_quiet("test", folder)
+        self.assertEqual(code, 0, out + err)
+        (folder / "tests/broken.test.ts").write_text(
+            'test("fails", () => { assert.equal(1 + 1, 3); });\n', encoding="utf-8")
+        self.assertEqual(run_quiet("test", folder)[0], 1)
+        (folder / "tests/broken.test.ts").write_text('test("typed", () => { const n: number = "x"; });\n', encoding="utf-8")
+        self.assertEqual(run_quiet("test", folder)[0], 1)
 
     def test_screen_and_manifest_problems_are_reported(self):
         folder = self.new()
@@ -238,6 +255,9 @@ class RepositoryTest(unittest.TestCase):
             self.assertEqual(code, 0, out + err)
             errors, _, _ = dlc.validate(dlc.read_folder(folder))
             self.assertEqual(errors, [], folder.name)
+            if (folder / "tests").is_dir():
+                code, out, err = run_quiet("test", folder)
+                self.assertEqual(code, 0, f"{folder.name}: {out}{err}")
 
     @needs_node
     def test_the_template_validates_once_filled_in(self):

@@ -36,7 +36,7 @@ class PackageContents(val dir: File, val digests: Map<String, String>) {
  */
 object Archive {
     /** Top-level entries of an add-on's source folder that its package never holds: TypeScript sources and their tools. */
-    val SOURCE_ONLY = setOf("src", "node_modules", "tsconfig.json")
+    val SOURCE_ONLY = setOf("src", "tests", "node_modules", "tsconfig.json")
 
     fun extract(archive: File, target: File, limits: ArchiveLimits = ArchiveLimits.DEFAULT): PackageContents {
         if (target.exists() && target.list()?.isNotEmpty() == true) throw ArchiveException("target folder is not empty")

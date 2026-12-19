@@ -3,11 +3,13 @@
 
   dlc.py new <folder> --id <id> [--name <name>]   start an add-on from the template
   dlc.py build <folder> [--watch]                 compile src/*.ts into scripts/, once or on every change
+  dlc.py test <folder>                            run tests/*.test.ts in Node against an in-memory app
   dlc.py validate <folder|file.dlc>               check it the way DroidDeck does before it installs
   dlc.py pack <folder> [-o out.dlc] [--key key]   build, then write a .dlc, signed when a key is given
   dlc.py sign <file.dlc> --key <key> [-o out]     sign (or re-sign) a packed add-on
   dlc.py keygen <key.json> [--name <name>]        make a signing key and print its trust-store entry
   dlc.py inspect <file.dlc> [--trust keys.json]   show what a package holds and who signed it
+  dlc.py index <index.json> <file.dlc>...          add releases to a repository index
   dlc.py schemas <folder>                         write JSON schemas of the manifest, screens, storage and locales
 
 A .dlc is a ZIP archive. signature.json lists the SHA-256 of every other file; a signed package adds an ECDSA P-256
@@ -52,7 +54,7 @@ MAX_FILE = 128 << 20
 MAX_RATIO = 200
 SCRIPTS = "scripts/"
 # Top-level entries of a source folder that a package never holds; addon-engine's Archive.SOURCE_ONLY.
-SOURCE_ONLY = {"src", "node_modules", "tsconfig.json"}
+SOURCE_ONLY = {"src", "tests", "node_modules", "tsconfig.json"}
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 PERMISSIONS = {
@@ -1033,6 +1035,32 @@ def build(folder: Path):
         raise DlcError(f"{folder}: the build wrote no {entry}; src/ needs the module it is compiled from")
 
 
+TEST_BUILD = ".droiddeck/test-build"
+
+
+def run_tests(folder: Path) -> int:
+    """Compiles src/ and tests/ together and runs tests/**/*.test.ts in Node, each test with a fresh in-memory `app`."""
+    manifest = prepare(folder)
+    if not any((folder / "tests").rglob("*.test.ts")):
+        raise DlcError(f"{folder} has no tests/*.test.ts")
+    out = folder / TEST_BUILD
+    shutil.rmtree(out, ignore_errors=True)
+    config = folder / ".droiddeck/tsconfig.test.json"
+    config.write_text(json.dumps({
+        "extends": "../tsconfig.json",
+        "compilerOptions": {"rootDir": "..", "outDir": "./test-build", "sourceMap": False},
+        "include": [(TOOLS / "types/droiddeck.d.ts").as_posix(), (TOOLS / "types/testing.d.ts").as_posix(),
+                    "../src/**/*.ts", "../tests/**/*.ts", "./*.d.ts"],
+    }, indent=2) + "\n", encoding="utf-8", newline="\n")
+    command = compiler()
+    r = subprocess.run(command + ["-p", str(config), "--pretty", "false"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if (r.stdout + r.stderr).strip():
+        print((r.stdout + r.stderr).strip())
+    if r.returncode != 0:
+        raise DlcError(f"{folder}: the TypeScript compiler reported errors")
+    return subprocess.run([command[0], str(TOOLS / "testing/runner.js"), str(out), str(folder / MANIFEST_FILE)]).returncode
+
+
 def watch(folder: Path) -> int:
     """Runs the compiler in watch mode and regenerates the declarations when the manifest, schema or locales change."""
     prepare(folder)
@@ -1267,6 +1295,10 @@ def cmd_build(args) -> int:
     return 0
 
 
+def cmd_test(args) -> int:
+    return run_tests(Path(args.folder))
+
+
 def cmd_pack(args) -> int:
     folder = Path(args.folder)
     if (folder / "tsconfig.json").is_file():
@@ -1482,6 +1514,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("folder")
     p.add_argument("--watch", action="store_true", help="recompile on every change until interrupted")
     p.set_defaults(run=cmd_build)
+    p = sub.add_parser("test", help="run an add-on's tests/*.test.ts in Node")
+    p.add_argument("folder")
+    p.set_defaults(run=cmd_test)
     p = sub.add_parser("validate", help="check a folder or a .dlc")
     p.add_argument("path")
     p.add_argument("--trust", help="a trusted-keys.json to check the signer against")
