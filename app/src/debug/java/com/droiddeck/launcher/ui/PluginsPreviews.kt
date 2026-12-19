@@ -4,22 +4,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import com.droiddeck.launcher.plugins.BundledPlugins
-import com.droiddeck.launcher.plugins.PluginRegistry
 import com.droiddeck.plugin.PluginGate
 import com.droiddeck.plugins.example.EXAMPLE_ID
 import com.droiddeck.plugins.example.HELLO_ROUTE
 
-/** The launcher with the bundled plugins installed, the example plugin turned on, opened on [route]. */
+/** The launcher with the example plugin turned on as well, opened on [route]. */
 @Composable
 private fun WithPlugins(route: String) {
     val context = LocalContext.current
     remember {
         PluginGate.save(context, EXAMPLE_ID, true)
-        PluginRegistry.install(context, BundledPlugins.descriptors)
+        PreviewPlugins.reinstall(context)
         true
     }
-    DisposableEffect(Unit) { onDispose { PluginRegistry.uninstall() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            PluginGate.save(context, EXAMPLE_ID, false)
+            PreviewPlugins.reinstall(context)
+        }
+    }
     PreviewHost { FrontEndScreen(sampleState(navigate = route), sampleActions) }
 }
 

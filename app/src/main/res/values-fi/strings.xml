@@ -4792,7 +4792,6 @@
     <string name="session_end_bridge_killed">Android pysäytti MaliBridgen grafiikkapalvelimen pelin aikana, joten peli sulkeutui. Jos tämä toistuu, napauta %1$s.</string>
     <string name="session_end_bridge_crashed">MaliBridgen grafiikkapalvelin kaatui istunnon aikana (%1$s). Jos tämä toistuu, napauta %2$s.</string>
     <string name="session_end_bridge_exit_status">poistumistila %1$d</string>
-    <string name="rail_ports">Recomps</string>
     <string name="ports_search">Hae Android-porttauksia</string>
     <string name="ports_sort_suggested">Ehdotetut</string>
     <string name="ports_copy_path">Kopioi polku</string>

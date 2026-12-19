@@ -139,9 +139,9 @@ class NavTabsTest : NavTabsFixture() {
     }
 
     @Test fun tabsMissingFromASavedOrderSlotInAfterTheirDefaultNeighbour() {
-        assertEquals(listOf("updates", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent", "steam", "desktop", "games", "frozen", "downloads", "setup"),
+        assertEquals(listOf("updates", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent", "hello", "steam", "desktop", "games", "frozen", "downloads", "setup"),
             NavTabs.arrange(listOf("updates", "steam")))
-        assertEquals(listOf("games", "frozen", "downloads", "steam", "setup", "stores", "recomps", "soundtracks", "desktop", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent", "updates"),
+        assertEquals(listOf("games", "frozen", "downloads", "steam", "setup", "stores", "recomps", "soundtracks", "desktop", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent", "hello", "updates"),
             NavTabs.arrange(listOf("games", "steam", "setup", "stores", "desktop", "components", "android-apps", "updates", "bogus")))
     }
 
@@ -195,11 +195,13 @@ abstract class NavTabsFixture {
 
     @Before fun reset() {
         com.droiddeck.launcher.nexus.NexusOAuth.client = ""
+        com.droiddeck.launcher.plugins.installBundledPlugins(ctx)
         clear()
     }
 
     @After fun restore() {
         clear()
+        com.droiddeck.launcher.plugins.PluginRegistry.uninstall()
         com.droiddeck.launcher.nexus.NexusOAuth.client = com.droiddeck.launcher.BuildConfig.NEXUS_OAUTH_CLIENT
     }
 

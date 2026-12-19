@@ -16,7 +16,9 @@ class SettingsMapTest {
     private val resources = listOf(File("src/main/res/values")) +
         File("../plugins").listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }.map { File(it, "src/main/res/values") }
 
-    private val rClasses: List<Class<*>> = listOf(R.string::class.java, com.droiddeck.plugins.example.R.string::class.java)
+    private val rClasses: List<Class<*>> = listOf(R.string::class.java) +
+        File("../plugins").listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }
+            .map { Class.forName("com.droiddeck.plugins.${it.name}.R\$string") }
 
     private val strings: Map<String, String> by lazy {
         resources.flatMap { dir -> dir.listFiles { f -> f.extension == "xml" }.orEmpty().toList() }.flatMap { file ->

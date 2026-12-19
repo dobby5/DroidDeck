@@ -4761,7 +4761,6 @@
     <string name="session_end_bridge_killed">ゲームの実行中にAndroidがMaliBridgeのグラフィックスサーバーを停止したため、ゲームが終了しました。繰り返す場合は、%1$sをタップしてください。</string>
     <string name="session_end_bridge_crashed">セッション中にMaliBridgeのグラフィックスサーバーがクラッシュしました（%1$s）。繰り返す場合は、「%2$s」をタップしてください。</string>
     <string name="session_end_bridge_exit_status">終了ステータス %1$d</string>
-    <string name="rail_ports">Recomps</string>
     <string name="ports_search">Android移植版を検索</string>
     <string name="ports_sort_suggested">おすすめ</string>
     <string name="ports_copy_path">パスをコピー</string>

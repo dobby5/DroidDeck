@@ -212,11 +212,11 @@ internal fun PortsPage(s: FrontEndState, a: FrontEndActions, modifier: Modifier)
     val colors = MaterialTheme.colorScheme
     Column(modifier) {
         ModeHeader(
-            stringResource(R.string.rail_ports), PortsView.query, { PortsView.query = it },
+            stringResource(com.droiddeck.plugins.recomps.R.string.rail_ports), PortsView.query, { PortsView.query = it },
             placeholder = stringResource(R.string.ports_search), inlineWhenStacked = true,
             lead = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(end = 4.dp)) {
-                    Text(stringResource(R.string.rail_ports), fontSize = if (LocalNarrowPane.current) 20.sp else 24.sp, fontWeight = FontWeight.Bold,
+                    Text(stringResource(com.droiddeck.plugins.recomps.R.string.rail_ports), fontSize = if (LocalNarrowPane.current) 20.sp else 24.sp, fontWeight = FontWeight.Bold,
                         color = colors.onBackground, maxLines = 1)
                     Text(shown.size.toString(), fontSize = 13.sp, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.testTag("ports-count"))
                 }
@@ -430,7 +430,7 @@ private fun PortDetail(row: PortRow, s: FrontEndState, modifier: Modifier) {
     BoxWithConstraints(modifier) {
         val stacked = maxWidth < 640.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp).testTag("port-detail-${p.id}")) {
-            BackLink(stringResource(R.string.rail_ports)) { PortsView.open = null }
+            BackLink(stringResource(com.droiddeck.plugins.recomps.R.string.rail_ports)) { PortsView.open = null }
             val actions: @Composable () -> Unit = { PortActions(row, apk, inst, switching, update) }
             Row(horizontalArrangement = Arrangement.spacedBy(if (stacked) 14.dp else 22.dp), modifier = Modifier.padding(top = 8.dp)) {
                 Box(Modifier.width(if (stacked) 84.dp else 132.dp).aspectRatio(5f / 7f).clip(RoundedCornerShape(12.dp)).background(artBrush(hueOf(p.name))),
@@ -574,7 +574,7 @@ private fun PortActions(row: PortRow, apk: PortCatalog.Apk?, inst: PortApk.Insta
 private fun DownloadsLink(portId: String) {
     val show = LocalShowSection.current
     var at by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
-    val back = stringResource(R.string.rail_ports)
+    val back = stringResource(com.droiddeck.plugins.recomps.R.string.rail_ports)
     Text(
         stringResource(R.string.ports_see_downloads), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = LocalPalette.current.signal,
         modifier = Modifier.padding(start = 8.dp).testTag("port-see-downloads")

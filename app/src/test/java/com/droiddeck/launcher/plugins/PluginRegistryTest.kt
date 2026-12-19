@@ -69,11 +69,23 @@ class PluginRegistryTest {
             routes = routes,
             settings = if (id == "emu") PluginSettingsSection("emu", R.string.plugins_group) else null,
             search = listOf(PluginSearchEntry(R.string.plugins_edit, listOf(id))),
+            downloads = listOf(id),
         ) { make().also { made.getOrPut(id) { mutableListOf() } += it } }
 
     private val five = listOf("example", "recomps", "emu", "music", "sync")
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private class FakeQueue : PluginQueue {
+        var busy = false
+        val paused = mutableListOf<List<String>>()
+        val activated = mutableListOf<List<String>>()
+        override fun pause(origins: List<String>) { paused += origins }
+        override fun busy(origins: List<String>) = busy
+        override fun activated(context: Context, origins: List<String>) { activated += origins }
+    }
+
+    private val queue = FakeQueue()
 
     private fun install(vararg descriptors: PluginDescriptor) {
         PluginRegistry.install(ctx, descriptors.toList())
@@ -81,11 +93,54 @@ class PluginRegistryTest {
     }
 
     @Before fun clean() {
+        PluginRegistry.queue = queue
         ctx.getSharedPreferences(PluginGate.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         five.forEach { ctx.getSharedPreferences("plugin.$it", Context.MODE_PRIVATE).edit().clear().commit() }
     }
 
-    @After fun tearDown() = PluginRegistry.uninstall()
+    @After fun tearDown() {
+        PluginRegistry.uninstall()
+        PluginRegistry.queue = AppQueue
+    }
+
+    @Test fun turningOffPausesItsDownloadsAndWaitsForStepsThatCannotStop() {
+        install(descriptor("recomps"))
+        assertEquals(listOf(listOf("recomps")), queue.activated)
+        queue.busy = true
+        PluginRegistry.setEnabled("recomps", false)
+        idle()
+        assertEquals(listOf(listOf("recomps")), queue.paused)
+        assertEquals(PluginPhase.STOPPING, PluginRegistry.status("recomps").phase)
+        assertEquals(listOf(R.string.plugins_waiting_download), PluginRegistry.status("recomps").waiting)
+        assertFalse(PluginRegistry.downloadAllowed("recomps:pvz"))
+        queue.busy = false
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(PluginPhase.OFF, PluginRegistry.status("recomps").phase)
+        assertNull(PluginRegistry.provider("recomps:pvz"))
+        assertEquals("recomps", PluginRegistry.downloadOwner("recomps:pvz")?.id)
+        assertTrue(PluginRegistry.downloadAllowed(null))
+        assertTrue(PluginRegistry.downloadAllowed("elsewhere:1"))
+        PluginRegistry.setEnabled("recomps", true)
+        idle()
+        assertTrue(PluginRegistry.downloadAllowed("recomps:pvz"))
+        assertEquals(2, queue.activated.size)
+    }
+
+    @Test fun aProviderForAnUndeclaredOriginIsRejected() {
+        val d = PluginDescriptor("odd", R.string.plugins_group, R.string.plugins_hint, true) {
+            object : DroidDeckPlugin {
+                override fun register(host: PluginHost) {
+                    host.downloads.provider("other", object : DownloadProvider {
+                        override val label = R.string.plugins_group
+                        override fun route(origin: String) = "setup"
+                    })
+                }
+            }
+        }
+        install(d)
+        assertEquals(PluginPhase.ERROR, PluginRegistry.status("odd").phase)
+        assertNull(PluginRegistry.provider("other:1"))
+    }
 
     @Test fun everyCombinationRegistersOnlyItsActivePlugins() {
         for (mask in 0 until 32) {

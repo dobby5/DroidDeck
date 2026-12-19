@@ -198,6 +198,7 @@ object DownloadQueue {
 
     internal fun enqueue(context: Context, entry: DownloadEntry, remember: () -> Unit, factory: () -> DownloadJob) {
         val app = context.applicationContext
+        if (!com.droiddeck.launcher.plugins.PluginRegistry.downloadAllowed(entry.origin)) { Log.i(TAG, "${entry.key}: its plugin is off"); return }
         synchronized(lock) {
             if (entry.key in removing) { Log.i(TAG, "${entry.key}: being uninstalled"); return }
             items[entry.key]?.let { if (it.entry.isActive) { Log.i(TAG, "${entry.key}: already queued"); return } }
@@ -263,6 +264,7 @@ object DownloadQueue {
         synchronized(lock) {
             val item = items[key] ?: return
             if (key in removing) return
+            if (!com.droiddeck.launcher.plugins.PluginRegistry.downloadAllowed(item.entry.origin)) return
             if (item.entry.state != DownloadState.PAUSED && item.entry.state != DownloadState.FAILED) return
             retry = item.retry
             if (retry == null && item.factory == null) return

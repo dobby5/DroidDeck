@@ -164,6 +164,12 @@ object PortsState {
 
     fun jobId(portId: String, kind: JobKind) = "recomps-${kind.name.lowercase()}-$portId"
 
+    internal fun verb(kind: JobKind) = when (kind) {
+        JobKind.DATA -> com.droiddeck.launcher.stores.download.DownloadVerb.COPY
+        JobKind.STORE -> com.droiddeck.launcher.stores.download.DownloadVerb.FETCH
+        JobKind.APK -> com.droiddeck.launcher.stores.download.DownloadVerb.INSTALL
+    }
+
     fun entry(portId: String, kind: JobKind): DownloadEntry? = StoresState.download("${Store.STEAM.id}:${jobId(portId, kind)}")
 
     fun active(portId: String, kind: JobKind): DownloadEntry? = entry(portId, kind)?.takeIf { it.isActive }
@@ -322,6 +328,7 @@ object PortsState {
         val app = context.applicationContext
         DownloadQueue.enqueue(app, DownloadEntry(
             store = Store.STEAM, id = jobId(portId, kind), name = name, cover = cover, bytesTotal = bytes, origin = origin(portId),
+            verb = verb(kind),
         ), remember) { job().let { if (folders.isNotEmpty()) exclusive(app, portId, folders, it) else it } }
     }
 

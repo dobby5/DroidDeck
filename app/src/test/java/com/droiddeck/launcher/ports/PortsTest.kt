@@ -588,11 +588,11 @@ class PortsTest {
     }
 
     @Test fun recompsJobsSayWhatTheyDoInDownloads() {
-        fun entry(id: String, origin: String?) = com.droiddeck.launcher.stores.download.DownloadEntry(store = Store.STEAM, id = id, name = "x", origin = origin)
-        assertEquals(com.droiddeck.launcher.stores.download.DownloadVerb.COPY, entry("recomps-data-pvz", "recomps:pvz").verb)
-        assertEquals(com.droiddeck.launcher.stores.download.DownloadVerb.FETCH, entry("recomps-store-pvz", "recomps:pvz").verb)
-        assertEquals(com.droiddeck.launcher.stores.download.DownloadVerb.INSTALL, entry("recomps-apk-pvz", "recomps:pvz").verb)
-        assertEquals(com.droiddeck.launcher.stores.download.DownloadVerb.INSTALL, entry("recomps-data-pvz", null).verb)
+        assertEquals(com.droiddeck.launcher.stores.download.DownloadVerb.COPY, PortsState.verb(PortsState.JobKind.DATA))
+        assertEquals(com.droiddeck.launcher.stores.download.DownloadVerb.FETCH, PortsState.verb(PortsState.JobKind.STORE))
+        assertEquals(com.droiddeck.launcher.stores.download.DownloadVerb.INSTALL, PortsState.verb(PortsState.JobKind.APK))
+        assertEquals(com.droiddeck.launcher.stores.download.DownloadVerb.INSTALL,
+            com.droiddeck.launcher.stores.download.DownloadEntry(store = Store.STEAM, id = "recomps-data-pvz", name = "x").verb)
     }
 
     @Test fun installedCopiesRankBeforeOwnedOnes() {

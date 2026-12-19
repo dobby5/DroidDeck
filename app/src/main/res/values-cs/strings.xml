@@ -4874,7 +4874,6 @@
     <string name="session_end_bridge_killed">Android zastavil grafický server MaliBridge za běhu hry, takže se hra zavřela. Pokud se to opakuje, klepněte na %1$s.</string>
     <string name="session_end_bridge_crashed">Grafický server MaliBridge spadl během relace (%1$s). Pokud se to opakuje, klepněte na %2$s.</string>
     <string name="session_end_bridge_exit_status">stav ukončení %1$d</string>
-    <string name="rail_ports">Recomps</string>
     <string name="ports_search">Hledat Android porty</string>
     <string name="ports_sort_suggested">Doporučené</string>
     <string name="ports_copy_path">Kopírovat cestu</string>

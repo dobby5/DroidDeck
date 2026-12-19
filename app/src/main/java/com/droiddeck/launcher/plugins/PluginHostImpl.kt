@@ -180,8 +180,8 @@ internal class PluginHostImpl(
     }
 
     override val downloads = object : PluginDownloads {
-        override fun provider(prefix: String, provider: DownloadProvider) =
-            add("download provider $prefix") { providers += prefix to provider }
+        override fun provider(origin: String, provider: DownloadProvider) =
+            add("download provider $origin") { providers += origin to provider }
     }
 
     private companion object {

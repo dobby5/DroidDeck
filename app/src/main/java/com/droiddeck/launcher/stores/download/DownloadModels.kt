@@ -38,15 +38,14 @@ data class DownloadEntry(
     val interruptible: Boolean = true,
     val reusedBytes: Long = 0L,
     val appliedBytes: Long = 0L,
-    /** Set for jobs that are not a store install, e.g. "recomps:<port id>"; such rows open where they came from instead of a game. */
+    /**
+     * Set for jobs that are not a store install, as `<origin>:<detail>` (`recomps:<port id>`); such rows open where
+     * they came from instead of a game, through the plugin that registered the origin.
+     */
     val origin: String? = null,
+    /** What the row says it does; a copy or a fetch for jobs that only move or download files. */
+    val verb: DownloadVerb = DownloadVerb.INSTALL,
 ) {
-    val verb: DownloadVerb get() = when {
-        origin == null -> DownloadVerb.INSTALL
-        id.startsWith("recomps-data-") -> DownloadVerb.COPY
-        id.startsWith("recomps-store-") -> DownloadVerb.FETCH
-        else -> DownloadVerb.INSTALL
-    }
 
     fun passed(s: DownloadStage): Boolean = state == DownloadState.INSTALLED || (stagesPassed and (1 shl s.ordinal)) != 0
 

@@ -86,7 +86,7 @@ interface PluginNavigation {
     fun open(route: String)
 }
 
-/** Rows of the shared download queue whose origin starts with `<prefix>:`. */
+/** Rows of the shared download queue whose origin is one the descriptor's `downloads` lists. */
 interface DownloadProvider {
     @get:StringRes val label: Int
 
@@ -98,7 +98,8 @@ interface DownloadProvider {
 }
 
 interface PluginDownloads {
-    fun provider(prefix: String, provider: DownloadProvider)
+    /** [origin] must be one of the descriptor's `downloads`. */
+    fun provider(origin: String, provider: DownloadProvider)
 }
 
 interface PluginEvents {

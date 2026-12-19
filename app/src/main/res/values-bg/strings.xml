@@ -4792,7 +4792,6 @@
     <string name="session_end_bridge_killed">Android спря графичния сървър на MaliBridge, докато играта работеше, и тя се затвори. Ако продължава да се случва, натиснете %1$s.</string>
     <string name="session_end_bridge_crashed">Графичният сървър на MaliBridge се срина по време на сесията (%1$s). Ако продължава да се случва, натиснете %2$s.</string>
     <string name="session_end_bridge_exit_status">статус на излизане %1$d</string>
-    <string name="rail_ports">Recomps</string>
     <string name="ports_search">Търсене на Android портове</string>
     <string name="ports_sort_suggested">Предложени</string>
     <string name="ports_copy_path">Копирай пътя</string>

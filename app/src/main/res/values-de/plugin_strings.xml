@@ -20,4 +20,5 @@
     <string name="plugins_not_now">Nicht jetzt</string>
     <string name="plugins_off_title">%1$s ist ausgeschaltet</string>
     <string name="plugins_open_manager">Plugins öffnen</string>
+    <string name="plugins_waiting_download">eine Installation oder Kopie unter Downloads</string>
 </resources>

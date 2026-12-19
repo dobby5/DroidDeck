@@ -4761,7 +4761,6 @@
     <string name="stores_done_downloaded">已下載</string>
     <string name="stores_notification_copied">已複製 %1$s</string>
     <string name="stores_notification_downloaded">已下載 %1$s</string>
-    <string name="rail_ports">Recomps</string>
     <string name="ports_search">搜尋 Android 移植版</string>
     <string name="ports_sort_suggested">推薦</string>
     <string name="ports_copy_path">複製路徑</string>

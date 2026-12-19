@@ -39,10 +39,16 @@ class PluginDescriptor(
     val routes: List<String> = emptyList(),
     val settings: PluginSettingsSection? = null,
     val search: List<PluginSearchEntry> = emptyList(),
+    /**
+     * Origins of the plugin's rows in the shared download queue (`recomps` for `recomps:<port>`). The host pauses
+     * them when the plugin turns off and holds their saved jobs until it is on again.
+     */
+    val downloads: List<String> = emptyList(),
     val create: () -> DroidDeckPlugin,
 ) {
     init {
         require(ID.matches(id)) { "plugin id '$id' must be lowercase letters, digits and dashes" }
+        require(downloads.none { ':' in it }) { "download origins of '$id' are given without the ':'" }
     }
 
     /** Every exact route and prefix this plugin claims, for the host's conflict check. */
@@ -51,8 +57,11 @@ class PluginDescriptor(
 
     fun owns(route: String): Boolean = claims.any { if (it.endsWith(':')) route.startsWith(it) else route == it }
 
+    /** Whether a download queue row with [origin] (`<origin>:<detail>`) belongs to this plugin. */
+    fun ownsDownload(origin: String): Boolean = origin.substringBefore(':') in downloads
+
     fun copy(create: () -> DroidDeckPlugin): PluginDescriptor =
-        PluginDescriptor(id, title, description, enabledByDefault, tabs, routes, settings, search, create)
+        PluginDescriptor(id, title, description, enabledByDefault, tabs, routes, settings, search, downloads, create)
 
     companion object {
         private val ID = Regex("[a-z][a-z0-9-]*")

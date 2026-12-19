@@ -20,12 +20,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the active plugins have registered, replaced as a whole so a plugin's items appear and leave together. */
 internal data class Live(
@@ -82,6 +84,7 @@ internal class Slot(val descriptor: PluginDescriptor, val rejected: String?) {
 internal object PluginRegistry {
     private const val TAG = "PluginRegistry"
     private const val STARTING = "starting."
+    private const val WAIT_POLL_MS = 250L
 
     private lateinit var app: Context
     private var dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
@@ -194,6 +197,15 @@ internal object PluginRegistry {
 
     fun provider(origin: String): DownloadProvider? = live.providers[origin.substringBefore(':')]?.item
 
+    /** The plugin whose download queue rows have [origin], whether it runs or not. */
+    fun downloadOwner(origin: String): PluginDescriptor? = byId.values.firstOrNull { it.descriptor.ownsDownload(origin) }?.descriptor
+
+    /** Whether the queue may start or resume a row with [origin]: no while the plugin that owns it is not active. */
+    fun downloadAllowed(origin: String?): Boolean = origin == null || downloadOwner(origin)?.let { isActive(it.id) } ?: true
+
+    /** The shared download queue as the registry sees it; tests replace it. */
+    internal var queue: PluginQueue = AppQueue
+
     fun rows(id: String): List<SettingRow> = live.rows[id].orEmpty()
 
     fun content(id: String): List<@Composable () -> Unit> = live.content[id].orEmpty()
@@ -256,18 +268,25 @@ internal object PluginRegistry {
             host.close()
             host.finish()
             slot.set(PluginStatus(PluginPhase.ERROR, failure))
-        } else slot.set(PluginStatus(PluginPhase.ACTIVE))
+        } else {
+            slot.set(PluginStatus(PluginPhase.ACTIVE))
+            if (d.downloads.isNotEmpty()) queue.activated(app, d.downloads)
+        }
     }
 
     private suspend fun stop(slot: Slot) {
         val host = slot.host ?: run { slot.set(PluginStatus(PluginPhase.OFF)); return }
         val plugin = slot.plugin
+        val origins = slot.descriptor.downloads
         host.close()
-        slot.set(PluginStatus(PluginPhase.STOPPING, waiting = host.work.running.value))
-        val watch = scope.launch { host.work.running.collect { slot.set(PluginStatus(PluginPhase.STOPPING, waiting = it)) } }
-        host.work.awaitIdle()
-        watch.cancel()
-        slot.set(PluginStatus(PluginPhase.STOPPING))
+        if (origins.isNotEmpty()) queue.pause(origins)
+        while (true) {
+            val downloading = origins.isNotEmpty() && queue.busy(origins)
+            val waiting = host.work.running.value + listOfNotNull(R.string.plugins_waiting_download.takeIf { downloading })
+            slot.set(PluginStatus(PluginPhase.STOPPING, waiting = waiting))
+            if (waiting.isEmpty()) break
+            if (downloading) delay(WAIT_POLL_MS) else withTimeoutOrNull(WAIT_POLL_MS) { host.work.awaitIdle() }
+        }
         val failure = try {
             plugin?.stop()
             null

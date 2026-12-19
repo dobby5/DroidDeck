@@ -18,10 +18,15 @@ object SavedQueue {
     private const val FILE = "store-queue.json"
 
     private class Wanted(val item: CatalogItem?, val root: File?, val xboxAttempt: XboxInstallReceipt.Attempt?, val job: JSONObject? = null)
-    internal class Restored(val key: String, val item: CatalogItem?, val root: File?, val paused: Boolean, val xboxStarted: Boolean, val job: JSONObject?)
+    internal class Restored(
+        val key: String, val item: CatalogItem?, val root: File?, val paused: Boolean, val xboxStarted: Boolean, val job: JSONObject?,
+        val origin: String? = null,
+    )
 
     private val wanted = HashMap<String, Wanted>()
     private val unrestored = LinkedHashMap<String, JSONObject>()
+    // Saved jobs whose plugin was not active when the queue was restored; main thread only.
+    private val waiting = LinkedHashMap<String, Restored>()
     private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "store-queue-save") }
     @Volatile private var app: Context? = null
     private var restored = false
@@ -55,6 +60,7 @@ object SavedQueue {
             if (w.job != null) {
                 put("key", e.key)
                 put("job", w.job)
+                e.origin?.let { put("origin", it) }
             } else {
                 put("root", w.root?.absolutePath ?: "")
                 put("item", itemJson(w.item!!))
@@ -81,9 +87,14 @@ object SavedQueue {
         Thread({
             val back = (0 until rows.length()).mapNotNull { i -> runCatching { rows.getJSONObject(i).let { it to rowOf(it) } }.getOrNull() }
             if (back.isEmpty()) return@Thread
-            hold(back)
-            StoresState.post { for ((_, row) in back) try { restoreRow(app, row) } finally { settle(row.key) } }
+            restoreRows(app, back)
         }, "store-queue-restore").start()
+    }
+
+    internal fun restoreRows(app: Context, rows: List<Pair<JSONObject, Restored>>) {
+        this.app = app
+        hold(rows)
+        StoresState.post { for ((_, row) in rows) if (runCatching { restoreRow(app, row) }.getOrDefault(true)) settle(row.key) }
     }
 
     @Synchronized
@@ -94,26 +105,55 @@ object SavedQueue {
     @Synchronized
     internal fun settle(key: String) { unrestored.remove(key) }
 
-    private fun restoreRow(app: Context, row: Restored) {
-        if (DownloadQueue.entry(row.key) != null) return
-        if (row.paused) DownloadQueue.holdPaused(row.key)
+    /**
+     * Queues the saved jobs of [origins] that waited for their plugin, each at most once, paused when the user had
+     * paused them.
+     */
+    fun resumeHeld(context: Context, origins: List<String>) {
+        val app = context.applicationContext
+        StoresState.post {
+            val rows = waiting.values.filter { it.origin?.substringBefore(':') in origins }
+            for (row in rows) {
+                waiting.remove(row.key)
+                if (runCatching { restoreRow(app, row) }.getOrDefault(true)) settle(row.key)
+            }
+        }
+    }
+
+    // False while the plugin that owns a saved job is off: the row stays held and is saved again with the queue.
+    private fun restoreRow(app: Context, row: Restored): Boolean {
+        if (DownloadQueue.entry(row.key) != null) return true
         val job = row.job
         if (job != null) {
-            runCatching { com.droiddeck.launcher.ports.PortsState.resumeStore(app, job) }
-                .onFailure { DownloadQueue.dropHeld(row.key); Log.w(TAG, "could not restore ${row.key}", it) }
-            return
+            val provider = row.origin?.let(com.droiddeck.launcher.plugins.PluginRegistry::provider)
+            if (provider == null) {
+                waiting[row.key] = row
+                return false
+            }
+            if (row.paused) DownloadQueue.holdPaused(row.key)
+            val resumed = runCatching { provider.resume(job.toString()) }
+                .onFailure { Log.w(TAG, "could not restore ${row.key}", it) }.getOrDefault(false)
+            if (!resumed) DownloadQueue.dropHeld(row.key)
+            return true
         }
-        val item = row.item ?: return
+        if (row.paused) DownloadQueue.holdPaused(row.key)
+        val item = row.item ?: return true
         if (item.store == Store.GOG && item.extra.containsKey(com.droiddeck.launcher.stores.gog.GogMaintenance.OPERATION)) {
             Thread({
                 runCatching { com.droiddeck.launcher.stores.gog.GogMaintenance.restore(app, item) }
                     .onFailure { DownloadQueue.recordFailed(app, DownloadEntry(item.store, item.id, item.title), it.message ?: "GOG recovery failed") }
             }, "gog-restore").start()
         } else StoresState.install(app, item, row.root, xboxStarted = row.xboxStarted)
+        return true
     }
 
     internal fun rowOf(o: JSONObject): Restored {
-        o.optJSONObject("job")?.let { return Restored(o.getString("key"), null, null, o.optBoolean("paused"), false, it) }
+        o.optJSONObject("job")?.let {
+            val key = o.getString("key")
+            // Jobs saved before rows kept their origin name it as the first part of their id (recomps-store-<port>).
+            val origin = o.optString("origin").ifEmpty { key.substringAfter(':').substringBefore('-') + ":" }
+            return Restored(key, null, null, o.optBoolean("paused"), false, it, origin)
+        }
         val item = itemOf(o.getJSONObject("item"))
         return Restored(key(item), item, o.optString("root").takeIf { it.isNotEmpty() }?.let(::File), o.optBoolean("paused"), o.optBoolean("xboxStarted"), null)
     }

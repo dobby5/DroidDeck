@@ -29,10 +29,10 @@ internal object DeveloperTools {
 
 internal object NavTabs {
     const val MORE = "more"
-    val CORE = listOf("steam", "desktop", "games", "frozen", "downloads", "setup", "updates", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent")
-    private val CORE_SHELVED = setOf("frozen", "stores", "recomps", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
+    val CORE = listOf("steam", "desktop", "games", "frozen", "downloads", "setup", "updates", "stores", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent")
+    private val CORE_SHELVED = setOf("frozen", "stores", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
     private val CORE_HIDDEN = setOf("android-apps", "agent")
-    private val CORE_SHELVED_WHEN_NEW = setOf("frozen", "recomps", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
+    private val CORE_SHELVED_WHEN_NEW = setOf("frozen", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
     private val OLD_ORDER = listOf("steam", "games", "soundtracks", "stores", "downloads", "desktop", "agent", "components", "android-apps", "storage", "sync", "setup", "updates")
     private val OLD_SHELVED = setOf("soundtracks", "agent", "storage", "sync")
     private const val LAYOUT_VERSION = 3
@@ -70,6 +70,9 @@ internal object NavTabs {
             if (saved.isEmpty()) emptySet() else SHELVED_WHEN_NEW - saved.toSet()
         hidden = (SessionPrefs.navTabHidden(context) ?: DEFAULT_HIDDEN).intersect(ALL.toSet()) - "setup"
     }
+
+    /** Adds the tabs [ALL] gained since [order] was read, each at its default place; for previews that install plugins late. */
+    internal fun includeNew() { order = arrange(order) }
 
     fun reset(context: Context) {
         order = ALL

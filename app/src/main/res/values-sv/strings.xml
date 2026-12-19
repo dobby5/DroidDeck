@@ -4792,7 +4792,6 @@
     <string name="session_end_bridge_killed">Android stoppade MaliBridges grafikserver medan spelet kördes, så spelet stängdes. Om det fortsätter att hända, tryck på %1$s.</string>
     <string name="session_end_bridge_crashed">MaliBridges grafikserver kraschade under sessionen (%1$s). Om det fortsätter att hända, tryck på %2$s.</string>
     <string name="session_end_bridge_exit_status">avslutningsstatus %1$d</string>
-    <string name="rail_ports">Recomps</string>
     <string name="ports_search">Sök bland Android-portar</string>
     <string name="ports_sort_suggested">Föreslagna</string>
     <string name="ports_copy_path">Kopiera sökväg</string>

@@ -4949,7 +4949,6 @@
     <string name="shader_prep_start">Prepare</string>
     <string name="shader_prep_preparing">Preparing shaders</string>
     <string name="shader_prep_clear">Clear shader cache</string>
-    <string name="rail_ports">Recomps</string>
     <string name="ports_search">Search Android ports</string>
     <string name="ports_sort_suggested">Suggested</string>
     <string name="ports_copy_path">Copy path</string>

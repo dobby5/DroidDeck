@@ -37,6 +37,8 @@ internal object PluginRoutes {
             if (againstCore(claim, coreSettings)) return claim
             if (accepted.any { other -> other.claims.any { overlap(it, claim) } }) return claim
         }
+        d.downloads.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }?.let { return "${it.key}:" }
+        d.downloads.firstOrNull { origin -> origin.isBlank() || accepted.any { origin in it.downloads } }?.let { return "$it:" }
         return null
     }
 
@@ -49,8 +51,8 @@ internal object PluginRoutes {
         r.details.firstOrNull { !d.owns(it.parent) && it.parent !in CORE }?.let { return "detail parent ${it.parent} is unknown" }
         r.intercepts.firstOrNull { !d.owns(it.first) }?.let { return "intercept ${it.first} is not an owned route" }
         r.providers.groupingBy { it.first }.eachCount().entries.firstOrNull { it.value > 1 }?.let { return "download provider ${it.key} registered twice" }
-        r.providers.firstOrNull { (prefix, _) -> prefix.isBlank() || ':' in prefix || prefix in live.providers }
-            ?.let { return "download provider ${it.first} is taken" }
+        r.providers.firstOrNull { (origin, _) -> origin !in d.downloads }?.let { return "download provider ${it.first} is not a declared origin" }
+        r.providers.firstOrNull { (origin, _) -> origin in live.providers }?.let { return "download provider ${it.first} is taken" }
         r.rows.groupingBy { it.key }.eachCount().entries.firstOrNull { it.value > 1 }?.let { return "setting ${it.key} registered twice" }
         return null
     }

@@ -24,8 +24,25 @@ import com.droiddeck.launcher.session.SessionPrefs
 @Preview(name = "Portrait", widthDp = 540, heightDp = 960, device = "spec:width=540dp,height=960dp,dpi=320")
 internal annotation class DroidDeckPreviews
 
+/** The bundled plugins as the app starts them, with their saved on/off choices; previews draw their tabs and pages. */
+internal object PreviewPlugins {
+    fun ensure(context: android.content.Context) {
+        if (com.droiddeck.launcher.plugins.PluginRegistry.slots.isEmpty()) {
+            com.droiddeck.launcher.plugins.PluginRegistry.install(context, com.droiddeck.launcher.plugins.BundledPlugins.descriptors)
+        }
+        NavTabs.includeNew()
+    }
+
+    fun reinstall(context: android.content.Context) {
+        com.droiddeck.launcher.plugins.PluginRegistry.uninstall()
+        ensure(context)
+    }
+}
+
 @Composable
 internal fun PreviewHost(content: @Composable () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { PreviewPlugins.ensure(context); true }
     DroidDeckTheme {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
     }

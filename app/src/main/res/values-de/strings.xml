@@ -4792,7 +4792,6 @@
     <string name="session_end_bridge_killed">Android hat den Grafikserver von MaliBridge beendet, während das Spiel lief, daher wurde das Spiel geschlossen. Wenn das weiter passiert, tippe auf %1$s.</string>
     <string name="session_end_bridge_crashed">Der Grafikserver von MaliBridge ist während der Sitzung abgestürzt (%1$s). Wenn das weiter passiert, tippe auf %2$s.</string>
     <string name="session_end_bridge_exit_status">Exit-Status %1$d</string>
-    <string name="rail_ports">Recomps</string>
     <string name="ports_search">Android-Ports durchsuchen</string>
     <string name="ports_sort_suggested">Empfohlen</string>
     <string name="ports_copy_path">Pfad kopieren</string>

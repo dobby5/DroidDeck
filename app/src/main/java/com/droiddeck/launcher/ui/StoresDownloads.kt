@@ -570,13 +570,16 @@ internal fun downloadsSettingsStep(at: Rect, s: androidx.compose.runtime.State<F
         Column(Modifier.stepItem(1).fillMaxWidth().focusRequester(first).focusGroup().padding(horizontal = 14.dp, vertical = 11.dp)) { DownloadControls(s.value, a) }
     }
 
-// A row from another tab opens that tab: a Recomps job opens its port's page.
+// A row from another tab opens what its plugin names for it; while that plugin is off, its first tab offers to turn it on.
 internal fun openOrigin(d: DownloadEntry, show: (String) -> Unit) {
     val origin = d.origin ?: return
-    if (origin.startsWith("recomps:")) PortsView.open = origin.substringAfter(':')
+    com.droiddeck.launcher.plugins.PluginRegistry.provider(origin)?.let { show(it.route(origin)); return }
     if (origin.startsWith("${com.droiddeck.launcher.emulators.AndroidEmulatorInstaller.ORIGIN}:")) show("emu:" + origin.substringAfter(':'))
-    else show(origin.substringBefore(':'))
+    else show(com.droiddeck.launcher.plugins.PluginRegistry.downloadOwner(origin)?.tabs?.firstOrNull()?.route ?: origin.substringBefore(':'))
 }
 
-private fun originLabel(origin: String): Int =
-    if (origin.startsWith("${com.droiddeck.launcher.emulators.AndroidEmulatorInstaller.ORIGIN}:")) R.string.library_emulators else R.string.rail_ports
+private fun originLabel(origin: String): Int {
+    com.droiddeck.launcher.plugins.PluginRegistry.provider(origin)?.let { return it.label }
+    if (origin.startsWith("${com.droiddeck.launcher.emulators.AndroidEmulatorInstaller.ORIGIN}:")) return R.string.library_emulators
+    return com.droiddeck.launcher.plugins.PluginRegistry.downloadOwner(origin)?.title ?: R.string.stores_tab_downloads
+}
