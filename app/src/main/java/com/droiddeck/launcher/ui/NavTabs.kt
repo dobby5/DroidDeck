@@ -29,8 +29,8 @@ internal object DeveloperTools {
 
 internal object NavTabs {
     const val MORE = "more"
-    val CORE = listOf("steam", "desktop", "games", "frozen", "downloads", "setup", "updates", "stores", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent")
-    private val CORE_SHELVED = setOf("frozen", "stores", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
+    val CORE = listOf("steam", "desktop", "games", "frozen", "downloads", "setup", "updates", "stores", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "android-apps", "agent")
+    private val CORE_SHELVED = setOf("frozen", "stores", "components", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
     private val CORE_HIDDEN = setOf("android-apps", "agent")
     private val CORE_SHELVED_WHEN_NEW = setOf("frozen", "storage", "sync", "decky", "boot-movies", "npu", "companions", "nexus", "agent")
     private val OLD_ORDER = listOf("steam", "games", "soundtracks", "stores", "downloads", "desktop", "agent", "components", "android-apps", "storage", "sync", "setup", "updates")

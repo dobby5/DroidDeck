@@ -705,6 +705,14 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             if (on) refresh()
         }
     }
+    private val musicChanged: (Boolean) -> Unit = { on ->
+        ui.post {
+            libraryScanGeneration++
+            soundtracks = emptyList()
+            soundtracksLoaded = false
+            if (on) refresh()
+        }
+    }
     private val emulatorsMenu: EmulatorsMenu = EmulatorsMenu(
         this, ui, emulators = { emulatorList }, catalog = { catalog },
         onChanged = { if (!isDestroyed) refresh() },
@@ -1396,6 +1404,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         drivers.restartBlocked = ::runtimeChangesBlocked
         drivers.onRouteChanged = { ui.post { refreshSteamGpuDrawing() } }
         com.droiddeck.launcher.ui.EmulatorsBridge.onChanged = emulatorsChanged
+        com.droiddeck.launcher.playback.MusicBridge.onChanged = musicChanged
         drivers.loadTpUbwcMode()
         // Frozen sessions of another app build cannot be thawed; without this they would sit unseen and keep their space.
         if (savedInstanceState == null && !SessionState.running) Thread({ com.droiddeck.launcher.session.SessionSnapshots.sweep(this) }, "snapshot-sweep").start()
@@ -1577,9 +1586,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         animationsEnabled = animationsEnabled,
                         lowStorageWarning = lowStorageWarning,
                         launcherIcon = launcherIcon,
-                        soundtracksEnabled = "soundtracks" !in com.droiddeck.launcher.ui.NavTabs.hidden,
+                        soundtracksEnabled = com.droiddeck.launcher.playback.MusicBridge.active && "soundtracks" !in com.droiddeck.launcher.ui.NavTabs.hidden,
                         soundtracksIngame = soundtracksIngame,
-                        soundtracks = soundtracks,
+                        soundtracks = if (com.droiddeck.launcher.playback.MusicBridge.active) soundtracks else emptyList(),
                         soundtracksLoaded = soundtracksLoaded,
                         gameStoresSpeedTier = gameStoresSpeedTier,
                         navigate = navRequest,
@@ -2617,6 +2626,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     override fun onDestroy() {
         if (com.droiddeck.launcher.ui.EmulatorsBridge.onChanged === emulatorsChanged) com.droiddeck.launcher.ui.EmulatorsBridge.onChanged = null
+        if (com.droiddeck.launcher.playback.MusicBridge.onChanged === musicChanged) com.droiddeck.launcher.playback.MusicBridge.onChanged = null
         // The queued launch was saved before this; a restored activity keeps its copy, and this one must not start it too.
         if (com.droiddeck.launcher.session.Onboarding.onFirstRunReady === firstRunReady) com.droiddeck.launcher.session.Onboarding.onFirstRunReady = null
         queuedLaunchRunner.destroy()
@@ -3753,7 +3763,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             }
             val scannedArch = SessionPrefs.activeSteamClientArch(this)
             val scannedX64 = scannedArch == "x86_64"
-            val scannedSoundtracks = runCatching {
+            val musicOn = com.droiddeck.launcher.playback.MusicBridge.active
+            val scannedSoundtracks = if (!musicOn) emptyList() else runCatching {
                 (if (ready || com.droiddeck.launcher.runtime.LinuxRuntime.hasRootfs(this)) Library.soundtracks(this, scannedArch) else emptyList()) +
                     com.droiddeck.launcher.frontend.AddedSoundtracks.games(this)
             }.getOrDefault(emptyList())

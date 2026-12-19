@@ -53,6 +53,13 @@ class BundledPluginsTest {
         @Composable override fun Page(modifier: Modifier) {}
     }
 
+    private class Music : com.droiddeck.plugins.music.MusicFeature {
+        val calls = mutableListOf<String>()
+        override fun started(context: Context) { calls += "started" }
+        override fun stopped(context: Context) { calls += "stopped" }
+    }
+
+    private val music = Music()
     private val emulators = Emulators()
     private val recomps = Recomps()
 
@@ -60,7 +67,7 @@ class BundledPluginsTest {
 
     @Before fun install() {
         ctx.getSharedPreferences(PluginGate.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        PluginRegistry.install(ctx, listOf(emulatorsDescriptor { emulators }, recompsDescriptor { recomps }))
+        PluginRegistry.install(ctx, listOf(emulatorsDescriptor { emulators }, recompsDescriptor { recomps }, com.droiddeck.plugins.music.musicDescriptor { music }))
         idle()
     }
 
@@ -70,7 +77,8 @@ class BundledPluginsTest {
         PluginRegistry.uninstall()
         PluginRegistry.install(ctx, BundledPlugins.descriptors)
         assertTrue(PluginRegistry.slots.all { it.rejected == null })
-        assertEquals(listOf(EMULATORS_ID, RECOMPS_ID, "example"), PluginRegistry.slots.map { it.descriptor.id })
+        assertEquals(listOf(EMULATORS_ID, RECOMPS_ID, "music", "example"), PluginRegistry.slots.map { it.descriptor.id })
+        assertEquals(listOf("recomps", "soundtracks", "hello"), PluginRegistry.tabs.map { it.route })
     }
 
     @Test fun emulatorsOwnTheirRoutesSettingsAndDownloads() {
@@ -97,6 +105,20 @@ class BundledPluginsTest {
         assertNotNull(SettingsSection.known(EMULATORS_ID))
         assertEquals("settings:$EMULATORS_ID", PluginRoutes.entry(PluginRegistry.descriptor(EMULATORS_ID)!!))
         assertTrue(PluginRegistry.isActive(RECOMPS_ID))
+    }
+
+    @Test fun musicOwnsItsTabAndSoundtrackRoutesButLeavesTheirDrawingToTheLibrary() {
+        assertEquals(listOf("started"), music.calls)
+        assertEquals("music", PluginRegistry.owner("soundtracks")?.id)
+        assertEquals("music", PluginRegistry.owner("sound:620")?.id)
+        assertNull(PluginRegistry.page("soundtracks"))
+        assertTrue(PluginRegistry.routeLive("sound:620"))
+        PluginRegistry.setEnabled("music", false)
+        idle()
+        assertEquals(listOf("started", "stopped"), music.calls)
+        assertFalse(com.droiddeck.plugins.music.musicEnabled(ctx))
+        assertFalse(PluginRegistry.routeLive("soundtracks"))
+        assertEquals("soundtracks", PluginRoutes.entry(PluginRegistry.descriptor("music")!!))
     }
 
     @Test fun recompsRowsOpenTheirPortAndShowTheBadge() {

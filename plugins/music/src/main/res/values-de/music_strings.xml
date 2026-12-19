@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rail_music">Musik</string>
+    <string name="music_plugin_description">Steam-Soundtracks und eigene Musik: Sammlungen, Suche und Wiedergabe, auch während Spielen.</string>
+</resources>

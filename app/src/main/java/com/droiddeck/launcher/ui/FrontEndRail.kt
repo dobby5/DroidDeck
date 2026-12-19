@@ -204,7 +204,6 @@ private fun coreLabelIcon(key: String): Pair<Int, ImageVector> = when (key) {
     "steam" -> R.string.rail_steam to Icons.Filled.SportsEsports
     "games" -> R.string.rail_games to Icons.Filled.GridView
     "frozen" -> R.string.frozen_session to Icons.Outlined.Save
-    "soundtracks" -> R.string.rail_music to SoundtrackIcon
     "stores" -> R.string.rail_stores to Icons.Filled.LocalOffer
     "downloads" -> R.string.stores_tab_downloads to Icons.Filled.Download
     "desktop" -> R.string.rail_desktop to Icons.Filled.DesktopWindows

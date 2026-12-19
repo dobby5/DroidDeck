@@ -189,7 +189,9 @@ class SoundtrackService : MediaSessionService() {
         live.setCustomLayout(buttons(live.player))
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    // Exported for media controllers and the system's playback resumption; none connects while Music is off.
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
+        if (com.droiddeck.plugins.music.musicEnabled(this)) session else null
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player

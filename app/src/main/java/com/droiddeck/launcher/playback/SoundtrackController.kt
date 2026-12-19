@@ -151,6 +151,18 @@ object SoundtrackController {
 
     fun connect(context: Context) = run(context) { }
 
+    /** Ends playback for good: the player, its session and the notification go with the service. */
+    fun shutDown(context: Context) {
+        val app = context.applicationContext
+        controller?.let { c -> runCatching { c.stop(); c.clearMediaItems(); c.release() } }
+        future?.let { runCatching { MediaController.releaseFuture(it) } }
+        controller = null
+        future = null
+        pending.clear()
+        reset()
+        runCatching { app.stopService(android.content.Intent(app, SoundtrackService::class.java)) }
+    }
+
     fun position(): Long = controller?.currentPosition ?: 0L
 
     fun belongsCollection(id: Int): Boolean = activeCollection == id && currentId != null

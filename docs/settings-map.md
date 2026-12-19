@@ -62,6 +62,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Look for updates | Settings › Emulators (`droiddeck://settings/emulators`) | update, emulator, android |
 | Last update check | Settings › Emulators (`droiddeck://settings/emulators`) | update, emulator, android |
 | Recomps | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, recomps |
+| Music | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, music |
 | Hello DroidDeck | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, example |
 | Name to greet | Settings › Plugins (`droiddeck://settings/plugins`) | hello, example, greeting |
 | Latest session logs | Settings › Developer (`droiddeck://settings/developer`) | logs, log, bug, report, crash, zip |
