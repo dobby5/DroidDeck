@@ -5,7 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
@@ -115,9 +114,6 @@ interface PluginEvents {
 
     /** Whether a Steam, desktop or game session is running. */
     val session: StateFlow<Boolean>
-
-    /** Library keys of games as they launch. */
-    val launches: SharedFlow<String>
 }
 
 /** Work that has to finish before the plugin may turn off, such as an install or a copy that cannot stop halfway. */

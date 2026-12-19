@@ -15,9 +15,7 @@ import com.droiddeck.plugin.PluginValue
 import com.droiddeck.plugin.PluginWork
 import com.droiddeck.plugin.WorkTicket
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
@@ -70,7 +68,6 @@ class RecordingHost(override val id: String, private val stored: MutableMap<Stri
     override val events = object : PluginEvents {
         override val foreground: StateFlow<Boolean> = MutableStateFlow(true)
         override val session: StateFlow<Boolean> = MutableStateFlow(false)
-        override val launches: SharedFlow<String> = MutableSharedFlow()
     }
 
     override val work = object : PluginWork {

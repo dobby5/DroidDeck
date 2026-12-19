@@ -4,23 +4,18 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import com.droiddeck.plugin.PluginEvents
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal object HostEvents : PluginEvents {
     private val visible = MutableStateFlow(false)
     private val running = MutableStateFlow(false)
-    private val launched = MutableSharedFlow<String>(extraBufferCapacity = 16)
     private var started = 0
     private var watching = false
 
     override val foreground: StateFlow<Boolean> = visible.asStateFlow()
     override val session: StateFlow<Boolean> = running.asStateFlow()
-    override val launches: SharedFlow<String> = launched.asSharedFlow()
 
     fun watch(application: Application) {
         if (watching) return
@@ -40,6 +35,4 @@ internal object HostEvents : PluginEvents {
     }
 
     fun sessionChanged(on: Boolean) { running.value = on }
-
-    fun gameLaunched(key: String) { launched.tryEmit(key) }
 }
