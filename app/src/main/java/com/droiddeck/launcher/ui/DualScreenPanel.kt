@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import com.droiddeck.plugin.text
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.Icons
 import android.app.ActivityOptions
@@ -407,7 +408,7 @@ internal fun DualPanelContent(model: DualPanelModel) {
             Text(stringResource(R.string.app_name), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.signal)
             Spacer(Modifier.size(12.dp))
             val (label, _) = railLabelIcon(model.title)
-            Text(stringResource(label), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground,
+            Text(label.text(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             PanelClock()
         }
@@ -457,7 +458,7 @@ private fun PanelTile(key: String, current: Boolean, badge: Boolean, count: Int,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.animation.Crossfade(icon, animationSpec = Motion.tw(220), label = "panelIcon") { Icon(it, contentDescription = null, tint = if (current) pal.signal else colors.onSurfaceVariant, modifier = Modifier.size(34.dp)) }
-            Text(stringResource(label), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            Text(label.text(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 color = if (current) pal.signal else colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 6.dp))
         }

@@ -163,9 +163,9 @@ class Installation(
         packages.mkdirs()
         if (folder == null) {
             previous.deleteRecursively()
-            if (target.exists() && !target.renameTo(previous)) throw InstallException("cannot move the installed version aside")
-            if (!p.pkg.contents.dir.renameTo(target)) {
-                previous.renameTo(target)
+            if (target.exists() && !move(target, previous)) throw InstallException("cannot move the installed version aside")
+            if (!move(p.pkg.contents.dir, target)) {
+                move(previous, target)
                 throw InstallException("cannot move the package into place")
             }
         }
@@ -222,7 +222,7 @@ class Installation(
         if (e.previous == null || !previous.isDirectory) return false
         val target = File(packages, id)
         target.deleteRecursively()
-        if (!previous.renameTo(target)) return false
+        if (!move(previous, target)) return false
         val pkg = runCatching { open(id) }.getOrNull()
         val t = pkg?.trust ?: e.trust
         s.addons[id] = InstalledAddon(
@@ -281,13 +281,26 @@ class Installation(
                 prepared.problems.isNotEmpty() -> { prepared.discard(); failed[id] = prepared.problems.joinToString("; ") }
                 else -> {
                     val revoked = existing?.let { e -> runCatching { open(id).manifest.permissions.toSet() - e.granted }.getOrDefault(emptySet()) }.orEmpty()
-                    prepared.commit(m.permissions.toSet() - revoked)
-                    changed += id
+                    try {
+                        prepared.commit(m.permissions.toSet() - revoked)
+                        changed += id
+                    } catch (e: InstallException) {
+                        prepared.discard()
+                        failed[id] = e.message ?: "not installed"
+                    }
                 }
             }
         }
         staging.listFiles()?.forEach { it.deleteRecursively() }
         return changed to failed
+    }
+
+    /** Renames [from] to [to], or copies it where a rename fails, as on Windows hosts while a scanner holds a new file open. */
+    private fun move(from: File, to: File): Boolean {
+        if (from.renameTo(to)) return true
+        val copied = runCatching { from.copyRecursively(to, overwrite = true) }.getOrDefault(false)
+        if (!copied) to.deleteRecursively() else from.deleteRecursively()
+        return copied
     }
 
     private fun load(): State {

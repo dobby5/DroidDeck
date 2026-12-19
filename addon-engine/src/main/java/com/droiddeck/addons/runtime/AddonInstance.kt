@@ -97,7 +97,7 @@ class AddonInstance(
 
     override val active: Boolean get() = started && !closing
 
-    class Entry(val key: String, val screen: String, val params: Map<String, Any?>)
+    class Entry(val key: String, val screen: String, val params: Map<String, Any?>, val parent: String?)
 
     class Dialog(val title: String, val text: String, val confirm: String, val dismiss: String?, internal val answer: (Boolean) -> Unit)
 
@@ -106,18 +106,25 @@ class AddonInstance(
     // Lifecycle
 
     /** Loads the scripts and runs `onInstall` or `onUpdate(previous)`, then `onLoad`. A failure leaves nothing running. */
-    suspend fun load(start: Start = Start.LOAD, previous: String? = null) = onThread {
-        started = true
+    suspend fun load(start: Start = Start.LOAD, previous: String? = null) {
         try {
-            open()
-            when (start) {
-                Start.INSTALL -> hook("onInstall")
-                Start.UPDATE -> hook("onUpdate", previous)
-                Start.LOAD -> {}
+            onThread {
+                started = true
+                try {
+                    open()
+                    when (start) {
+                        Start.INSTALL -> hook("onInstall")
+                        Start.UPDATE -> hook("onUpdate", previous)
+                        Start.LOAD -> {}
+                    }
+                    hook("onLoad")
+                } catch (e: Throwable) {
+                    teardown()
+                    throw e
+                }
             }
-            hook("onLoad")
         } catch (e: Throwable) {
-            teardown()
+            shutdown()
             throw e
         }
     }
@@ -323,11 +330,16 @@ class AddonInstance(
     // Navigation and screen actions
 
     /** Remembers a screen with its parameters and returns the launcher route that shows it. */
-    fun push(screen: String, params: Map<String, Any?>): String {
+    fun push(screen: String, params: Map<String, Any?>, parent: String? = current): String {
         if (!PackagePaths.valid(screen) || screen !in pkg.contents.digests) throw IllegalArgumentException("screen '$screen' is not in the package")
-        val key = synchronized(entries) { "s${++entrySerial}".also { entries[it] = Entry(it, screen, Json.normalize(params) as Map<String, Any?>) } }
+        @Suppress("UNCHECKED_CAST")
+        val values = Json.normalize(params) as Map<String, Any?>
+        val key = synchronized(entries) { "s${++entrySerial}".also { entries[it] = Entry(it, screen, values, parent) } }
         return route(key)
     }
+
+    /** The launcher route the add-on's screen on show has; the host sets it as pages appear. */
+    @Volatile var current: String? = null
 
     fun entry(route: String): Entry? = synchronized(entries) { entries[route.removePrefix("$id$ROUTE")] }
 
@@ -368,16 +380,16 @@ class AddonInstance(
     }
 
     /** Runs a screen action. [extra] carries what the input reports, such as `value` of an `onChange`. */
-    fun perform(action: Action, scope: Scope, extra: Map<String, Any?> = emptyMap()) {
+    fun perform(action: Action, scope: Scope, extra: Map<String, Any?> = emptyMap(), from: String? = current) {
         if (!active) return
         when (action) {
             is Action.Call -> call(action.function, action.args.mapValues { it.value.eval(scope) } + extra)
-            is Action.Navigate -> host.open(id, push(action.screen, action.params.mapValues { it.value.eval(scope) }))
+            is Action.Navigate -> host.open(id, push(action.screen, action.params.mapValues { it.value.eval(scope) }, from))
             Action.Back -> host.back(id)
             is Action.Set -> write(action.target, action.value.eval(scope))
             is Action.Toggle -> write(action.target, !Values.truthy(read(action.target)))
             is Action.Open -> host.open(id, action.route)
-            is Action.Sequence -> action.actions.forEach { perform(it, scope, extra) }
+            is Action.Sequence -> action.actions.forEach { perform(it, scope, extra, from) }
         }
     }
 
@@ -400,6 +412,7 @@ class AddonInstance(
     private fun api(): LuaTable {
         val app = LuaTable()
         app["addon"] = table("id" to id, "version" to manifest.version.toString(), "apiVersion" to manifest.apiVersion)
+        app["now"] = fn("now") { System.currentTimeMillis() }
         app["log"] = LuaTable().also { t ->
             for (level in AddonLog.Level.values()) {
                 t[level.name.lowercase()] = fn("log") { a -> log(level, (1..a.narg()).joinToString(" ") { a.arg(it).tojstring() }); null }

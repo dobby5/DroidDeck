@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import com.droiddeck.plugin.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ internal object PluginOffer {
 @Composable
 internal fun PluginsSettings(host: MenuHost) {
     PluginOfferBanner()
+    AddonActions()
     SettingsGroup(stringResource(R.string.plugins_group)) {
         for (slot in PluginRegistry.slots) PluginRow(slot, host)
     }
@@ -40,16 +42,17 @@ internal fun PluginsSettings(host: MenuHost) {
         val d = slot.descriptor
         if (d.settings != null || slot.status.phase != PluginPhase.ACTIVE) continue
         if (PluginRegistry.rows(d.id).isEmpty() && PluginRegistry.content(d.id).isEmpty()) continue
-        SettingsGroup(stringResource(R.string.plugins_settings, stringResource(d.title)), key = "plugin-${d.id}") { PluginSettingsRows(d.id, host) }
+        SettingsGroup(stringResource(R.string.plugins_settings, d.title.text()), key = "plugin-${d.id}") { PluginSettingsRows(d.id, host) }
         PluginRegistry.content(d.id).forEach { it() }
     }
+    AddonDeveloperSettings(host)
 }
 
 /** A plugin's own Settings tab: the rows the host draws, then what the plugin draws. */
 @Composable
 internal fun PluginSection(id: String, host: MenuHost, front: PluginFrontEnd) {
     if (PluginRegistry.rows(id).isNotEmpty()) {
-        SettingsGroup(stringResource(PluginRegistry.descriptor(id)?.title ?: R.string.setup_tab_plugins)) { PluginSettingsRows(id, host) }
+        SettingsGroup(PluginRegistry.descriptor(id)?.title?.text() ?: stringResource(R.string.setup_tab_plugins)) { PluginSettingsRows(id, host) }
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalPluginFrontEnd provides front, LocalPluginMenuHost provides host) {
         PluginRegistry.content(id).forEach { it() }
@@ -70,7 +73,7 @@ private fun PluginOfferBanner() {
         }
     }
     SettingsGroup(stringResource(R.string.plugins_offer_title)) {
-        SettingsRow(stringResource(R.string.plugins_offer, stringResource(slot.descriptor.title)), stringResource(slot.descriptor.description)) {
+        SettingsRow(stringResource(R.string.plugins_offer, slot.descriptor.title.text()), slot.descriptor.description.text()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(stringResource(R.string.plugins_not_now), compact = true) { PluginOffer.pending = null }
                 SecondaryButton(stringResource(R.string.plugins_turn_on), compact = true, modifier = Modifier.testTag("plugin-offer-$id")) {
@@ -85,7 +88,7 @@ private fun PluginOfferBanner() {
 private fun PluginRow(slot: Slot, host: MenuHost) {
     val d = slot.descriptor
     val status = slot.status
-    val title = stringResource(d.title)
+    val title = d.title.text()
     val state = when (status.phase) {
         PluginPhase.STARTING -> stringResource(R.string.plugins_starting)
         PluginPhase.STOPPING -> if (status.waiting.isEmpty()) stringResource(R.string.plugins_stopping)
@@ -93,9 +96,12 @@ private fun PluginRow(slot: Slot, host: MenuHost) {
         PluginPhase.ERROR -> stringResource(R.string.plugins_error, status.error ?: "")
         PluginPhase.ACTIVE, PluginPhase.OFF -> null
     }
-    val hint = listOfNotNull(stringResource(d.description), stringResource(R.string.plugins_id, d.id), state).joinToString("\n")
+    val hint = listOfNotNull(d.description.text(), stringResource(R.string.plugins_id, d.id), state).joinToString("\n")
     SettingsRow(title, hint, sideBySide = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (isAddon(d.id)) {
+                SecondaryButton(stringResource(R.string.addons_details), compact = true, modifier = Modifier.testTag("addon-details-${d.id}")) { AddonsUi.details = d.id }
+            }
             if (status.phase == PluginPhase.ERROR && slot.rejected == null) {
                 SecondaryButton(stringResource(R.string.plugins_retry), compact = true, modifier = Modifier.testTag("plugin-retry-${d.id}")) { PluginRegistry.retry(d.id) }
             }
@@ -110,12 +116,32 @@ private fun PluginRow(slot: Slot, host: MenuHost) {
 @Composable
 private fun PluginSettingsRows(id: String, host: MenuHost) {
     for (row in PluginRegistry.rows(id)) {
-        val summary = row.summary.takeIf { it != 0 }?.let { stringResource(it) }
+        val summary = row.summary?.text()
         when (row) {
-            is SettingRow.Toggle -> ToggleRow(host, "plugin-$id-${row.key}", stringResource(row.title), summary, row.value.value, sideBySide = true) { row.value.value = it }
+            is SettingRow.Toggle -> ToggleRow(host, "plugin-$id-${row.key}", row.title.text(), summary, row.value.value, sideBySide = true) { row.value.value = it }
+            is SettingRow.Number -> {
+                var editing by remember(row) { mutableStateOf(false) }
+                val title = row.title.text()
+                SettingsRow(title, listOfNotNull(summary, numberText(row.value.value)).joinToString("\n"), sideBySide = true) {
+                    SecondaryButton(stringResource(R.string.plugins_edit), compact = true, modifier = Modifier.testTag("plugin-$id-${row.key}")) { editing = true }
+                }
+                if (editing) TextEntryDialog(title, numberText(row.value.value), onDismiss = { editing = false }) { text ->
+                    text.trim().toDoubleOrNull()?.takeIf { (row.min == null || it >= row.min) && (row.max == null || it <= row.max) }?.let { row.value.value = it }
+                    editing = false
+                }
+            }
+            is SettingRow.Choice -> {
+                val labels = row.options.map { it.second.text() }
+                val at = row.options.indexOfFirst { it.first == row.value.value }.coerceAtLeast(0)
+                SettingsRow(row.title.text(), listOfNotNull(summary, labels.getOrNull(at)).joinToString("\n"), sideBySide = true) {
+                    SecondaryButton(labels.getOrElse((at + 1) % labels.size.coerceAtLeast(1)) { "" }, compact = true, modifier = Modifier.testTag("plugin-$id-${row.key}")) {
+                        if (row.options.isNotEmpty()) row.value.value = row.options[(at + 1) % row.options.size].first
+                    }
+                }
+            }
             is SettingRow.Text -> {
                 var editing by remember(row) { mutableStateOf(false) }
-                val title = stringResource(row.title)
+                val title = row.title.text()
                 SettingsRow(title, listOfNotNull(summary, row.value.value).joinToString("\n"), sideBySide = true) {
                     SecondaryButton(stringResource(R.string.plugins_edit), compact = true, modifier = Modifier.testTag("plugin-$id-${row.key}")) { editing = true }
                 }
@@ -125,13 +151,15 @@ private fun PluginSettingsRows(id: String, host: MenuHost) {
     }
 }
 
+private fun numberText(v: Double): String = if (v == Math.rint(v) && Math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+
 /** Shown where a page of a plugin that is off would be. */
 @Composable
 internal fun PluginOffPage(id: String, route: String, modifier: Modifier) {
     val d = PluginRegistry.descriptor(id) ?: return
     Column(modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageHeader(stringResource(R.string.plugins_off_title, stringResource(d.title)))
-        Note(stringResource(d.description))
+        PageHeader(stringResource(R.string.plugins_off_title, d.title.text()))
+        Note(d.description.text())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton(stringResource(R.string.plugins_open_manager)) {
                 PluginOffer.show(id, route)

@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import com.droiddeck.plugin.PluginText
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
@@ -7,7 +8,9 @@ import androidx.compose.runtime.setValue
 import com.droiddeck.launcher.R
 
 /** A Settings tab, found by its stable [key]; plugins add theirs between the launcher's tabs and Plugins. */
-internal data class SettingsSection(val key: String, @StringRes val title: Int, val plugin: String? = null) {
+internal data class SettingsSection(val key: String, val title: PluginText, val plugin: String? = null) {
+    constructor(key: String, @StringRes title: Int) : this(key, PluginText.Resource(title))
+
     companion object {
         val OVERVIEW = SettingsSection("overview", R.string.setup_tab_overview)
         val PERFORMANCE = SettingsSection("performance", R.string.setup_tab_performance)
@@ -50,8 +53,8 @@ internal enum class SettingsPlace(@StringRes val title: Int) {
 
 internal class SettingsEntry(
     val place: SettingsPlace,
-    @StringRes val title: Int,
-    @StringRes val group: Int? = null,
+    val title: PluginText,
+    val group: PluginText? = null,
     val section: SettingsSection? = null,
     val words: List<String> = emptyList(),
     val developer: Boolean = false,
@@ -61,6 +64,12 @@ internal class SettingsEntry(
     val discordPresence: Boolean = false,
     val plugin: String? = null,
 ) {
+    constructor(
+        place: SettingsPlace, @StringRes title: Int, @StringRes group: Int? = null, section: SettingsSection? = null,
+        words: List<String> = emptyList(), developer: Boolean = false, tab: String? = null, frost: Boolean = false,
+        gameSpaceFan: Boolean = false, discordPresence: Boolean = false, plugin: String? = null,
+    ) : this(place, PluginText.Resource(title), group?.let { PluginText.Resource(it) }, section, words, developer, tab, frost, gameSpaceFan, discordPresence, plugin)
+
     /** Settings that only some devices or choices draw: [frost] is whether the frosted launcher is on. */
     fun shown(frost: Boolean): Boolean =
         (!developer || DeveloperTools.on) && (!this.frost || frost) &&
@@ -68,10 +77,10 @@ internal class SettingsEntry(
             (!discordPresence || com.droiddeck.launcher.discord.DiscordPresence.available) &&
             (tab != NEXUS_TAB || com.droiddeck.launcher.nexus.NexusOAuth.available)
 
-    val within: Int? get() = section?.title ?: tab?.let { railLabelIcon(it).first } ?: group
+    val within: PluginText? get() = section?.title ?: tab?.let { railLabelIcon(it).first } ?: group
 
     fun path(context: Context): List<String> =
-        listOfNotNull(context.getString(place.title), within?.let(context::getString), context.getString(title))
+        listOfNotNull(context.getString(place.title), within?.get(context), title.get(context))
 
     fun matches(context: Context, query: String): Boolean {
         val q = query.trim().lowercase()

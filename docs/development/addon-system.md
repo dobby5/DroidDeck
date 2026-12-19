@@ -12,7 +12,7 @@ The branch `feature/plugin-system` introduced compiled plugin modules:
 
 - `:plugin-api` holds `PluginDescriptor`, `DroidDeckPlugin`, `PluginHost`, and `PluginGate`.
 - `PluginRegistry` and `PluginHostImpl` in `:app` handle the lifecycle and registrations. The lifecycle is serialized per plugin, with phases, a crash marker, and a snapshot of live registrations.
-- Each of the five plugin modules (`:plugins:example`, `recomps`, `emulators`, `music`, and `syncthing`) holds a descriptor, its lifecycle, and its strings. The feature code stayed in `:app` behind a `*Feature` interface, implemented by a `*Bridge` object.
+- Each of the five plugin modules (`:plugins:example`, since replaced by the `example` add-on, `recomps`, `emulators`, `music`, and `syncthing`) holds a descriptor, its lifecycle, and its strings. The feature code stayed in `:app` behind a `*Feature` interface, implemented by a `*Bridge` object.
 
 | Plugin | Feature code in `:app` | Android components | Core files that reference it |
 | --- | --- | --- | --- |
@@ -103,24 +103,34 @@ The lifecycle machinery of `PluginRegistry` stays and becomes the runtime for ad
 | Table | Functions |
 | --- | --- |
 | `app.addon` | `id`, `version`, `apiVersion` |
+| `app.now` | the time in milliseconds since 1970 |
 | `app.log` | `debug`, `info`, `warn`, `error` (the manager shows each add-on's log) |
 | `app.locale` | `get(key, ...)`, `language()` |
-| `app.navigation` | `register{ id, title, icon, screen, placement, after }`, `unregister(id)`, `open(route, params)`, `badge(id, value)` |
+| `app.navigation` | `open(route)`, `badge(id, value)`, for the entries the manifest declares under `navigation` |
 | `app.ui` | `open(screen, params)`, `back()`, `dialog{ … }`, `toast(text)` |
 | `app.state` | `get(path)`, `set(path, value)`, `update(table)`: the values that screens bind to |
-| `app.settings` | `get(key)`, `set(key, value)`, for settings declared in the manifest and drawn by the host |
+| `app.settings` | `get(key)`, `set(key, value)`, `all()`, for settings declared in the manifest and drawn by the host |
 | `app.storage` | `get`, `set`, `remove`, `keys` |
 | `app.db` | `insert`, `query`, `update`, `delete`, `count` on tables declared in `storage/schema.json` |
 | `app.files` | `read`, `write`, `append`, `list`, `exists`, `delete`, `size`, inside the add-on's sandbox |
 | `app.events` | `on(name, fn)`, `off(handle)`, `emit(name, payload)` |
 | `app.tasks` | `after(ms, fn)`, `every(ms, fn)`, `cancel(handle)` |
-| `app.notify` | `show{ id, title, text, actions }`, `cancel(id)` (permission `notifications`) |
+| `app.notify` | `show{ id, title, text, progress, ongoing }`, `cancel(id)` (permission `notifications`) |
 | `app.net` | `request{ url, method, headers, body, timeout }`, with the result delivered to a callback (permission `network`, limited to the hosts listed in the manifest) |
-| `app.permissions` | `has(name)` |
+| `app.permissions` | `has(name)`, `list()` |
 | `app.addons` | `installed(id)`, `call(id, fn, args)` |
 | `app.json` | `encode`, `decode` |
 
 Later capabilities extend this table under new permissions, and the API version rises only when existing behavior changes.
+
+Navigation entries are declared in the manifest, not registered from Lua. The host can then list an add-on's tabs, routes and search entries before any of its scripts run, which the tab layout, the settings search and the route checks need.
+
+### How an add-on appears in the app
+
+- Each `navigation` entry is a tab. Its ID is the route, its `screen` the page, and `placement` (`bar`, `more` or `hidden`) and `after` decide where it first appears. The user can move it like any tab.
+- Screens opened with `app.ui.open` or a `navigate` action get the route `<id>:s<n>`. Back returns to the screen they were opened from.
+- Settings declared in the manifest appear as rows under Settings › Plugins, below the add-on's toggle. An add-on that sets `settingsScreen` gets its own section in Settings instead, drawn from that screen.
+- Notifications use one channel per add-on, named after it, so the user can silence each add-on separately in Android's settings.
 
 ## 3. Migration plan (phase 8)
 
@@ -146,11 +156,15 @@ Rules for each migration:
 | Phase | State |
 | --- | --- |
 | 1–2. Inventory, architecture, migration plan | Done (this document) |
-| 3. Engine and runtime | In progress |
-| 4. Lua | Open |
-| 5. Screens | Open |
-| 6. Manager | Open |
-| 7. Security and storage | Open |
-| 8. Migrations | Open |
+| 3. Engine and runtime | Done: `:addon-engine` (format, Lua, screens, storage, events, installation) and the host in `com.droiddeck.launcher.addons` |
+| 4. Lua | Done: the API above, budgets, lifecycle hooks |
+| 5. Screens | Done: all 19 node types on the launcher's components |
+| 6. Manager | Done: install from a file or a developer folder, update with rollback, permissions, log, uninstall with or without data |
+| 7. Security and storage | Done: digests, signatures, trust store, sandbox, per-add-on storage |
+| 8. Migrations | `example` done (MVP); `recomps`, `syncthing`, `music` and `emulators` open |
 | 9. Tools and documentation | Open |
 | 10. Tests and cleanup | Open |
+
+## 5. Clean up
+
+Remove Plugin system completly

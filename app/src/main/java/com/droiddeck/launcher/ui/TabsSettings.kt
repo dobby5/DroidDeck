@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import com.droiddeck.plugin.text
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -241,7 +242,7 @@ private fun TabRow(
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val (labelRes, icon) = railLabelIcon(tab)
-    val label = stringResource(labelRes)
+    val label = labelRes.text()
     val src = remember { MutableInteractionSource() }
     val hot = rememberHot(src)
     Column(

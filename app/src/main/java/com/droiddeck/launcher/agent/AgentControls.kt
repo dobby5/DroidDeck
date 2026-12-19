@@ -83,7 +83,7 @@ object AgentSettings {
     }
 
     private fun describe(context: Context, entry: SettingsEntry): JSONObject = JSONObject()
-        .put("title", context.getString(entry.title))
+        .put("title", entry.title.get(context))
         .put("path", JSONArray(entry.path(context)))
         .put("place", entry.place.name.lowercase())
         .put("section", entry.section?.key ?: JSONObject.NULL)
@@ -96,11 +96,11 @@ object AgentSettings {
     private fun open(context: Context, query: String): JSONObject {
         if (query.isBlank()) throw AgentException("INVALID_REQUEST", "settings open needs a label or search words")
         val found = entries(context, query)
-        val entry = found.firstOrNull { context.getString(it.title).equals(query.trim(), ignoreCase = true) && (it.section != null || it.tab != null) }
+        val entry = found.firstOrNull { it.title.get(context).equals(query.trim(), ignoreCase = true) && (it.section != null || it.tab != null) }
             ?: found.firstOrNull { it.section != null || it.tab != null }
             ?: throw AgentException("NOT_IN_SETTINGS", if (found.isEmpty()) "No setting matches '$query'"
                 else "'$query' is not on a settings page: " + found.joinToString("; ") { it.path(context).joinToString(" > ") })
-        val title = context.getString(entry.title)
+        val title = entry.title.get(context)
         AgentUi.onMain {
             SettingsJump.to(title)
             val section = entry.section

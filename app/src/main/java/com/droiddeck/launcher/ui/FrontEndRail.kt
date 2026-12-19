@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import com.droiddeck.plugin.text
 import androidx.compose.ui.platform.testTag
 import com.droiddeck.launcher.R
 import androidx.compose.ui.res.stringResource
@@ -196,8 +197,9 @@ internal fun SideRail(
 }
 
 // Solid icons in the Steam Deck menu's style; where Steam has the same place (Library, Store, Downloads, Settings) its glyph is used.
-internal fun railLabelIcon(key: String): Pair<Int, ImageVector> =
-    com.droiddeck.launcher.plugins.PluginRegistry.tabs.firstOrNull { it.route == key }?.let { it.title to it.icon } ?: coreLabelIcon(key)
+internal fun railLabelIcon(key: String): Pair<com.droiddeck.plugin.PluginText, ImageVector> =
+    com.droiddeck.launcher.plugins.PluginRegistry.tabs.firstOrNull { it.route == key }?.let { it.title to it.icon }
+        ?: coreLabelIcon(key).let { (label, icon) -> com.droiddeck.plugin.PluginText.Resource(label) to icon }
 
 private fun coreLabelIcon(key: String): Pair<Int, ImageVector> = when (key) {
     "steam" -> R.string.rail_steam to Icons.Filled.SportsEsports
@@ -247,7 +249,7 @@ private fun NavigationItems(
         val (label, base) = railLabelIcon(key)
         val icon = if (key == NavTabs.MORE && MoreTabs.inside) Icons.AutoMirrored.Outlined.ArrowBack else base
         key(key) {
-            RailItem(stringResource(label), icon, key, shown == key, compact, iconOnly, height, width,
+            RailItem(label.text(), icon, key, shown == key, compact, iconOnly, height, width,
                 badge = railBadge(s, key, setupNeedsAttention),
                 count = railCount(s, key),
                 place = { k -> if (k == downloadsAt) place(k).onGloballyPositioned { StoresMotion.downloadsChip = it.boundsInRoot() } else place(k) },

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the active plugins have registered, replaced as a whole so a plugin's items appear and leave together. */
@@ -90,9 +91,9 @@ internal object PluginRegistry {
     private var dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
     private var scope = CoroutineScope(SupervisorJob() + dispatcher)
 
-    var slots: List<Slot> = emptyList()
+    var slots by mutableStateOf<List<Slot>>(emptyList())
         private set
-    private var byId: Map<String, Slot> = emptyMap()
+    private var byId by mutableStateOf<Map<String, Slot>>(emptyMap())
 
     var live by mutableStateOf(Live())
         private set
@@ -128,6 +129,45 @@ internal object PluginRegistry {
                 continue
             }
             request(slot)
+        }
+    }
+
+    /**
+     * Adds a plugin that appeared while the app runs, such as a newly installed add-on, and starts it if it is enabled.
+     * Returns why it was refused, or null.
+     */
+    fun add(d: PluginDescriptor): String? {
+        if (d.id in byId || slots.any { it.descriptor.id == d.id }) return app.getString(R.string.plugins_error_duplicate, d.id)
+        PluginRoutes.conflict(d, descriptors)?.let { return app.getString(R.string.plugins_error_route, it) }
+        val slot = Slot(d, null)
+        slot.choice = PluginGate.enabled(app, d.id, d.enabledByDefault)
+        slots = slots + slot
+        byId = byId + (d.id to slot)
+        request(slot)
+        return null
+    }
+
+    /** Turns [id] off, waiting for its work as a turn-off does, and forgets it. */
+    suspend fun remove(id: String) {
+        val slot = slots.firstOrNull { it.descriptor.id == id } ?: return
+        withContext(dispatcher) {
+            slot.lock.withLock {
+                if (slot.status.phase == PluginPhase.ACTIVE) stop(slot)
+                slots = slots - slot
+                byId = byId - id
+            }
+        }
+    }
+
+    /** Stops an active plugin that failed at run time and shows [reason]; the user can retry it. */
+    fun fail(id: String, reason: String) {
+        val slot = byId[id] ?: return
+        scope.launch {
+            slot.lock.withLock {
+                if (slot.status.phase != PluginPhase.ACTIVE) return@withLock
+                stop(slot)
+                slot.set(PluginStatus(PluginPhase.ERROR, reason))
+            }
         }
     }
 
@@ -243,6 +283,7 @@ internal object PluginRegistry {
             val plugin = d.create()
             slot.created++
             try {
+                plugin.load(host)
                 plugin.register(host)
                 PluginRoutes.invalid(d, host.pending, live)?.also { runCatching { plugin.stop() } }
                     ?: run {

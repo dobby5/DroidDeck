@@ -1,9 +1,0 @@
-apply from: rootProject.file('gradle/droiddeck-module.gradle')
-
-android {
-    namespace 'com.droiddeck.plugins.example'
-}
-
-dependencies {
-    implementation project(':plugin-api')
-}

@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.ui
 
 import com.droiddeck.launcher.R
+import com.droiddeck.plugin.PluginText
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
@@ -37,8 +38,13 @@ class SettingsMapTest {
 
     private fun text(id: Int): String = strings.getValue(names.getValue(id))
 
+    // The core and the compiled plugins name everything with resources; installed add-ons are not part of the map.
+    private fun id(t: PluginText): Int = (t as PluginText.Resource).id
+
+    private fun text(t: PluginText): String = text(id(t))
+
     // No plugin is installed here, so a plugin's tab takes its title from the bundled catalog.
-    private fun within(e: SettingsEntry): Int? =
+    private fun within(e: SettingsEntry): PluginText? =
         e.tab?.let { t -> com.droiddeck.launcher.plugins.BundledPlugins.descriptors.flatMap { it.tabs }.firstOrNull { it.route == t }?.title }
             ?: e.within
 
@@ -66,9 +72,9 @@ class SettingsMapTest {
     @Test
     fun everyIndexedStringExists() {
         catalog.forEach { e ->
-            listOfNotNull(e.title, within(e)).forEach { id -> assertTrue("missing string $id", names[id] in strings) }
+            listOfNotNull(e.title, within(e)).map(::id).forEach { id -> assertTrue("missing string $id", names[id] in strings) }
         }
-        sections.forEach { assertTrue(names[it.title] in strings) }
+        sections.forEach { assertTrue(names[id(it.title)] in strings) }
     }
 
     @Test

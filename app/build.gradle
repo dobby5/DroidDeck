@@ -335,6 +335,8 @@ def stageShortcuts = tasks.register('stageShortcuts', Copy) {
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('shortcutsAssets'))
 tasks.named('preBuild').configure { dependsOn(stageShortcuts) }
 
+apply from: rootProject.file('gradle/addons.gradle')
+
 def stageGogNotices = tasks.register('stageGogNotices', Copy) {
     from(layout.projectDirectory.dir('src/main/rust/stores/vendor/xdelta3')) { include 'LICENSE', 'README.droiddeck.md' }
     into(layout.buildDirectory.dir('gogNotices/licenses/xdelta3'))
@@ -412,7 +414,7 @@ tasks.named('preBuild').configure { dependsOn(buildVkBridgeServer) }
 dependencies {
     implementation project(':xr-core')
     implementation project(':plugin-api')
-    implementation project(':plugins:example')
+    implementation project(':addon-engine')
     implementation project(':plugins:recomps')
     implementation project(':plugins:emulators')
     implementation project(':plugins:music')

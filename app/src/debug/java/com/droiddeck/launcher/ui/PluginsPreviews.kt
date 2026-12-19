@@ -6,10 +6,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.droiddeck.plugin.PluginGate
 import com.droiddeck.plugins.emulators.EMULATORS_ID
-import com.droiddeck.plugins.example.EXAMPLE_ID
-import com.droiddeck.plugins.example.HELLO_ROUTE
 
-/** The launcher with the example plugin turned on as well, opened on [route]. */
+private const val EXAMPLE_ID = "example"
+private const val HELLO_ROUTE = "hello"
+
+/** The launcher with the example add-on turned on as well, opened on [route]. */
 @Composable
 private fun WithPlugins(route: String) {
     val context = LocalContext.current
@@ -33,6 +34,6 @@ private fun WithPlugins(route: String) {
 
 internal val pluginsPreviewCases: List<PreviewCase> = listOf(
     PreviewCase("plugin-manager") { WithPlugins("settings:${SettingsSection.PLUGINS.key}") },
-    PreviewCase("plugin-example") { WithPlugins(HELLO_ROUTE) },
+    PreviewCase("plugin-example", ready = { com.droiddeck.launcher.addons.AddonManager.running[EXAMPLE_ID]?.state?.get(listOf("count")) != null }) { WithPlugins(HELLO_ROUTE) },
     PreviewCase("plugin-emulators-settings") { PreviewHost { FrontEndScreen(sampleState(navigate = "settings:$EMULATORS_ID"), sampleActions) } },
 )

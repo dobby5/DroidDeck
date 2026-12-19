@@ -1,0 +1,16 @@
+{
+  "title": "Hello DroidDeck",
+  "description": "A small example add-on: a page that greets you, counts presses and keeps notes, and a setting for the name.",
+  "name": "Name to greet",
+  "greeting": "Hello, {1}!",
+  "count.one": "Pressed once",
+  "count.other": "Pressed {1} times",
+  "press": "Press",
+  "reset": "Reset",
+  "notes": "Notes",
+  "note": "Note",
+  "add": "Add",
+  "no_notes": "No notes yet.",
+  "back": "Back",
+  "delete": "Delete"
+}

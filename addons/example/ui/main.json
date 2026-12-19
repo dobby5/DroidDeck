@@ -1,0 +1,25 @@
+{
+  "type": "Screen",
+  "title": "@locale:title",
+  "onOpen": "opened",
+  "children": [
+    { "type": "Text", "text": "${t('greeting', settings.name)}", "style": "headline" },
+    { "type": "Text", "text": "${t('count', state.count)}" },
+    { "type": "Row", "spacing": 8, "children": [
+      { "type": "Button", "text": "@locale:press", "style": "primary", "onClick": "press" },
+      { "type": "Button", "text": "@locale:reset", "onClick": "reset", "enabled": "state.count > 0" }
+    ] },
+    { "type": "Divider" },
+    { "type": "Text", "text": "@locale:notes", "style": "title" },
+    { "type": "Row", "spacing": 8, "children": [
+      { "type": "TextField", "id": "draft", "value": "state.draft", "label": "@locale:note", "weight": 1,
+        "validate": { "maxLength": 200 }, "onSubmit": "addNote" },
+      { "type": "Button", "text": "@locale:add", "onClick": "addNote", "enabled": "!empty(state.draft)" }
+    ] },
+    { "type": "LazyColumn", "items": "state.notes", "key": "${item.id}",
+      "item": { "type": "Card", "onClick": { "navigate": "ui/note.json", "params": { "id": "item.id" } }, "children": [
+        { "type": "Text", "text": "${item.text}", "maxLines": 2 }
+      ] },
+      "empty": { "type": "Text", "text": "@locale:no_notes", "style": "caption" } }
+  ]
+}

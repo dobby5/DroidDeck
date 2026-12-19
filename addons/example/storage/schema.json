@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "tables": {
+    "notes": { "columns": { "text": "text", "created": "integer" }, "indexes": [["created"]] }
+  }
+}

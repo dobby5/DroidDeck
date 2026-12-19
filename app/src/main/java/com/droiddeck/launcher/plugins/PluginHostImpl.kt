@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.plugins
 
+import com.droiddeck.plugin.PluginText
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
@@ -38,9 +39,11 @@ internal class DetailReg(
     val content: @Composable (String, Modifier) -> Unit,
 )
 
-internal sealed class SettingRow(val key: String, @StringRes val title: Int, @StringRes val summary: Int) {
-    class Text(key: String, title: Int, summary: Int, val value: PluginValue<String>) : SettingRow(key, title, summary)
-    class Toggle(key: String, title: Int, summary: Int, val value: PluginValue<Boolean>) : SettingRow(key, title, summary)
+internal sealed class SettingRow(val key: String, val title: PluginText, val summary: PluginText?) {
+    class Text(key: String, title: PluginText, summary: PluginText?, val value: PluginValue<String>) : SettingRow(key, title, summary)
+    class Toggle(key: String, title: PluginText, summary: PluginText?, val value: PluginValue<Boolean>) : SettingRow(key, title, summary)
+    class Number(key: String, title: PluginText, summary: PluginText?, val value: PluginValue<Double>, val min: Double?, val max: Double?) : SettingRow(key, title, summary)
+    class Choice(key: String, title: PluginText, summary: PluginText?, val value: PluginValue<Any?>, val options: List<Pair<Any, PluginText>>) : SettingRow(key, title, summary)
 }
 
 /** What one plugin instance registered; the registry shows all of it at once or none of it. */
@@ -130,6 +133,9 @@ internal class PluginHostImpl(
         pending.block()
     }
 
+    /** A host-drawn setting row an add-on declared. */
+    fun row(row: SettingRow) = add("setting ${row.key}") { rows += row }
+
     override fun dataDir(): File = File(context.filesDir, "plugins/$id").apply { mkdirs() }
 
     override fun onStop(cleanup: () -> Unit) {
@@ -163,10 +169,10 @@ internal class PluginHostImpl(
             StoredValue(key, prefs.getBoolean(key, default)) { k, v -> putBoolean(k, v) }
 
         override fun field(key: String, title: Int, value: PluginValue<String>, summary: Int) =
-            add("setting $key") { rows += SettingRow.Text(key, title, summary, value) }
+            add("setting $key") { rows += SettingRow.Text(key, PluginText.Resource(title), summary.takeIf { it != 0 }?.let { PluginText.Resource(it) }, value) }
 
         override fun toggle(key: String, title: Int, value: PluginValue<Boolean>, summary: Int) =
-            add("setting $key") { rows += SettingRow.Toggle(key, title, summary, value) }
+            add("setting $key") { rows += SettingRow.Toggle(key, PluginText.Resource(title), summary.takeIf { it != 0 }?.let { PluginText.Resource(it) }, value) }
 
         override fun content(content: @Composable () -> Unit) = add("settings content") { this.content += content }
     }

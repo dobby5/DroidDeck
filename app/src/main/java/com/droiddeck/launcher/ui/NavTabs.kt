@@ -74,6 +74,21 @@ internal object NavTabs {
     /** Adds the tabs [ALL] gained since [order] was read, each at its default place; for previews that install plugins late. */
     internal fun includeNew() { order = arrange(order) }
 
+    /**
+     * Follows tabs that came or went while the app runs, such as an add-on's: new ones take their default place, and
+     * the order drops the ones that left.
+     */
+    fun tabsChanged(context: Context) {
+        val known = order.toSet()
+        val fresh = ALL.filter { it !in known }
+        order = arrange(order)
+        shelved = shelved + fresh.filter { it in DEFAULT_SHELVED }
+        hidden = hidden + fresh.filter { it in DEFAULT_HIDDEN }
+        SessionPrefs.setNavTabOrder(context, order)
+        SessionPrefs.setNavTabShelved(context, shelved)
+        SessionPrefs.setNavTabHidden(context, hidden)
+    }
+
     fun reset(context: Context) {
         order = ALL
         shelved = DEFAULT_SHELVED

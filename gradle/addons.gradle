@@ -1,0 +1,57 @@
+// Packs every add-on folder under addons/ into assets/addons/<id>.dlc, the format tools/addons/dlc.py writes, and
+// lists them in assets/addons/index.json. Adding or removing a folder is all it takes to bundle an add-on or drop it.
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+abstract class PackAddons extends DefaultTask {
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getSource()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutput()
+
+    @TaskAction
+    void pack() {
+        def out = new File(output.get().asFile, 'addons')
+        out.deleteDir()
+        out.mkdirs()
+        def index = new TreeMap()
+        def root = source.get().asFile
+        root.listFiles().findAll { it.isDirectory() && new File(it, 'manifest.json').isFile() }.sort { it.name }.each { folder ->
+            def manifest = new JsonSlurper().parse(new File(folder, 'manifest.json'))
+            if (manifest.id != folder.name) throw new GradleException("addons/${folder.name}: manifest.json has the id ${manifest.id}")
+            def files = new TreeMap<String, File>()
+            folder.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                def rel = folder.toPath().relativize(f.toPath()).toString().replace('\\', '/')
+                if (rel != 'signature.json' && !rel.split('/').any { it.startsWith('.') }) files[rel] = f
+            }
+            def digests = new TreeMap<String, String>()
+            files.each { rel, f -> digests[rel] = MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+            def signature = JsonOutput.toJson([format: 1, files: digests]).getBytes('UTF-8')
+            new ZipOutputStream(new File(out, "${manifest.id}.dlc").newOutputStream()).withCloseable { zip ->
+                (files.keySet() + ['signature.json']).sort().each { name ->
+                    def entry = new ZipEntry(name)
+                    entry.time = 315532800000L
+                    zip.putNextEntry(entry)
+                    zip.write(name == 'signature.json' ? signature : files[name].bytes)
+                    zip.closeEntry()
+                }
+            }
+            index[manifest.id] = [version: manifest.version]
+        }
+        def keys = new File(root, 'trusted-keys.json')
+        if (keys.isFile()) new File(out, 'trusted-keys.json').bytes = keys.bytes
+        new File(out, 'index.json').text = JsonOutput.toJson([addons: index])
+    }
+}
+
+def packAddons = tasks.register('packAddons', PackAddons) {
+    source = rootProject.layout.projectDirectory.dir('addons')
+    output = layout.buildDirectory.dir('addonAssets')
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('addonAssets'))
+tasks.named('preBuild').configure { dependsOn(packAddons) }

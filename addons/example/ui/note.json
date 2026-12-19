@@ -1,0 +1,12 @@
+{
+  "type": "Screen",
+  "title": "@locale:note",
+  "onOpen": { "call": "openNote", "args": { "id": "params.id" } },
+  "children": [
+    { "type": "Text", "text": "${state.note.text}", "style": "title" },
+    { "type": "Row", "spacing": 8, "children": [
+      { "type": "Button", "text": "@locale:back", "onClick": { "back": true } },
+      { "type": "Button", "text": "@locale:delete", "onClick": [ { "call": "deleteNote", "args": { "id": "params.id" } }, { "back": true } ] }
+    ] }
+  ]
+}

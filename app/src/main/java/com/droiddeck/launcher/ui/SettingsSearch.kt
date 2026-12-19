@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import com.droiddeck.plugin.text
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusRequester
@@ -117,8 +118,8 @@ internal fun SettingsSearchResults(query: String, frost: Boolean, focusFirst: Bo
         found.groupBy { it.place }.forEach { (place, entries) ->
             SettingsGroup(stringResource(place.title)) {
                 entries.forEach { entry ->
-                    val within = entry.within?.let { stringResource(it) }
-                    val title = stringResource(entry.title)
+                    val within = entry.within?.text()
+                    val title = entry.title.text()
                     val section = entry.section
                     val tab = entry.tab
                     val button = if (entry === firstToOpen) Modifier.focusRequester(first) else Modifier

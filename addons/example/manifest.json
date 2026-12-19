@@ -1,0 +1,21 @@
+{
+  "id": "example",
+  "name": "@locale:title",
+  "description": "@locale:description",
+  "version": "1.0.0",
+  "author": "DroidDeck",
+  "apiVersion": 1,
+  "minAppVersion": "0.8.0",
+  "entryPoint": "main.lua",
+  "icon": "assets/icon.svg",
+  "enabledByDefault": false,
+  "permissions": ["notifications"],
+  "settings": [
+    { "key": "name", "type": "text", "title": "@locale:name", "default": "DroidDeck" }
+  ],
+  "navigation": [
+    { "id": "hello", "title": "@locale:title", "icon": "EmojiPeople", "screen": "ui/main.json", "placement": "more" }
+  ],
+  "storage": "storage/schema.json",
+  "defaultLocale": "en"
+}

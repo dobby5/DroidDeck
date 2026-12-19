@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import com.droiddeck.plugin.text
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -220,7 +221,7 @@ internal fun SetupPanel(
         onSave = { a.onDownloadProxy(it); editDownloadProxy = false },
     )
     val sections = SettingsSection.entries
-    val tabs = sections.map { stringResource(it.title) }
+    val tabs = sections.map { it.title.text() }
     val launcherTabLayout = rememberLauncherTabLayout()
     val orientation = androidx.compose.ui.platform.LocalConfiguration.current.orientation
     var tabKey by rememberSaveable { mutableStateOf(SetupTabs.openSection?.key ?: if (SetupTabs.openLauncher) LAUNCHER_TAB else OVERVIEW_TAB) }

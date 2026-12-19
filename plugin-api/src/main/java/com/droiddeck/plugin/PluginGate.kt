@@ -28,6 +28,11 @@ object PluginGate {
         return if (prefs.contains(key(id))) prefs.getBoolean(key(id), false) else null
     }
 
+    /** Drops the saved choice of a plugin that was removed, so installing it again starts from its default. */
+    fun forget(context: Context, id: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(key(id)).commit()
+    }
+
     fun save(context: Context, id: String, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key(id), enabled).commit()
     }

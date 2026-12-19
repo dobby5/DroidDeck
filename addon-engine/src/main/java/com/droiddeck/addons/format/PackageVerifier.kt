@@ -55,7 +55,7 @@ object PackageVerifier {
 
         val manifestText = contents.text(Manifest.FILE) ?: throw PackageException("the package has no manifest.json")
         val manifest = try { Manifest.parse(manifestText) } catch (e: ManifestException) { throw PackageException(e.message ?: "invalid manifest") }
-        val needed = listOfNotNull(manifest.entryPoint, manifest.icon, manifest.storage) + manifest.navigation.map { it.screen }
+        val needed = listOfNotNull(manifest.entryPoint, manifest.icon, manifest.storage, manifest.settingsScreen) + manifest.navigation.map { it.screen }
         needed.firstOrNull { it !in files }?.let { throw PackageException("manifest.json names '$it', which is not in the package") }
         if (!result.privileged) {
             manifest.permissions.firstOrNull { Permissions.get(it)?.level == Permissions.Level.PRIVILEGED }?.let {

@@ -32,6 +32,8 @@ class Manifest(
     val navigation: List<NavSpec>,
     val defaultLocale: String,
     val storage: String?,
+    /** A screen the host draws in the add-on's settings, below the declared settings. */
+    val settingsScreen: String?,
 ) {
     class Dependency(val id: String, val range: VersionRange, val optional: Boolean)
 
@@ -72,7 +74,7 @@ class Manifest(
         private val TOP = setOf(
             "\$schema", "id", "name", "description", "version", "author", "apiVersion", "minAppVersion", "entryPoint",
             "icon", "permissions", "dependencies", "enabledByDefault", "network", "exports", "events", "settings",
-            "navigation", "defaultLocale", "storage",
+            "navigation", "defaultLocale", "storage", "settingsScreen",
         )
 
         fun parse(text: String): Manifest {
@@ -131,10 +133,12 @@ class Manifest(
             val locale = json["defaultLocale"]?.let { (it as? String)?.takeIf(LOCALE::matches) ?: problem("defaultLocale must be a language code") } ?: "en"
             val storage = json["storage"]?.let { (it as? String)?.takeIf { s -> PackagePaths.valid(s) && s.endsWith(".json") } ?: problem("storage must be a .json file inside the package") }
 
+            val settingsScreen = json["settingsScreen"]?.let { (it as? String)?.takeIf { s -> PackagePaths.valid(s) && s.endsWith(".json") } ?: problem("settingsScreen must be a .json file inside the package") }
+
             if (problems.isNotEmpty()) throw ManifestException(problems)
             return Manifest(
                 id!!, name!!, description.orEmpty(), version!!, author.orEmpty(), apiVersion!!, minApp, entry!!, icon,
-                permissions, dependencies, enabled, hosts, exports, events, settings, navigation, locale, storage,
+                permissions, dependencies, enabled, hosts, exports, events, settings, navigation, locale, storage, settingsScreen,
             )
         }
 

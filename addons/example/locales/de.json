@@ -1,0 +1,16 @@
+{
+  "title": "Hallo DroidDeck",
+  "description": "Ein kleines Beispiel-Add-on: eine Seite, die dich begrüßt, Drücke zählt und Notizen speichert, und eine Einstellung für den Namen.",
+  "name": "Name für die Begrüßung",
+  "greeting": "Hallo, {1}!",
+  "count.one": "Einmal gedrückt",
+  "count.other": "{1}-mal gedrückt",
+  "press": "Drücken",
+  "reset": "Zurücksetzen",
+  "notes": "Notizen",
+  "note": "Notiz",
+  "add": "Hinzufügen",
+  "no_notes": "Noch keine Notizen.",
+  "back": "Zurück",
+  "delete": "Löschen"
+}

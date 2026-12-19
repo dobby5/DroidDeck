@@ -28,7 +28,7 @@ internal annotation class DroidDeckPreviews
 internal object PreviewPlugins {
     fun ensure(context: android.content.Context) {
         if (com.droiddeck.launcher.plugins.PluginRegistry.slots.isEmpty()) {
-            com.droiddeck.launcher.plugins.PluginRegistry.install(context, com.droiddeck.launcher.plugins.BundledPlugins.descriptors)
+            com.droiddeck.launcher.plugins.PluginRegistry.install(context, com.droiddeck.launcher.plugins.BundledPlugins.all(context))
         }
         NavTabs.includeNew()
     }

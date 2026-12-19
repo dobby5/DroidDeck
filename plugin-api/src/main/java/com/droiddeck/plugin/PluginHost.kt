@@ -94,7 +94,10 @@ interface PluginNavigation {
 
 /** Rows of the shared download queue whose origin is one the descriptor's `downloads` lists. */
 interface DownloadProvider {
-    @get:StringRes val label: Int
+    @get:StringRes val label: Int get() = 0
+
+    /** The name rows show; [label] unless overridden. */
+    val title: PluginText get() = PluginText.Resource(label)
 
     /** The route a row opens. */
     fun route(origin: String): String

@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import com.droiddeck.plugin.text
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -225,7 +226,7 @@ private fun FinishedRow(d: DownloadEntry, s: FrontEndState, a: FrontEndActions, 
     ArtStrip(d.cover, d.name) {
         // A Recomps job is labelled as one, and its button opens it in Recomps rather than playing anything.
         StripLabel(d.name, d.origin?.substringBefore(':') ?: d.store.id, if (d.state == DownloadState.INSTALLED) doneLabel(d) else stringResource(R.string.stores_dl_cancelled),
-            Color.White.copy(alpha = 0.72f), label = d.origin?.let { stringResource(originLabel(it)) })
+            Color.White.copy(alpha = 0.72f), label = d.origin?.let { originLabel(it).text() })
         if (d.state == DownloadState.INSTALLED) Box(Modifier.bloomIn(bloom, GATHER_HOLD_MS + 150)) {
             if (d.origin != null) RoundAction(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.ports_open_in_recomps), primary = true) { openOrigin(d, show) }
             else RoundAction(Icons.Filled.PlayArrow, stringResource(R.string.stores_play), primary = true) { if (d.key == EpicClient.DOWNLOAD_KEY) a.onEpicLauncher() else if (d.key == com.droiddeck.launcher.stores.battlenet.BattleNetClient.DOWNLOAD_KEY) a.onBattleNet() else launchStoreGame(d.store, d.id, s, a) }
@@ -332,7 +333,7 @@ private fun DownloadCard(d: DownloadEntry, s: FrontEndState, a: FrontEndActions)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(d.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (d.origin != null) SourceChip(d.origin.substringBefore(':'), small = true, label = stringResource(originLabel(d.origin))) else SourceChip(d.store.id, small = true)
+                    if (d.origin != null) SourceChip(d.origin.substringBefore(':'), small = true, label = originLabel(d.origin).text()) else SourceChip(d.store.id, small = true)
                     val where = listOfNotNull(d.location.takeIf { it.isNotBlank() }, d.diskBytes.takeIf { it > 0 }?.let { formatBytes(it) }).joinToString(" · ")
                     if (where.isNotEmpty()) Text(where, fontSize = 11.sp, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -577,7 +578,7 @@ internal fun openOrigin(d: DownloadEntry, show: (String) -> Unit) {
     show(com.droiddeck.launcher.plugins.PluginRegistry.downloadOwner(origin)?.let(com.droiddeck.launcher.plugins.PluginRoutes::entry) ?: origin.substringBefore(':'))
 }
 
-private fun originLabel(origin: String): Int {
-    com.droiddeck.launcher.plugins.PluginRegistry.provider(origin)?.let { return it.label }
-    return com.droiddeck.launcher.plugins.PluginRegistry.downloadOwner(origin)?.title ?: R.string.stores_tab_downloads
+private fun originLabel(origin: String): com.droiddeck.plugin.PluginText {
+    com.droiddeck.launcher.plugins.PluginRegistry.provider(origin)?.let { return it.title }
+    return com.droiddeck.launcher.plugins.PluginRegistry.downloadOwner(origin)?.title ?: com.droiddeck.plugin.PluginText.Resource(R.string.stores_tab_downloads)
 }

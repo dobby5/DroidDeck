@@ -64,8 +64,6 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Recomps | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, recomps |
 | Music | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, music |
 | Syncthing | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, syncthing |
-| Hello DroidDeck | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, example |
-| Name to greet | Settings › Plugins (`droiddeck://settings/plugins`) | hello, example, greeting |
 | Latest session logs | Settings › Developer (`droiddeck://settings/developer`) | logs, log, bug, report, crash, zip |
 | Session logs | Settings › Developer (`droiddeck://settings/developer`) | logs |
 | Game debug logs | Settings › Developer (`droiddeck://settings/developer`) | logs, wine, proton |
