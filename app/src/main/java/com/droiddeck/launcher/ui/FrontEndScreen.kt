@@ -11,6 +11,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
@@ -425,13 +426,47 @@ internal class FrontFocus {
     fun paneEntry(): FocusRequester {
         val id = last
         return when {
-            id == PRIMARY && primaryAttached > 0 -> primary
-            id != null && id != PRIMARY && (attached[id] ?: 0) > 0 -> items.getValue(id)
-            primaryAttached > 0 -> primary
+            id == PRIMARY && primaryAttached > 0 && live(primary) -> primary
+            id != null && id != PRIMARY && (attached[id] ?: 0) > 0 && items[id]?.let(::live) == true -> items.getValue(id)
+            primaryAttached > 0 && live(primary) -> primary
             else -> FocusRequester.Default
         }
     }
+
+    /** The rail entry of [key], or the default when that entry is not on screen. */
+    fun railEntry(key: String): FocusRequester = railFor(key).takeIf(::live) ?: FocusRequester.Default
+
+    // Focus entry rules run while a frame applies its changes, before the onDispose of removed nodes: only the node's own
+    // attach state says whether a requester can still take focus there.
+    private val nodes = HashMap<FocusRequester, Int>()
+    fun live(r: FocusRequester) = (nodes[r] ?: 0) > 0
+    fun attachedNode(r: FocusRequester, delta: Int) {
+        val n = (nodes[r] ?: 0) + delta
+        if (n > 0) nodes[r] = n else nodes.remove(r)
+    }
+
     companion object { const val PRIMARY = "\u0000primary" }
+}
+
+/** [Modifier.focusRequester] that also tells [ff] while the requester's node is attached. */
+internal fun Modifier.liveFocus(ff: FrontFocus, requester: FocusRequester): Modifier =
+    focusRequester(requester).then(LiveFocusElement(ff, requester))
+
+private data class LiveFocusElement(val ff: FrontFocus, val requester: FocusRequester) : ModifierNodeElement<LiveFocusNode>() {
+    override fun create() = LiveFocusNode(ff, requester)
+    override fun update(node: LiveFocusNode) {
+        if (node.isAttached) {
+            node.ff.attachedNode(node.requester, -1)
+            ff.attachedNode(requester, 1)
+        }
+        node.ff = ff
+        node.requester = requester
+    }
+}
+
+private class LiveFocusNode(var ff: FrontFocus, var requester: FocusRequester) : Modifier.Node() {
+    override fun onAttach() = ff.attachedNode(requester, 1)
+    override fun onDetach() = ff.attachedNode(requester, -1)
 }
 
 @Composable
@@ -459,7 +494,7 @@ internal fun Modifier.paneItem(id: String): Modifier {
         ff.attached[id] = (ff.attached[id] ?: 0) + 1
         onDispose { ff.attached[id] = (ff.attached[id] ?: 1) - 1 }
     }
-    return this.focusRequester(req).onFocusChanged { if (it.isFocused) ff.last = id }
+    return this.liveFocus(ff, req).onFocusChanged { if (it.isFocused) ff.last = id }
 }
 
 internal val LocalFrontFocus = staticCompositionLocalOf<FrontFocus?> { null }
@@ -859,14 +894,14 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
             .focusProperties {
                 enter = { frontFocus.paneEntry() }
                 exit = { direction ->
-                    if (bottomNavigation && direction == FocusDirection.Down) frontFocus.railFor(railSelection)
+                    if (bottomNavigation && direction == FocusDirection.Down) frontFocus.railEntry(railSelection)
                     else FocusRequester.Default
                 }
             }
             .focusGroup()
         val railFocus = Modifier
             .focusProperties {
-                enter = { frontFocus.railFor(railSelection) }
+                enter = { frontFocus.railEntry(railSelection) }
                 if (bottomNavigation) up = frontFocus.paneEntry()
             }
             .focusGroup()

@@ -1422,7 +1422,7 @@ internal fun Modifier.paneEntry(): Modifier {
         ff.primaryAttached++
         onDispose { ff.primaryAttached-- }
     }
-    return focusRequester(ff.primary)
+    return liveFocus(ff, ff.primary)
 }
 
 internal fun keepsXbox(filter: String, e: LibraryEntry): Boolean = when {

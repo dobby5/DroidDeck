@@ -235,7 +235,7 @@ internal fun PrimaryButton(
         modifier = modifier.then(track)
             .onGloballyPositioned { placed[0] = it }
             .heightIn(min = if (pillMode) 40.dp else if (compact) 44.dp else 48.dp)
-            .then(if (frontFocus != null) Modifier.focusRequester(frontFocus.primary).onFocusChanged { if (it.isFocused) frontFocus.last = FrontFocus.PRIMARY } else Modifier)
+            .then(if (frontFocus != null) Modifier.liveFocus(frontFocus, frontFocus.primary).onFocusChanged { if (it.isFocused) frontFocus.last = FrontFocus.PRIMARY } else Modifier)
             .graphicsLayer { alpha = if (LaunchOrigin.flooding === placed) 0f else 1f; scaleX = scale; scaleY = scale; shadowElevation = if (enabled) lift.dp.toPx() else 0f; shape = btnShape; clip = false; ambientShadowColor = pal.signal; spotShadowColor = pal.signal }
             .clip(btnShape)
             .background(if (enabled) Brush.linearGradient(listOf(colors.primary, pal.primary2)) else Brush.linearGradient(listOf(colors.surfaceVariant, colors.surfaceVariant)))
@@ -318,7 +318,7 @@ internal fun SplitPrimaryButton(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxHeight()
-                .then(if (frontFocus != null) Modifier.focusRequester(frontFocus.primary).onFocusChanged { if (it.isFocused) frontFocus.last = FrontFocus.PRIMARY }
+                .then(if (frontFocus != null) Modifier.liveFocus(frontFocus, frontFocus.primary).onFocusChanged { if (it.isFocused) frontFocus.last = FrontFocus.PRIMARY }
                     else Modifier.paneItem("btn:$text"))
                 .downToFirstTile()
                 .background(if (mainHot) partHot else Color.Transparent)
