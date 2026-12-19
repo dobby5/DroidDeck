@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import com.droiddeck.launcher.R
+import com.droiddeck.launcher.update.ApkSessions
 import com.droiddeck.launcher.update.SelfInstaller
 import java.io.File
 import java.io.IOException
@@ -233,48 +234,14 @@ object PortApk {
         }
     }
 
-    fun launch(context: Context, pkg: String): Boolean {
-        val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
-        return runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-    }
+    fun launch(context: Context, pkg: String): Boolean = ApkSessions.launch(context, pkg)
 
-    fun uninstall(context: Context, pkg: String) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
+    fun uninstall(context: Context, pkg: String) = ApkSessions.uninstall(context, pkg)
 
-    class Result(val status: Int, val message: String?)
-
-    private val results = ConcurrentHashMap<Int, Result>()
-
-    // Ends a session DroidDeck started and stopped waiting for; a late answer from it is then ignored. False when
-    // Android may still hold it open (it refused to abandon a session that still exists).
+    // Ends a session DroidDeck started and stopped waiting for; a late answer from it is then ignored.
     fun abandon(context: Context, session: Int): Boolean {
-        if (session < 0) return true
         sessions.remove(session)
-        results.remove(session)
-        val installer = context.packageManager.packageInstaller
-        return runCatching { installer.abandonSession(session) }.isSuccess ||
-            runCatching { installer.getSessionInfo(session) == null }.getOrDefault(false)
-    }
-    private val waiting = ConcurrentHashMap<Int, java.util.concurrent.CountDownLatch>()
-
-    /**
-     * Waits for Android's answer to [session] (the install prompt may be up meanwhile). Null when [stop] says to give
-     * up or Android hasn't answered within [timeoutMs].
-     */
-    fun awaitResult(session: Int, timeoutMs: Long, stop: () -> Boolean): Result? {
-        val latch = waiting.getOrPut(session) { java.util.concurrent.CountDownLatch(1) }
-        val until = System.currentTimeMillis() + timeoutMs
-        try {
-            while (System.currentTimeMillis() < until) {
-                results.remove(session)?.let { return it }
-                if (stop()) return null
-                latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-            }
-            return results.remove(session)
-        } finally {
-            waiting.remove(session)
-        }
+        return ApkSessions.abandon(context, session)
     }
 
     // Install results come to [PortInstallReceiver], declared in the manifest and not exported, through the
@@ -282,8 +249,8 @@ object PortApk {
     // package name it recorded.
     internal fun onStatus(context: Context, intent: Intent) {
         val app = context.applicationContext
-        val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val session = ApkSessions.session(intent)
+        val status = ApkSessions.status(intent)
         val pending = (if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) sessions[session] else sessions.remove(session)) ?: run {
             onChanged()
             return
@@ -291,9 +258,7 @@ object PortApk {
         val pkg = pending.pkg
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                    else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                confirm?.let { SelfInstaller.safeConfirmIntent(app, it) }?.let { runCatching { app.startActivity(it) } }
+                ApkSessions.confirm(app, intent)
                 return
             }
             PackageInstaller.STATUS_SUCCESS -> runCatching {
@@ -303,27 +268,12 @@ object PortApk {
                 pending.portRecord.writeText(pkg)
             }
             else -> {
-                val raw = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                val raw = ApkSessions.message(intent)
                 if (raw?.contains("NO_MATCHING_ABIS") == true) markIncompatible(app, pkg)
-                onFailed(pkg, failure(app, status, raw))
+                onFailed(pkg, ApkSessions.failure(app, status, raw))
             }
         }
-        results[session] = Result(status, if (status == PackageInstaller.STATUS_SUCCESS) null
-            else failure(app, status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))
-        waiting[session]?.countDown()
+        ApkSessions.finish(app, session, status, ApkSessions.message(intent))
         onChanged()
-    }
-
-    internal fun failure(context: Context, status: Int, message: String?): String = when {
-        message?.contains("NO_MATCHING_ABIS") == true || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-            context.getString(R.string.ports_apk_fail_cpu, Build.SUPPORTED_ABIS.joinToString(", "))
-        message?.contains("UPDATE_INCOMPATIBLE") == true || status == PackageInstaller.STATUS_FAILURE_CONFLICT ->
-            context.getString(R.string.ports_apk_fail_conflict)
-        message?.contains("VERSION_DOWNGRADE") == true -> context.getString(R.string.ports_apk_fail_downgrade)
-        status == PackageInstaller.STATUS_FAILURE_STORAGE -> context.getString(R.string.ports_apk_fail_storage)
-        status == PackageInstaller.STATUS_FAILURE_ABORTED -> context.getString(R.string.ports_apk_fail_cancelled)
-        status == PackageInstaller.STATUS_FAILURE_BLOCKED -> context.getString(R.string.ports_apk_fail_blocked)
-        status == PackageInstaller.STATUS_FAILURE_INVALID -> context.getString(R.string.ports_apk_fail_invalid)
-        else -> context.getString(R.string.ports_apk_fail_other, message ?: status.toString())
     }
 }

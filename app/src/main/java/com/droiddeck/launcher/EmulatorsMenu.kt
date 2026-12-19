@@ -18,13 +18,13 @@ import com.droiddeck.launcher.emulators.EmulatorReleases
 import com.droiddeck.launcher.emulators.RomFolders
 import com.droiddeck.launcher.emulators.RomPlatforms
 import com.droiddeck.launcher.frontend.Library
-import com.droiddeck.launcher.ports.PortApk
 import com.droiddeck.launcher.runtime.DesktopCatalog
 import com.droiddeck.launcher.session.OfflineMode
 import com.droiddeck.launcher.ui.EmulatorUpdatePrompt
 import com.droiddeck.launcher.ui.EmulatorsActions
 import com.droiddeck.launcher.ui.EmulatorsState
 import com.droiddeck.launcher.ui.romLaunchWith
+import com.droiddeck.launcher.update.ApkSessions
 
 /** The launcher's side of the emulators: ROM folders, update checks, installs and starting games. */
 internal class EmulatorsMenu(
@@ -61,7 +61,7 @@ internal class EmulatorsMenu(
         onCancelAndroid = { e -> AndroidEmulatorInstaller.cancel(activity, e.id) },
         onGooglePlay = { e -> e.android?.let { app -> AndroidEmulatorInstaller.openPlay(activity, app.play ?: app.packages.first()) } },
         onOpenAndroid = { e -> openAndroid(e) },
-        onUninstallAndroid = { e -> e.androidInstalled?.let { PortApk.uninstall(activity, it.pkg) } },
+        onUninstallAndroid = { e -> e.androidInstalled?.let { ApkSessions.uninstall(activity, it.pkg) } },
         onOpenLink = { url -> runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         versions = ::versions,
         onInstallContainer = installContainer,

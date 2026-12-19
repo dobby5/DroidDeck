@@ -14,6 +14,7 @@ import com.droiddeck.launcher.stores.StoresState
 import com.droiddeck.launcher.stores.download.DownloadEntry
 import com.droiddeck.launcher.stores.download.DownloadQueue
 import com.droiddeck.launcher.stores.download.DownloadStage
+import com.droiddeck.launcher.update.ApkSessions
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -406,7 +407,7 @@ object PortsState {
                         }
                         // The row stays open until Android answers: installed, refused or cancelled at its prompt.
                         handle.stage(DownloadStage.INSTALL, app.getString(R.string.ports_waiting_android))
-                        val result = PortApk.awaitResult(session, 15 * 60_000L) { stop.get() || handle.isCancelled }
+                        val result = ApkSessions.await(session, 15 * 60_000L) { stop.get() || handle.isCancelled }
                         // No answer (stopped or timed out): end Android's session too, so its prompt can't still install
                         // this port while the next update in a batch starts.
                         // If Android won't end it, its prompt may still be open: the rest of a batch waits for the player.

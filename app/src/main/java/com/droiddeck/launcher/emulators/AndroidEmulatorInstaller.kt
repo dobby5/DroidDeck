@@ -10,17 +10,15 @@ import android.os.Handler
 import android.os.Looper
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.core.Downloader
-import com.droiddeck.launcher.ports.PortApk
 import com.droiddeck.launcher.stores.Store
 import com.droiddeck.launcher.stores.StoresState
 import com.droiddeck.launcher.stores.download.DownloadEntry
 import com.droiddeck.launcher.stores.download.DownloadQueue
 import com.droiddeck.launcher.stores.download.DownloadStage
+import com.droiddeck.launcher.update.ApkSessions
 import com.droiddeck.launcher.update.SelfInstaller
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -33,11 +31,8 @@ object AndroidEmulatorInstaller {
     const val ORIGIN = "emulators"
 
     private class Pending(val appId: String, val pkg: String, val release: EmulatorReleases.Release, val pin: Boolean)
-    class Result(val status: Int, val message: String?)
 
     private val sessions = ConcurrentHashMap<Int, Pending>()
-    private val results = ConcurrentHashMap<Int, Result>()
-    private val waiting = ConcurrentHashMap<Int, CountDownLatch>()
     private val main = Handler(Looper.getMainLooper())
 
     @Volatile var onChanged: (() -> Unit)? = null
@@ -122,10 +117,10 @@ object AndroidEmulatorInstaller {
                     var session = -1
                     SelfInstaller.install(app, apk, pkg, ACTION_STATUS) { id -> sessions[id] = Pending(emulator.id, pkg, release, pin); session = id }
                     handle.stage(DownloadStage.INSTALL, app.getString(R.string.ports_waiting_android))
-                    val result = awaitResult(session, 15 * 60_000L) { stop.get() || handle.isCancelled }
+                    val result = ApkSessions.await(session, 15 * 60_000L) { stop.get() || handle.isCancelled }
                     if (result == null) {
-                        PortApk.abandon(app, session)
                         sessions.remove(session)
+                        ApkSessions.abandon(app, session)
                         if (stop.get() || handle.isCancelled) return null
                         throw IllegalStateException(app.getString(R.string.ports_no_answer))
                     }
@@ -142,30 +137,13 @@ object AndroidEmulatorInstaller {
             override fun cancel(deleteFiles: Boolean) { stop.set(true) }
         }
 
-    private fun awaitResult(session: Int, timeoutMs: Long, stop: () -> Boolean): Result? {
-        val latch = waiting.getOrPut(session) { CountDownLatch(1) }
-        val until = System.currentTimeMillis() + timeoutMs
-        try {
-            while (System.currentTimeMillis() < until) {
-                results.remove(session)?.let { return it }
-                if (stop()) return null
-                latch.await(500, TimeUnit.MILLISECONDS)
-            }
-            return results.remove(session)
-        } finally {
-            waiting.remove(session)
-        }
-    }
-
     internal fun onStatus(context: Context, intent: Intent) {
         val app = context.applicationContext
-        val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val session = ApkSessions.session(intent)
+        val status = ApkSessions.status(intent)
         val pending = (if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) sessions[session] else sessions.remove(session)) ?: return
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
-            confirm?.let { SelfInstaller.safeConfirmIntent(app, it) }?.let { runCatching { app.startActivity(it) } }
+            ApkSessions.confirm(app, intent)
             return
         }
         if (status == PackageInstaller.STATUS_SUCCESS) runCatching {
@@ -173,9 +151,7 @@ object AndroidEmulatorInstaller {
             AndroidEmulatorUpdates.setRecord(app, pending.pkg, pending.release, updated)
             AndroidEmulatorUpdates.setPinned(app, pending.appId, if (pending.pin) pending.release.version else null)
         }
-        results[session] = Result(status, if (status == PackageInstaller.STATUS_SUCCESS) null
-            else PortApk.failure(app, status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))
-        waiting[session]?.countDown()
+        ApkSessions.finish(app, session, status, ApkSessions.message(intent))
         main.post { onChanged?.invoke() }
     }
 }
