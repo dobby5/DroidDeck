@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -102,6 +103,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Date
+import com.droiddeck.launcher.ui.ExplorerBreadcrumbs
+import com.droiddeck.launcher.ui.ExplorerHome
+import com.droiddeck.launcher.ui.ExplorerPlace
+import com.droiddeck.launcher.ui.ExplorerView
+import com.droiddeck.launcher.ui.ExplorerViews
+import com.droiddeck.launcher.ui.explorerQuick
 
 private enum class FileManagerNavigation { EXIT, RETURN_TO_START, BACK, UP }
 
@@ -186,8 +193,11 @@ fun FileManagerScreen(
     var sortDesc by remember { mutableStateOf(browsePrefs.getBoolean("fmSortDesc", false)) }
     var showHidden by remember { mutableStateOf(browsePrefs.getBoolean("fmShowHidden", true)) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var gridView by remember { mutableStateOf(browsePrefs.getBoolean("fmGridView", true)) }
-    val showGrid = gridView
+    var view by remember {
+        mutableStateOf(ExplorerViews.get(context, "manager", if (browsePrefs.getBoolean("fmGridView", true)) ExplorerView.GRID else ExplorerView.LIST))
+    }
+    val showGrid = view != ExplorerView.LIST
+    var showHome by remember { mutableStateOf(initialDir == null && !pickMode) }
     var compactRows by remember { mutableStateOf(browsePrefs.getBoolean("fmCompactRows", false)) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<File?>(null) }
@@ -239,6 +249,7 @@ fun FileManagerScreen(
 
     fun openDrive(dir: File) {
         if (cancellingNavigation) return
+        showHome = false
         currentRoot = dir
         loadDirectory(dir)
     }
@@ -251,6 +262,7 @@ fun FileManagerScreen(
             return
         }
         showFavorites = false
+        showHome = false
         showSearch = false
         searchQuery = ""
         currentRoot = initialRoot
@@ -270,6 +282,7 @@ fun FileManagerScreen(
             FileManagerNavigation.RETURN_TO_START -> returnToStart()
             FileManagerNavigation.BACK -> {
                 if (showFavorites) showFavorites = false
+                else if (showHome) onExit?.invoke()
                 else {
                     while (history.isNotEmpty() && !history.last().first.isDirectory) history.removeAt(history.lastIndex)
                     val previous = history.lastOrNull()
@@ -279,13 +292,13 @@ fun FileManagerScreen(
                         currentRoot = previous.second
                         loadDirectory(previous.first, record = false)
                     } else if (canNavigateUp(currentDir, currentRoot)) currentDir.parentFile?.let { loadDirectory(it, record = false) }
-                    else onExit?.invoke()
+                    else showHome = true
                 }
             }
             FileManagerNavigation.UP -> {
                 if (showFavorites) showFavorites = false
                 else if (canNavigateUp(currentDir, currentRoot)) currentDir.parentFile?.let { loadDirectory(it) }
-                else onExit?.invoke()
+                else showHome = true
             }
         }
     }
@@ -295,7 +308,7 @@ fun FileManagerScreen(
         if (isOperationActive()) pendingNavigation = action else navigate(action)
     }
 
-    BackHandler(enabled = editingTarget == null && (operationActive || cancellingNavigation || showFavorites || currentDir != currentRoot || history.isNotEmpty())) {
+    BackHandler(enabled = editingTarget == null && (operationActive || cancellingNavigation || showFavorites || !showHome)) {
         requestNavigation(FileManagerNavigation.BACK)
     }
 
@@ -822,7 +835,7 @@ fun FileManagerScreen(
                     if (!compactToolbar) Spacer(Modifier.weight(1f))
                 } else {
                     Text(
-                        text = currentDir.name.ifBlank { currentDir.absolutePath },
+                        text = if (showHome || currentDir.absolutePath == currentRoot.absolutePath) "" else currentDir.name.ifBlank { currentDir.absolutePath },
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -878,10 +891,16 @@ fun FileManagerScreen(
                                 }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                             DropdownMenuItem(
-                                text = { Text(if (gridView) stringResource(R.string.fm_list_view) else stringResource(R.string.fm_grid_view)) },
+                                text = {
+                                    Text(stringResource(when (ExplorerViews.next(view)) {
+                                        ExplorerView.LIST -> R.string.explorer_view_list
+                                        ExplorerView.GRID -> R.string.explorer_view_grid
+                                        ExplorerView.LARGE -> R.string.explorer_view_large
+                                    }))
+                                },
                                 onClick = {
-                                    gridView = !gridView
-                                    browsePrefs.edit().putBoolean("fmGridView", gridView).apply()
+                                    view = ExplorerViews.next(view)
+                                    ExplorerViews.set(context, "manager", view)
                                     showSortMenu = false
                                 },
                                 modifier = Modifier.focusGlide(),
@@ -940,16 +959,20 @@ fun FileManagerScreen(
         if (!showFavorites) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             ) {
-                Text(
-                    text = elidePathStart(currentDir.absolutePath, 52),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    maxLines = 1,
+                val rootLabel = when {
+                    currentRoot.absolutePath == "/storage/emulated/0" -> stringResource(R.string.fm_drive_internal)
+                    linuxRoot != null && currentRoot.absolutePath == linuxRoot.absolutePath -> stringResource(R.string.fm_drive_linux)
+                    else -> drives.firstOrNull { it.dir.absolutePath == currentRoot.absolutePath }?.label ?: currentRoot.name.ifEmpty { currentRoot.path }
+                }
+                ExplorerBreadcrumbs(
+                    ExplorerPlace(currentRoot, rootLabel, Icons.Filled.Folder), if (showHome) null else currentDir,
+                    onHome = { showHome = true; showSearch = false; searchQuery = "" },
+                    onOpen = { dir -> showHome = false; loadDirectory(dir) },
                     modifier = Modifier.weight(1f),
                 )
-                if (freeSpace > 0) {
+                if (freeSpace > 0 && !showHome) {
                     Text(
                         stringResource(R.string.fm_free_space, FileOps.formatBytes(context, freeSpace)),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1114,8 +1137,10 @@ fun FileManagerScreen(
         }
         val quickItems = buildList {
             File("/storage/emulated/0/Download").takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_downloads), Icons.Filled.Download, it, stringResource(R.string.fm_rail_downloads_short))) }
-            SessionPrefs.romsDir(context).takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
-                ?.let { add(locItem(stringResource(R.string.fm_rail_roms), Icons.Filled.SportsEsports, it)) }
+            val romFolders = com.droiddeck.launcher.emulators.RomFolders.list(context).filter { it.reachable }
+            romFolders.forEach { f ->
+                add(locItem(if (romFolders.size == 1) stringResource(R.string.fm_rail_roms) else f.name, Icons.Filled.SportsEsports, f.file))
+            }
             com.droiddeck.launcher.runtime.LinuxRuntime.logDir(context).takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_session_logs), Icons.Filled.Description, it)) }
             File("/storage/emulated/0/Pictures").takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_pictures), Icons.Filled.Image, it)) }
         }
@@ -1132,7 +1157,19 @@ fun FileManagerScreen(
                 CollapsibleRail(state = fmRailState, title = stringResource(R.string.fm_rail_title), sections = locationSections, outlinedItems = true)
             }
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-        if (showFavorites) {
+        if (showHome && !showFavorites) {
+            val homeStorage = remember(storageTick) {
+                buildList {
+                    add(ExplorerPlace(File("/storage/emulated/0"), context.getString(R.string.fm_drive_internal), Icons.Filled.Smartphone))
+                    drives.filter { it.removable && it.readable }.forEach { add(ExplorerPlace(it.dir, it.label, Icons.Filled.SdStorage)) }
+                    linuxRoot?.let { add(ExplorerPlace(it, context.getString(R.string.fm_drive_linux), Icons.Filled.Terminal)) }
+                }
+            }
+            val homeQuick = remember(storageTick) { explorerQuick(context) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                ExplorerHome(homeStorage, homeQuick, null) { dir -> history.clear(); openDrive(dir) }
+            }
+        } else if (showFavorites) {
             FavoritesList(
                 currentDir = currentDir,
                 favTick = favTick,
@@ -1162,7 +1199,7 @@ fun FileManagerScreen(
 
             if (showGrid && entries.isNotEmpty()) {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 104.dp),
+                    columns = GridCells.Adaptive(minSize = if (view == ExplorerView.LARGE) 156.dp else 104.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(8.dp),
                 ) {
@@ -1175,6 +1212,8 @@ fun FileManagerScreen(
                         }
                         FileGridTile(
                             file = file,
+                            large = view == ExplorerView.LARGE,
+                            menu = !pickMode,
                             selectionMode = selectionMode,
                             selected = file.absolutePath in selectedPaths,
                             onLongPress = {

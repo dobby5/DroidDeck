@@ -1,0 +1,64 @@
+name: Switch titles index
+run-name: rebuild the Switch titles index from titledb
+
+on:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: switch-titles
+  cancel-in-progress: true
+
+jobs:
+  index:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      # check_authorship.py refuses commits and pull requests by github-actions, so a person commits the new index.
+      - name: Rebuild the index
+        id: build
+        run: |
+          set -euo pipefail
+          asset=app/src/main/assets/switch-titles.tsv.gz
+          header() { python3 -c 'import gzip, sys; print(gzip.open(sys.argv[1], "rt", encoding="utf-8").readline().strip())' "$1"; }
+          old=$(header "$asset")
+          python3 tools/switch-titles/build_index.py --out "$RUNNER_TEMP/switch-titles.tsv.gz"
+          new=$(header "$RUNNER_TEMP/switch-titles.tsv.gz")
+          old_ref=$(awk '{print $3}' <<<"$old")
+          new_ref=$(awk '{print $3}' <<<"$new")
+          echo "ref=$new_ref" >> "$GITHUB_OUTPUT"
+          if [ "$old_ref" = "$new_ref" ]; then
+            echo "The Switch titles index is current (titledb ${new_ref::12})." >> "$GITHUB_STEP_SUMMARY"
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "changed=1" >> "$GITHUB_OUTPUT"
+          echo "::warning::titledb moved from ${old_ref::12} to ${new_ref::12}: commit the new Switch titles index"
+          {
+            echo "### Switch titles index is out of date"
+            echo
+            echo "- in the app: \`$old\`"
+            echo "- titledb now: \`$new\`"
+            echo
+            echo "Download the \`switch-titles\` artifact into \`$asset\`, or run:"
+            echo
+            echo '```'
+            echo "python3 tools/switch-titles/build_index.py --ref $new_ref"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - if: steps.build.outputs.changed == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: switch-titles
+          path: ${{ runner.temp }}/switch-titles.tsv.gz
+          retention-days: 14

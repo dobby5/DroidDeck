@@ -322,6 +322,7 @@ private fun PassTriggerMotion(host: android.view.View) {
 fun AnchoredMenu(
     open: Boolean, onDismiss: () -> Unit, title: String? = null, note: String? = null,
     compact: Boolean = false, minWidth: androidx.compose.ui.unit.Dp = 120.dp,
+    width: androidx.compose.ui.unit.Dp? = null, maxHeight: androidx.compose.ui.unit.Dp? = null,
     content: @Composable ColumnScope.(FocusRequester) -> Unit,
 ) {
     val state = remember { MutableTransitionState(false) }
@@ -372,11 +373,15 @@ fun AnchoredMenu(
             exit = fadeOut(Motion.tw(140)) + scaleOut(Motion.tw(140), targetScale = 0.96f, transformOrigin = TransformOrigin(if (compact) 0f else 1f, 0f)),
             label = "menu",
         ) {
-            val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.86f).dp
+            val tallest = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.86f).dp.let { if (maxHeight != null) minOf(it, maxHeight) else it }
             Column(
                 modifier = Modifier
-                    .then(if (compact) Modifier.widthIn(min = minWidth, max = 260.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.widthIn(min = 220.dp, max = 340.dp))
-                    .heightIn(max = maxHeight)
+                    .then(when {
+                        width != null -> Modifier.width(minOf(width, (configuration.screenWidthDp - 24).dp))
+                        compact -> Modifier.widthIn(min = minWidth, max = 260.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                        else -> Modifier.widthIn(min = 220.dp, max = 340.dp)
+                    })
+                    .heightIn(max = tallest)
                     .shadow(24.dp, RowShape, ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(RowShape)
                     .background(pal.surfaceVariant.copy(alpha = 0.95f))

@@ -18,41 +18,57 @@ object CoverArt {
     private const val INDEX_TTL_MS = 14L * 24 * 3600 * 1000
     private const val MAX_PER_PASS = 40
 
-    private val collections = mapOf(
-        "rpcs3" to listOf("Sony_-_PlayStation_3"),
-        "armsx2" to listOf("Sony_-_PlayStation_2"),
-        "duckstation" to listOf("Sony_-_PlayStation"),
-        "ppsspp" to listOf("Sony_-_PlayStation_Portable"),
-        "dolphin" to listOf("Nintendo_-_GameCube", "Nintendo_-_Wii"),
-        "melonds" to listOf("Nintendo_-_Nintendo_DS"),
-        "cemu" to listOf("Nintendo_-_Wii_U"),
-    )
+    private fun collections(rom: Library.Rom): List<String> =
+        com.droiddeck.launcher.emulators.RomPlatforms.byId(rom.platform)?.thumbnails.orEmpty()
 
     private fun root(context: Context) = File(context.filesDir, "covers")
 
     private fun keyOf(rom: Library.Rom): String =
-        rom.hostPath.name.replace(Regex("[^A-Za-z0-9._() -]"), "_").take(150)
+        (if (rom.isFile) rom.hostPath.name else "droidplay-${rom.titleId}").replace(Regex("[^A-Za-z0-9._() -]"), "_").take(150)
 
-    private fun coverFile(context: Context, rom: Library.Rom) = File(root(context), "${rom.emulatorId}/${keyOf(rom)}.img")
-    private fun missFile(context: Context, rom: Library.Rom) = File(root(context), "${rom.emulatorId}/${keyOf(rom)}.miss")
+    private fun coverFile(context: Context, rom: Library.Rom) = File(root(context), "${rom.platform ?: rom.emulatorId}/${keyOf(rom)}.img")
+    private fun legacyFile(context: Context, rom: Library.Rom) = File(root(context), "${rom.emulatorId}/${keyOf(rom)}.img")
+    private fun missFile(context: Context, rom: Library.Rom) = File(root(context), "${rom.platform ?: rom.emulatorId}/${keyOf(rom)}.miss")
 
     fun cached(context: Context, rom: Library.Rom): File? = coverFile(context, rom).takeIf { it.isFile && it.length() > 0 }
+        ?: legacyFile(context, rom).takeIf { rom.emulatorId.isNotEmpty() && it.isFile && it.length() > 0 }
+
+    private fun switchArt(context: Context, rom: Library.Rom): String? =
+        rom.artUrl ?: com.droiddeck.launcher.emulators.SwitchTitles.title(context, rom.titleId)?.iconUrl
 
     private fun wanted(context: Context, rom: Library.Rom): Boolean {
-        if (rom.art != null || cached(context, rom) != null || rom.emulatorId !in collections) return false
+        if (rom.art != null || cached(context, rom) != null) return false
+        if (collections(rom).isEmpty() && rom.platform != "ps2" && rom.titleId == null && rom.artUrl == null) return false
         val miss = missFile(context, rom)
-        return !(miss.isFile && System.currentTimeMillis() - miss.lastModified() < MISS_RETRY_MS)
+        if (!miss.isFile) return true
+        if (byTitleId(rom)) {
+            val noted = runCatching { miss.readText() }.getOrDefault("")
+            if (!noted.startsWith("http") && noted != titleIndexMark(context)) return true
+        }
+        return System.currentTimeMillis() - miss.lastModified() >= MISS_RETRY_MS
     }
+
+    private fun byTitleId(rom: Library.Rom) = rom.titleId != null && rom.artUrl == null
+
+    /** A title the bundled index lacked is looked up again once a new index ships. */
+    private fun titleIndexMark(context: Context) = "titledb " + com.droiddeck.launcher.emulators.SwitchTitles.indexHeader(context).orEmpty()
 
     fun fetchMissing(context: Context, roms: List<Library.Rom>): Boolean {
         var found = false
         var tries = 0
-        for (rom in roms) {
+        for (rom in roms.distinctBy { it.id }) {
             if (!wanted(context, rom)) continue
             if (++tries > MAX_PER_PASS) break
             val target = coverFile(context, rom)
-            if (rom.emulatorId == "rpcs3" && try { copyPs3Icon(rom.hostPath, target) } catch (e: Exception) { false }) {
+            if (rom.platform == "ps3" && rom.isFile && try { copyPs3Icon(rom.hostPath, target) } catch (e: Exception) { false }) {
                 Log.i(TAG, "${rom.name}: ICON0.PNG from the disc")
+                missFile(context, rom).delete()
+                found = true
+                continue
+            }
+            if (rom.isFile && rom.hostPath.extension.equals("nup", ignoreCase = true) &&
+                com.droiddeck.launcher.emulators.NupFile.icon(rom.hostPath)?.let { runCatching { writeImage(it, target) }.getOrDefault(false) } == true) {
+                Log.i(TAG, "${rom.name}: icon from the NUP")
                 missFile(context, rom).delete()
                 found = true
                 continue
@@ -63,7 +79,7 @@ object CoverArt {
                 missFile(context, rom).delete()
                 found = true
             } else {
-                runCatching { missFile(context, rom).apply { parentFile?.mkdirs(); writeText(url ?: "") } }
+                runCatching { missFile(context, rom).apply { parentFile?.mkdirs(); writeText(url ?: if (byTitleId(rom)) titleIndexMark(context) else "") } }
                     .onFailure { Log.w(TAG, "${rom.name}: miss marker not written: $it") }
             }
         }
@@ -71,20 +87,46 @@ object CoverArt {
     }
 
     private fun findUrl(context: Context, rom: Library.Rom): String? {
+        if (rom.titleId != null || rom.artUrl != null) return switchArt(context, rom) ?: nintendoArt(rom.platform, rom.name)
         val name = rom.hostPath.nameWithoutExtension.removeSuffix(".dec")
-        for (collection in collections.getValue(rom.emulatorId)) {
+        for (collection in collections(rom)) {
             val exact = thumbnailUrl(collection, name)
             if (exists(exact)) return exact
             nearest(name, names(context, collection))?.let { return thumbnailUrl(collection, it) }
         }
-        return when (rom.emulatorId) {
-            "armsx2" -> ps2Serial(rom.hostPath)?.let { "https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/$it.jpg" }
-            "dolphin" -> nintendoDiscId(rom.hostPath)?.let { id ->
+        return when (rom.platform) {
+            "ps2" -> ps2Serial(rom.hostPath)?.let { "https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/$it.jpg" }
+            "gc", "wii" -> nintendoDiscId(rom.hostPath)?.let { id ->
                 val region = when (id.getOrNull(3)) { 'P' -> "EN"; 'J' -> "JA"; 'K' -> "KO"; else -> "US" }
                 "https://art.gametdb.com/wii/cover/$region/$id.png"
             }
             else -> null
         }?.takeIf { exists(it) }
+    }
+
+    private const val NINTENDO_SEARCH = "https://searching.nintendo-europe.com/en/select"
+
+    internal fun nintendoQuery(platform: String?, name: String): String? {
+        val words = name.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        if (words.isEmpty() || words.matches(Regex("(?i)[0-9a-f]{16}"))) return null
+        val system = if (platform == "switch2") "nintendoswitch2" else "nintendoswitch_*"
+        fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+        return "$NINTENDO_SEARCH?q=${enc(words)}&fq=${enc("type:GAME AND system_type:$system")}&rows=10&wt=json&fl=title,image_url_sq_s"
+    }
+
+    /** The square image of the release in Nintendo's search answer [json] whose title is [name]. */
+    internal fun nintendoMatch(json: String, name: String): String? {
+        val docs = JSONObject(json).optJSONObject("response")?.optJSONArray("docs") ?: return null
+        val want = com.droiddeck.launcher.emulators.SwitchTitles.nameKey(name).ifEmpty { return null }
+        return (0 until docs.length()).map { docs.getJSONObject(it) }
+            .firstOrNull { com.droiddeck.launcher.emulators.SwitchTitles.nameKey(it.optString("title")) == want }
+            ?.optString("image_url_sq_s")?.takeIf { it.startsWith("https://") }
+    }
+
+    /** Nintendo's own catalogue, for Switch and Switch 2 games titledb has no art for. */
+    private fun nintendoArt(platform: String?, name: String): String? {
+        val url = nintendoQuery(platform, name) ?: return null
+        return nintendoMatch(get(url)?.takeIf { it.isNotEmpty() } ?: return null, name)
     }
 
     private fun thumbName(title: String) = title.replace(Regex("[&*/:`<>?\\\\|\"]"), "_")
@@ -168,9 +210,13 @@ object CoverArt {
 
     private fun copyPs3Icon(file: File, target: File): Boolean {
         val png = isoFile(file, "PS3_GAME/ICON0.PNG", 4 * 1024 * 1024) ?: return false
+        return writeImage(png, target)
+    }
+
+    private fun writeImage(image: ByteArray, target: File): Boolean {
         target.parentFile?.mkdirs()
         val tmp = File(target.path + ".part")
-        tmp.writeBytes(png)
+        tmp.writeBytes(image)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(tmp.path, bounds)
         return if (bounds.outWidth > 0 && tmp.renameTo(target)) true else { tmp.delete(); false }

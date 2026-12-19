@@ -43,14 +43,53 @@ object Library {
     const val SOURCE_STEAM = "steam"
     const val SOURCE_COLLECTION = "collection"
 
-    class Rom(val name: String, val hostPath: File, val guestPath: String, val emulatorId: String, val art: File? = null)
-    class Emulator(val id: String, val name: String, val system: String, val program: String, val installed: Boolean, val games: List<Rom>) {
-        val systemRes: Int get() = if (id == "retroarch") R.string.content_system_many else 0
+    class Rom(
+        val name: String, val hostPath: File, val guestPath: String, val emulatorId: String, val art: File? = null,
+        val platform: String? = null,
+        /** The ROM folder that holds it. */
+        val folder: String? = null,
+        val titleId: String? = null,
+        val addons: List<com.droiddeck.launcher.emulators.SwitchAddons.Addon> = emptyList(),
+        /** Only this emulator can start it: a DroidPlay port, or a game RPCS3 installed to its own drive. */
+        val owner: String? = null,
+        val artUrl: String? = null,
+    ) {
+        /** Stable across scans, for favourites and the library's keys. */
+        val id: String by lazy {
+            val source = if (owner == "droidplay" && titleId != null) "droidplay:$titleId" else hostPath.absolutePath
+            java.security.MessageDigest.getInstance("SHA-1").digest(source.toByteArray())
+                .take(8).joinToString("") { "%02x".format(it) }
+        }
+        val isFile: Boolean get() = owner != "droidplay"
+
+        fun with(emulatorId: String = this.emulatorId, art: File? = this.art, addons: List<com.droiddeck.launcher.emulators.SwitchAddons.Addon> = this.addons) =
+            Rom(name, hostPath, guestPath, emulatorId, art, platform, folder, titleId, addons, owner, artUrl)
+    }
+
+    class Emulator(
+        val id: String, val name: String, val system: String, val program: String, val installed: Boolean, val games: List<Rom>,
+        val containerPlatforms: Set<String> = emptySet(),
+        val android: com.droiddeck.launcher.emulators.AndroidEmulators.App? = null,
+        val androidInstalled: com.droiddeck.launcher.emulators.AndroidEmulators.Installed? = null,
+        val androidUpdate: com.droiddeck.launcher.emulators.EmulatorReleases.Release? = null,
+        val containerUpdate: String? = null,
+    ) {
+        val systemRes: Int get() = if (id == "retroarch" || android?.frontend == true) R.string.content_system_many else 0
         val iconRes: Int get() = when (id) {
             "rpcs3" -> R.drawable.emu_rpcs3; "armsx2" -> R.drawable.emu_pcsx2; "dolphin" -> R.drawable.emu_dolphin
             "duckstation" -> R.drawable.emu_duckstation; "melonds" -> R.drawable.emu_melonds; "cemu" -> R.drawable.emu_cemu
-            "ppsspp" -> R.drawable.emu_ppsspp; else -> R.drawable.emu_retroarch
+            "ppsspp" -> R.drawable.emu_ppsspp; "retroarch" -> R.drawable.emu_retroarch; else -> R.drawable.emu_generic
         }
+        /** Whether it has a drawable of its own; others show their app icon or the catalog's logo. */
+        val ownIcon: Boolean get() = iconRes != R.drawable.emu_generic
+        val iconUrl: String? get() = android?.icon
+        val hasContainer: Boolean get() = program.isNotEmpty()
+        val anyInstalled: Boolean get() = installed || androidInstalled != null
+        val platforms: Set<String> get() = containerPlatforms + android?.platforms.orEmpty().filter { it != "*" }
+
+        fun runsInContainer(rom: Rom): Boolean = hasContainer && rom.platform in containerPlatforms && rom.owner.let { it == null || it == id }
+        fun runsOnAndroid(rom: Rom): Boolean = android != null && rom.owner.let { it == null || it == id } &&
+            (rom.owner == id || (android.bundled == null && android.accepts(rom.platform, rom.hostPath.extension)))
     }
 
     private val NOT_GAMES = setOf(
@@ -331,25 +370,28 @@ object Library {
             ?: entries.firstOrNull { it.isFile && STEAM_ICON.matches(it.name) }
     }
 
-    private class Spec(val id: String, val name: String, val system: String, val program: String, val folders: List<String>, val exts: Set<String>, val atPanel: Boolean = false)
+    private class Spec(val id: String, val name: String, val system: String, val program: String, val platforms: Set<String>, val atPanel: Boolean = false)
     private val specs = listOf(
-        Spec("rpcs3", "RPCS3", "PS3", "/opt/appimages/rpcs3.AppImage", listOf("ps3"), setOf("iso")),
-        Spec("armsx2", "ARMSX2", "PS2", "/opt/appimages/armsx2.AppImage", listOf("ps2"), setOf("iso", "chd", "cso", "gz")),
-        Spec("dolphin", "Dolphin", "GameCube / Wii", "/opt/appimages/dolphin.AppImage", listOf("gc", "gamecube", "wii"), setOf("iso", "rvz", "gcz", "wbfs", "ciso")),
-        Spec("duckstation", "DuckStation", "PS1", "/opt/appimages/duckstation.AppImage", listOf("ps1", "psx"), setOf("cue", "chd", "pbp", "iso", "bin", "img", "ecm", "m3u")),
-        Spec("melonds", "melonDS", "DS", "/opt/appimages/melonds.AppImage", listOf("ds", "nds"), setOf("nds", "dsi"), atPanel = true),
-        Spec("cemu", "Cemu", "Wii U", "/opt/appimages/cemu.AppImage", listOf("wiiu", "wii u"), setOf("wua", "wud", "wux", "rpx")),
-        Spec("ppsspp", "PPSSPP", "PSP", "/usr/local/bin/PPSSPPSDL", listOf("psp"), setOf("iso", "cso", "pbp", "chd")),
-        Spec("retroarch", "RetroArch", "many systems", "/usr/bin/retroarch", emptyList(), emptySet()),
+        Spec("rpcs3", "RPCS3", "PS3", "/opt/appimages/rpcs3.AppImage", setOf("ps3")),
+        Spec("armsx2", "ARMSX2", "PS2", "/opt/appimages/armsx2.AppImage", setOf("ps2")),
+        Spec("dolphin", "Dolphin", "GameCube / Wii", "/opt/appimages/dolphin.AppImage", setOf("gc", "wii")),
+        Spec("duckstation", "DuckStation", "PS1", "/opt/appimages/duckstation.AppImage", setOf("psx")),
+        Spec("melonds", "melonDS", "DS", "/opt/appimages/melonds.AppImage", setOf("nds"), atPanel = true),
+        Spec("cemu", "Cemu", "Wii U", "/opt/appimages/cemu.AppImage", setOf("wiiu")),
+        Spec("ppsspp", "PPSSPP", "PSP", "/usr/local/bin/PPSSPPSDL", setOf("psp")),
+        Spec("retroarch", "RetroArch", "many systems", "/usr/bin/retroarch", emptySet()),
+        Spec("eden", "Eden", "Switch", "/opt/appimages/eden.AppImage", setOf("switch")),
+        Spec("flycast", "Flycast", "Dreamcast", "/opt/appimages/flycast.AppImage", setOf("dreamcast")),
+        Spec("azahar", "Azahar", "3DS", "/opt/appimages/azahar.AppImage", setOf("n3ds"), atPanel = true),
     )
-    private fun displayTitle(name: String): String =
-        name.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").trim().ifEmpty { name }
-
-    private val systemFolders: Set<String> by lazy { specs.flatMap { it.folders }.toSet() }
     private val installedIds = mapOf(
         "rpcs3" to "rpcs3", "armsx2" to "armsx2", "dolphin" to "dolphin", "duckstation" to "duckstation",
         "melonds" to "melonds", "cemu" to "cemu", "ppsspp" to "emulators", "retroarch" to "emulators",
+        "eden" to "eden", "flycast" to "flycast", "azahar" to "azahar",
     )
+
+    /** The emulators that run in the Linux session, by id. */
+    val containerIds: List<String> get() = specs.map { it.id }
 
     fun nameForProgram(program: String?): String? =
         if (program == com.droiddeck.launcher.runtime.FlatpakManager.LAUNCHER || program == com.droiddeck.launcher.runtime.AppImageManager.LAUNCHER ||
@@ -364,57 +406,96 @@ object Library {
 
     fun packageId(emulatorId: String): String? = installedIds[emulatorId]
 
-    fun emulators(context: Context, installedPackage: (String) -> Boolean): List<Emulator> {
-        val romsRoot = SessionPrefs.romsDir(context).takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
-        return specs.map { spec ->
-            val games = ArrayList<Rom>()
-            if (romsRoot != null && spec.exts.isNotEmpty()) {
-                val systemDirs = romsRoot.listFiles { f -> f.isDirectory && f.name.lowercase() in spec.folders }.orEmpty().toList()
-                val dirs = LinkedHashSet<File>()
-                for (top in systemDirs) top.walkTopDown().maxDepth(3).onEnter { it.name.lowercase() !in firmwareFolders }
-                    .filter { it.isDirectory }.forEach { dirs.add(it) }
-                dirs.add(romsRoot)
-                romsRoot.listFiles { f -> f.isDirectory && f.name.lowercase() !in systemFolders }?.forEach { dirs.add(it) }
-                for (dir in dirs) {
-                    if (spec.id == "rpcs3" && File(dir, "PS3_GAME").isDirectory) {
-                        val rel = dir.relativeTo(romsRoot).path
-                        games.add(Rom(displayTitle(dir.name), dir, "/root/ROMs/$rel", spec.id,
-                            art = File(dir, "PS3_GAME/ICON0.PNG").takeIf { it.isFile }))
-                        continue
-                    }
-                    val files = dir.listFiles()?.sortedBy { it.name.lowercase() }.orEmpty()
-                    val parts = files.filter { it.isFile && it.extension.lowercase() in sheetExts }.flatMap(::sheetParts).toSet()
-                    files.forEach { f ->
-                        val ext = f.extension.lowercase()
-                        if (f.isFile && ext in spec.exts && f.name.lowercase() !in parts &&
-                            !(ext == "bin" && File(dir, f.nameWithoutExtension + ".cue").isFile)) {
-                            val rel = f.relativeTo(romsRoot).path
-                            games.add(Rom(displayTitle(f.nameWithoutExtension.removeSuffix(".dec")), f, "/root/ROMs/$rel", spec.id))
-                        }
-                    }
-                }
+    /** Every ROM in the ROM folders, once, with its platform; Switch updates and DLC are put with their game. */
+    fun scanRoms(context: Context, folders: List<com.droiddeck.launcher.emulators.RomFolders.Folder> =
+        com.droiddeck.launcher.emulators.RomFolders.list(context)): List<Rom> {
+        val found = com.droiddeck.launcher.emulators.RomScan.scan(folders)
+        val switchIds = setOf("switch", "switch2")
+        val roms = found.map { f ->
+            val title = com.droiddeck.launcher.emulators.RomScan.displayTitle(
+                if (f.directory) f.file.name else f.file.nameWithoutExtension.removeSuffix(".dec"))
+            val switch = f.platform.id in switchIds
+            val nup = if (switch && !f.directory && f.file.extension.equals("nup", ignoreCase = true))
+                com.droiddeck.launcher.emulators.NupFile.packages(f.file) else emptyList()
+            val packed = com.droiddeck.launcher.emulators.NupFile.base(nup)
+            val titleId = if (!switch) null else packed?.titleId ?: com.droiddeck.launcher.emulators.SwitchTitles.titleId(f.file)
+                ?: com.droiddeck.launcher.emulators.SwitchTitles.idForName(context, if (f.directory) f.file.name else f.file.nameWithoutExtension)
+            val listed = titleId?.let { com.droiddeck.launcher.emulators.SwitchTitles.title(context, it)?.name } ?: packed?.name
+            val base = titleId?.let(com.droiddeck.launcher.emulators.SwitchTitles::kind) == com.droiddeck.launcher.emulators.SwitchTitles.Kind.BASE
+            val name = listed?.takeIf { base || title.isBlank() || title.matches(Regex("(?i)[0-9a-f]{16}")) } ?: title
+            val included = nup.filter { it !== packed && it.kind != com.droiddeck.launcher.emulators.SwitchTitles.Kind.BASE }.map {
+                com.droiddeck.launcher.emulators.SwitchAddons.Addon(f.file, it.titleId, it.kind, it.version, it.name.orEmpty())
             }
-            if (spec.id == "rpcs3") games.addAll(rpcs3Installed(context))
-            val withArt = games.map { g -> if (g.art != null) g else CoverArt.cached(context, g)?.let { Rom(g.name, g.hostPath, g.guestPath, g.emulatorId, it) } ?: g }
-            Emulator(spec.id, spec.name, spec.system, spec.program, installedPackage(installedIds.getValue(spec.id)), withArt)
+            Rom(name, f.file, f.guestPath, "", art = if (f.directory) File(f.file, "PS3_GAME/ICON0.PNG").takeIf { it.isFile } else null,
+                platform = if (switch) com.droiddeck.launcher.emulators.SwitchTitles.platformOf(titleId, f.platform.id) else f.platform.id,
+                folder = f.folder.path, titleId = titleId, addons = included)
+        }
+        val (switch, rest) = roms.partition { it.platform in switchIds }
+        val split = com.droiddeck.launcher.emulators.SwitchAddons.split(switch, { it.hostPath }, { it.titleId }, { it.name })
+        return rest + split.games.map { g -> split.addons[g]?.let { g.with(addons = g.addons + it) } ?: g }
+    }
+
+    private fun droidPlayRoms(context: Context, app: com.droiddeck.launcher.emulators.AndroidEmulators.App,
+                              installed: com.droiddeck.launcher.emulators.AndroidEmulators.Installed): List<Rom> {
+        val apk = runCatching { File(context.packageManager.getApplicationInfo(installed.pkg, 0).sourceDir) }.getOrNull() ?: return emptyList()
+        return com.droiddeck.launcher.emulators.DroidPlayPorts.titleIds(context, installed.pkg, app.bundled ?: "libdmhost_").map { id ->
+            val title = com.droiddeck.launcher.emulators.SwitchTitles.title(context, id)
+            Rom(title?.name ?: id, apk, "", app.id, platform = com.droiddeck.launcher.emulators.SwitchTitles.platformOf(id, "switch"),
+                titleId = id, owner = app.id, artUrl = title?.iconUrl)
         }
     }
 
-    private val firmwareFolders = setOf("bios", "firmware")
-    private val sheetExts = setOf("cue", "gdi", "m3u")
+    fun emulators(
+        context: Context,
+        desktop: List<com.droiddeck.launcher.runtime.DesktopCatalog.Entry>? = null,
+        installedPackage: (String) -> Boolean,
+    ): List<Emulator> {
+        val apps = com.droiddeck.launcher.emulators.AndroidEmulators.catalog(context)
+        val onDevice = apps.associate { it.id to com.droiddeck.launcher.emulators.AndroidEmulators.installed(context, it) }
+        val roms = scanRoms(context).toMutableList()
+        roms += rpcs3Installed(context)
+        for (app in apps) {
+            val installed = onDevice[app.id] ?: continue
+            if (app.bundled != null) roms += droidPlayRoms(context, app, installed)
+        }
+        val withArt = roms.map { g -> if (g.art != null) g else CoverArt.cached(context, g)?.let { g.with(art = it) } ?: g }
+        val ids = (specs.map { it.id } + apps.map { it.id }).distinct()
+        val packages = desktop ?: runCatching { com.droiddeck.launcher.runtime.DesktopCatalog.bundled(context) }.getOrDefault(emptyList())
+        return ids.map { id ->
+            val spec = specs.firstOrNull { it.id == id }
+            val app = apps.firstOrNull { it.id == id }
+            val installed = onDevice[id]
+            val shell = Emulator(id, spec?.name ?: app!!.name, spec?.system ?: app!!.platforms.joinToString(" / ") {
+                com.droiddeck.launcher.emulators.RomPlatforms.byId(it)?.short ?: it },
+                spec?.program.orEmpty(), spec != null && installedPackage(installedIds.getValue(id)), emptyList(),
+                spec?.platforms.orEmpty(), app, installed)
+            val games = withArt.filter { shell.runsInContainer(it) || shell.runsOnAndroid(it) }.map { it.with(emulatorId = id) }
+            val containerUpdate = if (spec != null && shell.installed) {
+                packages.firstOrNull { it.id == installedIds[id] }?.let { com.droiddeck.launcher.emulators.ContainerEmulatorUpdates.available(context, it) }
+            } else null
+            Emulator(shell.id, shell.name, shell.system, shell.program, shell.installed, games, shell.containerPlatforms, app, installed,
+                app?.let { com.droiddeck.launcher.emulators.AndroidEmulatorUpdates.available(context, it, installed) }, containerUpdate)
+        }
+    }
 
-    private fun sheetParts(sheet: File): List<String> = runCatching {
-        if (sheet.length() > 64 * 1024) return emptyList()
-        sheet.readLines().mapNotNull { line ->
-            val t = line.trim()
-            when (sheet.extension.lowercase()) {
-                "cue" -> Regex("^FILE\\s+\"([^\"]+)\"", RegexOption.IGNORE_CASE).find(t)?.groupValues?.get(1)
-                    ?: Regex("^FILE\\s+(\\S+)", RegexOption.IGNORE_CASE).find(t)?.groupValues?.get(1)
-                "gdi" -> Regex("\"([^\"]+)\"").find(t)?.groupValues?.get(1) ?: t.split(Regex("\\s+")).getOrNull(4)
-                else -> t.takeIf { it.isNotEmpty() && !it.startsWith("#") }
-            }
-        }.map { File(it.replace('\\', '/')).name.lowercase() }
-    }.getOrDefault(emptyList())
+    /** Each ROM once, given to the emulator that starts it: the player's choice for its platform, else the first installed one. */
+    fun libraryRoms(context: Context, emulators: List<Emulator>): List<Rom> {
+        val seen = LinkedHashMap<String, Rom>()
+        for (e in emulators) for (g in e.games) seen.putIfAbsent(g.id, g)
+        return seen.values.map { rom -> preferredEmulator(context, emulators, rom)?.let { rom.with(emulatorId = it.id) } ?: rom }
+    }
+
+    fun emulatorsFor(emulators: List<Emulator>, rom: Rom): List<Emulator> =
+        emulators.filter { e -> e.games.any { it.id == rom.id } }
+
+    fun preferredEmulator(context: Context, emulators: List<Emulator>, rom: Rom): Emulator? {
+        val able = emulatorsFor(emulators, rom)
+        rom.owner?.let { owner -> return able.firstOrNull { it.id == owner } }
+        val chosen = rom.platform?.let { com.droiddeck.launcher.emulators.EmulatorChoices.platformEmulator(context, it) }
+        return able.firstOrNull { it.id == chosen }
+            ?: able.firstOrNull { it.anyInstalled && it.android?.frontend != true }
+            ?: able.firstOrNull { it.android?.frontend != true } ?: able.firstOrNull()
+    }
 
     private fun rpcs3Installed(context: Context): List<Rom> {
         val hdd = File(LinuxRuntime.rootDir(context), "root/.config/rpcs3/dev_hdd0/game")
@@ -426,7 +507,7 @@ object Library {
             if (fields["CATEGORY"]?.let { it == "HG" || it == "DG" || it == "GD" } == false) return@mapNotNull null
             val title = fields["TITLE"]?.trim()?.takeIf { it.isNotEmpty() } ?: dir.name
             Rom(title, eboot, "/root/.config/rpcs3/dev_hdd0/game/${dir.name}/USRDIR/EBOOT.BIN", "rpcs3",
-                art = File(dir, "ICON0.PNG").takeIf { it.isFile })
+                art = File(dir, "ICON0.PNG").takeIf { it.isFile }, platform = "ps3", owner = "rpcs3")
         } ?: emptyList()
     }
 
@@ -471,6 +552,8 @@ object Library {
         )
         "cemu" -> listOf("-f", "-g", guestPath)
         "melonds" -> listOf("-f", guestPath)
+        "eden" -> listOf("-f", "-g", guestPath)
+        "azahar" -> listOf("-f", guestPath)
         else -> listOf(guestPath)
     }
 }

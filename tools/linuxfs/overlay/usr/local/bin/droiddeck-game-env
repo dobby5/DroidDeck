@@ -1183,6 +1183,34 @@ def render_path_defaults(command, env):
     return "Spintires: DXVK tiler heuristics off on Adreno 722"
 
 
+def installed_locales(run=subprocess.run):
+    try:
+        out = run(["locale", "-a"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def locale_key(name):
+    base, _, codeset = name.partition(".")
+    return base.lower(), codeset.lower().replace("-", "")
+
+
+def game_locale(env, available=None):
+    """A Windows game runs in the device's language (DD_GAME_LANG) when the guest has that locale.
+    A language the player set for the game themselves stays."""
+    wanted = env.get("DD_GAME_LANG", "").strip()
+    if not wanted or wanted.split(".")[0] in ("C", "POSIX"):
+        return None
+    if env.get("LC_ALL") or (env.get("LANG") or "C.UTF-8").split(".")[0] not in ("C", "POSIX"):
+        return None
+    names = installed_locales() if available is None else available
+    if not any(locale_key(name) == locale_key(wanted) for name in names):
+        return "game language %s is not installed in the guest; the game keeps %s" % (wanted, env.get("LANG") or "C.UTF-8")
+    env["LANG"] = wanted
+    return "game language " + wanted
+
+
 def bridge_feature_level(env):
     if env.get("DD_VKBRIDGE") != "1" or env.get("VKD3D_FEATURE_LEVEL") not in ("12_1", "12_2"):
         return None
@@ -2626,6 +2654,10 @@ def main():
     note = render_path_defaults(command, env) if app_id else None
     if note:
         print("droiddeck-game-env: " + note, file=sys.stderr)
+    if app_id and len(command) > 1 and command[1] == "waitforexitandrun":
+        note = game_locale(env)
+        if note:
+            print("droiddeck-game-env: " + note, file=sys.stderr)
     note = bridge_feature_level(env)
     if note:
         print("droiddeck-game-env: " + note, file=sys.stderr)

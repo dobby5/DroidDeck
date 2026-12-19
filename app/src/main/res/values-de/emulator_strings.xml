@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="roms_provider_title">DroidDeck-ROMs</string>
+    <string name="emu_job_apk">%1$s %2$s (Android-App)</string>
+
+    <string name="library_manage_stores">Bibliothek verwalten</string>
+    <string name="setup_tab_emulators">Emulatoren</string>
+    <string name="library_emulators">Emulatoren</string>
+    <string name="library_display_by_platform">Nach Plattform gruppieren</string>
+    <string name="library_display_source_badges">Quellen-Badges anzeigen</string>
+
+    <string name="emu_roms_title">ROM-Ordner</string>
+    <string name="emu_roms_none">Noch kein ROM-Ordner</string>
+    <string name="emu_roms_none_hint">Alle Emulatoren suchen ihre Spiele in diesen Ordnern.</string>
+    <string name="emu_roms_guest">In DroidDeck: %1$s</string>
+    <string name="emu_roms_unreachable">Nicht erreichbar. Prüfe den Speicher oder die Ordnerberechtigung.</string>
+    <string name="emu_roms_up">Nach oben</string>
+    <string name="emu_roms_down">Nach unten</string>
+    <string name="emu_roms_remove">Ordner entfernen</string>
+    <string name="emu_roms_add">ROM-Ordner hinzufügen</string>
+    <string name="emu_roms_add_hint">Unterordner mit Systemnamen (snes, psx, switch …) helfen, Spiele zuzuordnen.</string>
+    <plurals name="emu_folder_count">
+        <item quantity="one">%1$d ROM-Ordner</item>
+        <item quantity="other">%1$d ROM-Ordner</item>
+    </plurals>
+
+    <string name="emu_updates_title">Emulator-Updates</string>
+    <string name="emu_updates_interval">Nach Updates suchen</string>
+    <string name="emu_updates_interval_hint">Für Android-Emulatoren, die DroidDeck selbst herunterlädt. Google Play aktualisiert seine eigenen.</string>
+    <string name="emu_interval_start">Bei jedem Start</string>
+    <string name="emu_interval_daily">Täglich</string>
+    <string name="emu_interval_weekly">Wöchentlich</string>
+    <string name="emu_interval_never">Nie</string>
+    <string name="emu_updates_check">Letzte Update-Suche</string>
+    <string name="emu_updates_check_now">Jetzt prüfen</string>
+    <string name="emu_updates_never_checked">Noch nicht geprüft</string>
+    <string name="emu_updates_found">Updates für %1$d Emulatoren gefunden</string>
+    <string name="emu_updates_none">Alle Emulatoren sind aktuell</string>
+
+    <string name="emu_prompt_title">%1$s aktualisieren?</string>
+    <string name="emu_prompt_text">Version %2$s ist erschienen. Installiert ist %1$s.</string>
+    <string name="emu_prompt_update">Jetzt aktualisieren</string>
+    <string name="emu_prompt_skip">Version überspringen</string>
+    <string name="emu_prompt_later">Später erinnern</string>
+
+    <string name="emu_versions">Version wählen</string>
+    <string name="emu_versions_title">Versionen von %1$s</string>
+    <string name="emu_versions_android_note">Die gewählte Version bleibt installiert: DroidDeck bietet keine Updates an, bis du sie hier wieder einschaltest. Android installiert keine ältere Version über eine neuere; deinstalliere die App zuerst, um zurückzugehen.</string>
+    <string name="emu_versions_container_note">Die gewählte Version bleibt installiert: DroidDeck bietet keine Updates an, bis du sie hier wieder einschaltest.</string>
+    <string name="emu_versions_none">Keine weiteren Versionen mit veröffentlichter Prüfsumme.</string>
+    <string name="emu_versions_prerelease">Vorabversion</string>
+    <string name="emu_versions_installed">installiert</string>
+    <string name="emu_pinned">Auf Version %1$s festgelegt. Es werden keine Updates angeboten.</string>
+    <string name="emu_resume_updates">Updates wieder einschalten</string>
+
+    <string name="emu_section_container">In DroidDeck (Linux)</string>
+    <string name="emu_section_android">Android-App</string>
+    <string name="emu_open_droiddeck">In DroidDeck öffnen</string>
+    <string name="emu_open_android">Android-App öffnen</string>
+    <string name="emu_start_options">Startmöglichkeiten</string>
+    <string name="emu_installed">Installiert</string>
+    <string name="emu_installed_version">Installiert: %1$s</string>
+    <string name="emu_update_to">Auf %1$s aktualisieren</string>
+    <string name="emu_update_available">Update %1$s verfügbar</string>
+    <string name="emu_get_play">Google Play (empfohlen)</string>
+    <string name="emu_get_direct">Direkt herunterladen</string>
+    <string name="emu_project_page">Projektseite</string>
+    <string name="emu_uninstall">Deinstallieren</string>
+    <string name="emu_from_play">Über Google Play installiert, das sie aktuell hält.</string>
+    <string name="emu_from_other">Von %1$s installiert. DroidDeck kann sie trotzdem aktualisieren.</string>
+    <string name="emu_foreign_key">Von %1$s installiert und mit einem Schlüssel signiert, den das Projekt nicht verwendet. DroidDeck aktualisiert sie nicht.</string>
+    <string name="emu_source_unknown">einer anderen Quelle</string>
+    <string name="emu_badge_update">Update</string>
+    <string name="emu_badge_android">Android</string>
+    <string name="emu_no_games">Keine Spiele für %1$s in den ROM-Ordnern.</string>
+    <string name="emu_bundled_none">In dieser App wurden keine mitgelieferten Ports gefunden.</string>
+    <string name="emu_install_refused">%1$s wurde nicht installiert: %2$s</string>
+    <string name="emu_no_release">Kein Download für %1$s gefunden.</string>
+    <string name="emu_open_failed">%1$s konnte nicht geöffnet werden.</string>
+
+    <string name="rom_tab_info">Info</string>
+    <string name="rom_tab_addons">Updates &amp; DLC</string>
+    <string name="rom_platform_unknown">Sonstige</string>
+    <string name="rom_no_emulator">Kein Emulator startet dieses Spiel.</string>
+    <string name="rom_go_to">Zu %1$s</string>
+    <string name="rom_emulator">Emulator</string>
+    <string name="rom_launch_with">Starten mit</string>
+    <string name="rom_with_droiddeck">DroidDeck</string>
+    <string name="rom_with_android">Android-App</string>
+    <string name="rom_fact_platform">Plattform</string>
+    <string name="rom_fact_emulator">Emulator</string>
+    <string name="rom_fact_launch">Startart</string>
+    <string name="rom_fact_title_id">Titel-ID</string>
+    <string name="rom_fact_file">Datei</string>
+    <string name="rom_fact_size">Größe</string>
+    <string name="rom_fact_folder">Ordner</string>
+    <string name="rom_launch_container">In der Linux-Sitzung von DroidDeck</string>
+    <string name="rom_launch_uri">In der Android-App, mit Zugriff auf die Datei</string>
+    <string name="rom_launch_path">In der Android-App, über den Dateipfad</string>
+    <string name="rom_launch_id_file">In der Android-App, über ihre ID-Datei</string>
+    <string name="rom_launch_title_id">In der Android-App, über die Titel-ID</string>
+    <string name="rom_launch_deep_link">In der Android-App, über einen Link</string>
+    <string name="rom_launch_open_app">Öffnet die Android-App; dort das Spiel wählen</string>
+    <string name="rom_launch_none">Installiere zuerst den Emulator</string>
+    <string name="rom_update_version">Update v%1$s</string>
+    <string name="rom_addon_update">Update</string>
+    <string name="rom_addon_dlc">DLC</string>
+    <string name="rom_dlc_count">%1$d DLC</string>
+</resources>

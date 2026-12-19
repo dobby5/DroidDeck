@@ -17,34 +17,72 @@ object DesktopCatalog {
     const val PROTON_SEED_ID = "proton-arm64"
     const val APPIMAGE_EXEC = "/usr/local/bin/droiddeck-appimage-exec"
 
+    /**
+     * A package. One with [github] and [asset] names no fixed build: it installs the newest release of that
+     * repository whose asset has a published SHA-256.
+     */
     class Entry(
         val id: String, val name: String, val tier: Int, val version: String, val kind: String,
         val url: String, val sha256: String, val size: Long, val notes: String,
         val icon: String, val category: String,
-    )
+        val github: String = "", val asset: String = "", val prerelease: Boolean = false,
+    ) {
+        val fromRelease: Boolean get() = github.isNotEmpty() && asset.isNotEmpty()
+
+        fun withRelease(release: com.droiddeck.launcher.emulators.EmulatorReleases.Release) = Entry(
+            id, name, tier, release.version, kind, release.url, release.sha256.orEmpty(), release.size, notes, icon, category,
+            github, asset, prerelease,
+        )
+    }
+
+    const val BUNDLED_ASSET = "desktop-emulators.json"
 
     fun fetch(url: String = CATALOG_URL, cancelled: java.util.function.BooleanSupplier? = null): List<Entry>? {
         val body = Downloader.downloadString(url, cancelled) ?: return null
         return try {
-            val json = JSONObject(body)
-            val arr = json.getJSONArray("packages")
             val pageSize = try {
                 android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE).toString()
             } catch (e: Exception) { "4096" }
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                val file = o.optJSONObject("pages")?.optJSONObject(pageSize) ?: o
-                Entry(
-                    o.getString("id"), o.getString("name"), o.optInt("tier", 1), o.optString("version", ""),
-                    o.optString("kind", "tar"), file.getString("url"), file.optString("sha256", ""),
-                    file.optLong("size", 0L), o.optString("notes", ""),
-                    o.optString("icon", "applications-games"), o.optString("category", "Game"),
-                )
-            }
+            parse(body, pageSize)
         } catch (e: Exception) {
             Log.w(TAG, "catalog: $e"); null
         }
     }
+
+    internal fun parse(body: String, pageSize: String = "4096"): List<Entry> {
+        val arr = JSONObject(body).getJSONArray("packages")
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val file = o.optJSONObject("pages")?.optJSONObject(pageSize) ?: o
+            Entry(
+                o.getString("id"), o.getString("name"), o.optInt("tier", 1), o.optString("version", ""),
+                o.optString("kind", "tar"), file.optString("url", ""), file.optString("sha256", ""),
+                file.optLong("size", 0L), o.optString("notes", ""),
+                o.optString("icon", "applications-games"), o.optString("category", "Game"),
+                o.optString("github", ""), o.optString("asset", ""), o.optBoolean("prerelease", false),
+            )
+        }.filter { it.url.isNotEmpty() || it.fromRelease }
+    }
+
+    /** The emulators DroidDeck itself lists, for those the online catalog doesn't carry. */
+    fun bundled(context: Context): List<Entry> = runCatching {
+        parse(context.assets.open(BUNDLED_ASSET).bufferedReader().use { it.readText() })
+    }.onFailure { Log.w(TAG, "bundled catalog: $it") }.getOrDefault(emptyList())
+
+    fun withBundled(remote: List<Entry>?, bundled: List<Entry>): List<Entry>? =
+        remote?.let { r -> r + bundled.filter { b -> r.none { it.id == b.id } } }
+
+    fun releaseSource(entry: Entry) = com.droiddeck.launcher.emulators.EmulatorReleases.github(entry.github, entry.asset, entry.prerelease)
+
+    /** Releases of a GitHub package that publish the asset's SHA-256, newest first. */
+    fun releases(entry: Entry, fetch: (String) -> String? = { Downloader.downloadString(it) }): List<com.droiddeck.launcher.emulators.EmulatorReleases.Release> =
+        if (!entry.fromRelease) emptyList()
+        else com.droiddeck.launcher.emulators.EmulatorReleases.versions(releaseSource(entry), fetch).filter { it.sha256 != null }
+
+    /** [entry] with a build to install: its own, or for a GitHub package the newest release with a published SHA-256. */
+    fun resolve(entry: Entry): Entry? =
+        if (entry.url.isNotEmpty() && entry.sha256.isNotEmpty()) entry
+        else releases(entry).firstOrNull()?.let(entry::withRelease)
 
     private fun marker(context: Context, id: String) = File(LinuxRuntime.rootDir(context), ".droiddeck-pkg-$id")
 
@@ -94,11 +132,13 @@ object DesktopCatalog {
         .put("id", e.id).put("name", e.name).put("tier", e.tier).put("version", e.version).put("kind", e.kind)
         .put("url", e.url).put("sha256", e.sha256).put("size", e.size).put("notes", e.notes)
         .put("icon", e.icon).put("category", e.category)
+        .put("github", e.github).put("asset", e.asset).put("prerelease", e.prerelease)
 
     internal fun entryFrom(o: JSONObject) = Entry(
         o.getString("id"), o.getString("name"), o.optInt("tier", 1), o.getString("version"), o.getString("kind"),
         o.getString("url"), o.getString("sha256"), o.optLong("size", 0L), o.optString("notes", ""),
         o.optString("icon", "applications-games"), o.optString("category", "Game"),
+        o.optString("github", ""), o.optString("asset", ""), o.optBoolean("prerelease", false),
     )
 
     private fun downloaded(file: File, entry: Entry): Boolean =

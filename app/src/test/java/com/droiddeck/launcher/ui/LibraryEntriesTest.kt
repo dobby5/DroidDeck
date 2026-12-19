@@ -113,6 +113,18 @@ class LibraryEntriesTest {
         assertEquals(listOf("b", "d", "a", "c"), installedFirst(entries).map { it.key })
     }
 
+    @Test fun groupedByPlatformPcGamesComeFirstThenTheRomPlatformsInTheirOrder() {
+        fun rom(name: String, platform: String) =
+            romEntries(listOf(Library.Rom(name, java.io.File("/roms/$name"), "/root/ROMs/$name", "", platform = platform))).single()
+        val cloud = LibraryEntry("cloud", "xbox", "Cloud", Library.SteamGame(-20, "Cloud", null, Library.XBOX_CLOUD, source = "xbox"), null, false)
+        val entries = listOf(
+            rom("Zelda", "switch"), LibraryEntry("tf2", "steam", "TF2", null, null, true), rom("Aladdin", "snes"),
+            cloud, rom("Mario", "switch"), LibraryEntry("gog", "gog", "GOG", null, null, true),
+        )
+        assertEquals(listOf("pc", "pc", "cloud", "snes", "switch", "switch"), byPlatform(entries).map(::platformOf))
+        assertEquals(listOf("TF2", "GOG", "Cloud", "Aladdin", "Zelda", "Mario"), byPlatform(entries).map { it.title })
+    }
+
     @Test fun librarySourcesFollowTheConfiguredStoreOrderWithSteamFirstAndAddedLast() {
         val entries = listOf("added", "gog", "steam", "epic", "xbox").map { LibraryEntry(it, it, it, null, null, true) }
         assertEquals(listOf("steam", "xbox", "epic", "gog", "added"), librarySources(entries, listOf("xbox", "epic", "gog")))
@@ -132,9 +144,10 @@ class LibraryEntriesTest {
     }
 
     @Test fun placesRoundTripThroughTheirOrder() {
-        val order = listOf("epic", "steam", "favorites", LIBRARY_HIDDEN, "gog", "xbox", "added")
+        val order = listOf("epic", "steam", "favorites", LIBRARY_HIDDEN, "gog", "xbox", "added", LIBRARY_EMULATORS)
         assertEquals(order, placeLibraryTabs(listOf("epic", "gog", "xbox"), libraryPlacesOf(order)))
-        assertEquals(listOf("favorites", "steam", "epic", "gog", "added", LIBRARY_HIDDEN), placeLibraryTabs(listOf("epic", "gog"), emptyList()))
+        assertEquals(listOf("favorites", "steam", "epic", "gog", "added", LIBRARY_EMULATORS, LIBRARY_HIDDEN), placeLibraryTabs(listOf("epic", "gog"), emptyList()))
+        assertEquals(listOf("favorites", "steam", "epic", LIBRARY_EMULATORS, "gog", "added", LIBRARY_HIDDEN), placeLibraryTabs(listOf("epic", "gog"), listOf(LIBRARY_EMULATORS to "epic")))
     }
 
     @Test fun librarySourcesIgnoreUnknownAndDuplicateOrderEntriesAndAppendNewStores() {

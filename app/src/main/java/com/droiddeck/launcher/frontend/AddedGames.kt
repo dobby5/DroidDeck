@@ -68,9 +68,9 @@ object AddedGames {
             if (path == dir) return root.guest
             if (path.startsWith("$dir/")) return root.guest + "/" + path.removePrefix("$dir/")
         }
-        SessionPrefs.romsDir(context).takeIf { it.isNotEmpty() }?.let { roms ->
-            if (path.startsWith("$roms/")) return "/root/ROMs/" + path.removePrefix("$roms/")
-        }
+        val romFolders = com.droiddeck.launcher.emulators.RomFolders.list(context)
+        com.droiddeck.launcher.emulators.RomFolders.owner(romFolders, host)?.takeIf { path != it.path }
+            ?.let { return com.droiddeck.launcher.emulators.RomFolders.guestPath(romFolders, host) }
         StoreInstallRoot.externalGuestPath(context, host)?.let { return it }
         for (lib in SteamLibraries.list(context)) {
             if (path == lib.path) return lib.guest

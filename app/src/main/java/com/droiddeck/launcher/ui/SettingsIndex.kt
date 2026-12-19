@@ -12,6 +12,7 @@ internal enum class SettingsSection(val key: String, @StringRes val title: Int) 
     CONTROLLER("controller", R.string.setup_tab_controller),
     GLASSES("glasses", R.string.setup_tab_glasses),
     LAUNCHER("launcher", R.string.setup_tab_launcher),
+    EMULATORS("emulators", R.string.setup_tab_emulators),
     DEVELOPER("developer", R.string.setup_tab_diagnostics);
 
     companion object {
@@ -145,6 +146,10 @@ internal object SettingsIndex {
         s(SettingsSection.LAUNCHER, R.string.mode_sgdb_key, "artwork", "steamgriddb"),
         s(SettingsSection.LAUNCHER, R.string.setup_download_source, "mirror", "china"),
         s(SettingsSection.LAUNCHER, R.string.setup_download_proxy),
+
+        s(SettingsSection.EMULATORS, R.string.emu_roms_title, "roms", "folder", "games", "retroarch"),
+        s(SettingsSection.EMULATORS, R.string.emu_updates_interval, "update", "emulator", "android"),
+        s(SettingsSection.EMULATORS, R.string.emu_updates_check, "update", "emulator", "android"),
 
         s(SettingsSection.DEVELOPER, R.string.setup_latest_logs, "logs", "log", "bug", "report", "crash", "zip"),
         s(SettingsSection.DEVELOPER, R.string.setup_logs, "logs"),

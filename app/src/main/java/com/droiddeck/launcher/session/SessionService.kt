@@ -1269,6 +1269,7 @@ class SessionService : Service() {
         } else {
             guest.add("LANG=C.UTF-8")
         }
+        guest.add("DD_GAME_LANG=" + DesktopLocale.lang(com.droiddeck.launcher.core.AppLanguage.system(this)))
         guest.add("DD_STEAM_LANGUAGE=" + SteamLanguage.forLocale(
             com.droiddeck.launcher.core.AppLanguage.effective(this),
             com.droiddeck.launcher.core.AppLanguage.system(this).country,
@@ -1701,13 +1702,14 @@ class SessionService : Service() {
             }
         }
         binds.addAll(com.droiddeck.launcher.runtime.UserApps.binds(this))
-        val roms = SessionPrefs.romsDir(this).takeIf { it.isNotEmpty() }?.let { File(it) }
-        if (roms != null && roms.isDirectory && roms.canRead()) {
-            File(home, "ROMs").mkdirs()
-            binds.add(roms.path + ":/root/ROMs")
-            Log.i(TAG, "roms: $roms -> /root/ROMs")
-        } else if (roms != null) {
-            Log.w(TAG, "roms: $roms is not a readable folder; /root/ROMs not offered this session")
+        for (roms in com.droiddeck.launcher.emulators.RomFolders.list(this)) {
+            if (roms.reachable) {
+                File(LinuxRuntime.rootDir(this), roms.guest.removePrefix("/")).mkdirs()
+                binds.add(roms.path + ":" + roms.guest)
+                Log.i(TAG, "roms: ${roms.path} -> ${roms.guest}")
+            } else {
+                Log.w(TAG, "roms: ${roms.path} is not a readable folder; ${roms.guest} not offered this session")
+            }
         }
         val libraries = ArrayList<Pair<String, String>>()
         if (storageDiagnosticLibrary != null && library != null) libraries.add(SecondaryLibrary.CARD_GUESTS[0] to library.label)

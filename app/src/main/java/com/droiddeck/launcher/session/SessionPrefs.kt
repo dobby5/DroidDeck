@@ -407,6 +407,18 @@ object SessionPrefs {
         prefs(context).edit().putBoolean("libraryShowRatings", show).apply()
     }
 
+    fun libraryGroupByPlatform(context: Context): Boolean = prefs(context).getBoolean("libraryGroupByPlatform", false)
+
+    fun setLibraryGroupByPlatform(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("libraryGroupByPlatform", on).apply()
+    }
+
+    fun librarySourceBadges(context: Context): Boolean = prefs(context).getBoolean("librarySourceBadges", true)
+
+    fun setLibrarySourceBadges(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("librarySourceBadges", on).apply()
+    }
+
     fun libraryShowHidden(context: Context): Boolean = prefs(context).getBoolean("libraryShowHidden", false)
 
     fun setLibraryShowHidden(context: Context, show: Boolean) {

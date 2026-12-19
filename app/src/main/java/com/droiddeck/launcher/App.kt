@@ -8,7 +8,11 @@ import com.droiddeck.launcher.session.EnhancedSessionLogShare
 import com.droiddeck.launcher.session.GpuClockPin
 import com.droiddeck.launcher.session.UpscaleNpuPrepService
 
-class App : Application() {
+class App : Application(), coil.ImageLoaderFactory {
+    // Emulator logos in the catalog are SVG as often as PNG.
+    override fun newImageLoader(): coil.ImageLoader =
+        coil.ImageLoader.Builder(this).components { add(coil.decode.SvgDecoder.Factory()) }.build()
+
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(com.droiddeck.launcher.core.AppLanguage.wrap(base))
         val process = if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName() else packageName

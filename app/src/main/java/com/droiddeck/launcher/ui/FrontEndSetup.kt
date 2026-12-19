@@ -99,6 +99,7 @@ private val PERFORMANCE_TAB = SettingsSection.PERFORMANCE.ordinal
 private val CONTROLLER_TAB = SettingsSection.CONTROLLER.ordinal
 private val GLASSES_TAB = SettingsSection.GLASSES.ordinal
 private val LAUNCHER_TAB = SettingsSection.LAUNCHER.ordinal
+private val EMULATORS_TAB = SettingsSection.EMULATORS.ordinal
 private val DEVELOPER_TAB = SettingsSection.DEVELOPER.ordinal
 
 internal object SetupTabs {
@@ -729,6 +730,7 @@ internal fun SetupPanel(
                             } else Column { device(); look(); art(); download() }
                         }
                     }
+                    EMULATORS_TAB -> EmulatorSettings(s, a, host)
                     DEVELOPER_TAB -> {
                         var manageLogs by rememberSaveable { mutableStateOf(false) }
                         SettingsGroup(stringResource(R.string.dev_tools_title)) {

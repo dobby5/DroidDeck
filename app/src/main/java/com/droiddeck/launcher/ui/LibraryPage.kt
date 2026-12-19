@@ -141,6 +141,7 @@ import androidx.compose.runtime.setValue
 internal class LibraryEntry(
     val key: String, val source: String, val title: String,
     val game: Library.SteamGame?, val item: CatalogItem?, val installed: Boolean,
+    val rom: Library.Rom? = null,
 ) {
     val storeKey: String? get() = item?.key ?: game?.storeId?.let { "${game.source}:$it" }
     /** A Steam game keeps the key it has once the Steam client lists it, so favoriting it before the install carries over. */
@@ -218,12 +219,28 @@ internal object LibraryDisplay {
         private set
     var ratings by mutableStateOf(false)
         private set
+    var byPlatform by mutableStateOf(false)
+        private set
+    var sourceBadges by mutableStateOf(true)
+        private set
 
     fun load(context: android.content.Context) {
         level = SessionPrefs.libraryCardLevel(context).coerceIn(0, scales.lastIndex)
         title = SessionPrefs.libraryShowTitle(context)
         size = SessionPrefs.libraryShowSize(context)
         ratings = SessionPrefs.libraryShowRatings(context)
+        byPlatform = SessionPrefs.libraryGroupByPlatform(context)
+        sourceBadges = SessionPrefs.librarySourceBadges(context)
+    }
+
+    fun toggleByPlatform(context: android.content.Context) {
+        byPlatform = !byPlatform
+        SessionPrefs.setLibraryGroupByPlatform(context, byPlatform)
+    }
+
+    fun toggleSourceBadges(context: android.content.Context) {
+        sourceBadges = !sourceBadges
+        SessionPrefs.setLibrarySourceBadges(context, sourceBadges)
     }
 
     fun step(context: android.content.Context, by: Int) {
@@ -366,8 +383,9 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
         if (soundMode) s.soundtracks.map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) } +
             (if (s.soundtracks.isEmpty() && savedSnapshot.favorites.isEmpty() && savedSnapshot.collections.isEmpty()) emptyList() else SoundtrackCollections.games(ctx, favoritesLabel, skipEmptyFavorites = true))
                 .map { LibraryEntry("sound:${it.appId}", it.source, it.name, it, null, true) }
-        else libraryEntries(s.steamGames + cloudRows + if (s.soundtracksEnabled) emptyList() else s.soundtracks.filter { it.library != Library.ADDED }, owned, installedStore)
-            .let { rows -> if (preview == LibraryPreview.NOTHING_INSTALLED) rows.map { LibraryEntry(it.key, it.source, it.title, it.game, it.item, false) } else rows }
+        else (libraryEntries(s.steamGames + cloudRows + if (s.soundtracksEnabled) emptyList() else s.soundtracks.filter { it.library != Library.ADDED }, owned, installedStore)
+            .let { rows -> if (preview == LibraryPreview.NOTHING_INSTALLED) rows.map { LibraryEntry(it.key, it.source, it.title, it.game, it.item, false) } else rows } +
+            if (s.shortcutPicker) emptyList() else romEntries(s.emu.roms))
     }
     var addingSoundtrack by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { XboxLibraryFilter.load(ctx) }
@@ -511,8 +529,10 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
     var stable by remember { mutableStateOf(emptyList<LibraryEntry>()) }
     val ordered = if (sortPending) retainOrder(candidates, stable) { it.key } else sorted
     SideEffect { if (!sortPending) stable = sorted }
+    val grouped = !soundMode && (source == LIBRARY_EMULATORS || source == LIBRARY_ALL) && LibraryDisplay.byPlatform
     val visible = installedFirst(ordered).let { list ->
-        if (soundMode && source == Library.SOURCE_COLLECTION) list.sortedBy { if (it.game?.appId == SoundtrackCollections.FAVORITES_ID) 0 else 1 } else list
+        if (soundMode && source == Library.SOURCE_COLLECTION) list.sortedBy { if (it.game?.appId == SoundtrackCollections.FAVORITES_ID) 0 else 1 }
+        else if (grouped) list.partition { it.installed }.let { (on, off) -> byPlatform(on) + byPlatform(off) } else list
     }
     val split = visible.count { it.installed }.takeIf { it in 1 until visible.size } ?: 0
 
@@ -580,7 +600,7 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
         wrap = { key, content -> StoreTheme(GameRef.parse(key).let { r -> r.store ?: r.game(s.steamGames)?.source?.let { Store.byId(it) } }) { content() } },
         grid = {
             StoreTheme(Store.byId(source)) { LibraryGrid(
-                s, a, grid, visible, split, visible.size, sources, source, sortPending, syncing,
+                s, a, grid, visible, split, visible.size, sources, source, sortPending, syncing, grouped = grouped,
                 showUninstalled = listUninstalled.takeIf { !s.shortcutPicker },onShowUninstalled = setShowUninstalled,
                 hiddenUninstalled = hiddenUninstalled,
                 onSource = { LibraryView.source = it },
@@ -613,6 +633,7 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
         },
     ) { key ->
         if (soundMode || (!s.soundtracksEnabled && s.soundtracks.any { GameRef.key(it) == key })) SoundtrackDetail(key, s, a, lead, backLabel, onBack = back)
+        else if (key.startsWith(ROM_KEY)) RomDetail(key.removePrefix(ROM_KEY), s, a, lead, backLabel, onBack = back, onSelect = onSelect)
         else GameDetail(key, s, a, lead, backLabel, hopRail = "games", onBack = back)
     }
     if (savedDialog) SavedDialog(emptyList(), onOpen = { id -> onSelect("sound:$id") }) { savedDialog = false }
@@ -653,7 +674,7 @@ private fun LibraryGrid(
     onSource: (String) -> Unit, onCycle: (Int) -> Unit, onOpen: (String) -> Unit, onFocus: (Boolean) -> Unit, searchCleared: Boolean,
     soundMode: Boolean = false, emptyText: Int = R.string.stores_nothing_matches, onAddSoundtrack: () -> Unit = {},
     onCollections: () -> Unit = {}, trackHits: List<SoundtrackIndex.Hit> = emptyList(), onPlayHit: (SoundtrackIndex.Hit) -> Unit = {},
-    signInStore: Store? = null, wallArt: () -> List<Any> = { emptyList() },
+    signInStore: Store? = null, wallArt: () -> List<Any> = { emptyList() }, grouped: Boolean = false,
 ) {
     val listMode = s.storesView == "list"
     val capsules = s.storesView == "capsules"
@@ -720,7 +741,7 @@ private fun LibraryGrid(
                 ToggleAt.NONE -> false
             }
             when {
-                direction == 0 || index < 0 -> false
+                direction == 0 || index < 0 || grouped -> false
                 toToggle -> {
                     if (key.action == KeyEvent.ACTION_DOWN) moveFocus(NOT_INSTALLED_ROW, toggleIndex, itemIndex(index), direction)
                     true
@@ -743,7 +764,8 @@ private fun LibraryGrid(
             enter.animateTo(1f, Motion.tw(320))
         }
         Box(Modifier.graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * 18.dp.toPx() }) {
-            if (listMode) LibraryRow(e, first, navigation, choose, onOpen) else LibraryTile(e, capsules, first, navigation, choose, onOpen, showSource = source == LIBRARY_ALL || source == LIBRARY_FAVORITES || source == LIBRARY_HIDDEN)
+            if (listMode) LibraryRow(e, first, navigation, choose, onOpen) else LibraryTile(e, capsules, first, navigation, choose, onOpen,
+                showSource = LibraryDisplay.sourceBadges && (source == LIBRARY_ALL || source == LIBRARY_FAVORITES || source == LIBRARY_HIDDEN || source == LIBRARY_EMULATORS))
         }
     }
     var rowFocused by remember { mutableStateOf(false) }
@@ -829,6 +851,23 @@ private fun LibraryGrid(
         }
         else if (signInStore != null) item(key = "sign-in:${signInStore.id}", span = { GridItemSpan(maxLineSpan) }) {
             StoreTheme(signInStore) { Box(Modifier.padding(top = 4.dp, bottom = 16.dp)) { SignInCard(signInStore, splashHeight, inert = DevPreview.library != LibraryPreview.OFF) } }
+        }
+        else if (grouped && visible.isNotEmpty()) {
+            val platformGroups = { list: List<LibraryEntry>, prefix: String ->
+                for ((platform, entries) in list.groupBy(::platformOf)) {
+                    item(key = "platform:$prefix$platform", span = { GridItemSpan(maxLineSpan) }) { SectionLabel(libraryPlatformLabel(platform)) }
+                    items(entries, key = { it.key }, contentType = { "game" }) { tile(it) }
+                }
+            }
+            if (toggleAt == ToggleAt.TOP) item(key = NOT_INSTALLED_ROW, span = { GridItemSpan(maxLineSpan) }) { toggleRow() }
+            platformGroups(if (split > 0) visible.take(split) else visible, "")
+            if (split > 0) {
+                item(key = NOT_INSTALLED_ROW, span = { GridItemSpan(maxLineSpan) }) {
+                    if (toggleAt == ToggleAt.SPLIT) toggleRow() else SectionLabel(stringResource(R.string.stores_section_not_installed))
+                }
+                platformGroups(visible.drop(split), "off:")
+            }
+            if (toggleAt == ToggleAt.BOTTOM) item(key = NOT_INSTALLED_ROW, span = { GridItemSpan(maxLineSpan) }) { toggleRow() }
         }
         else if (split == 0) {
             if (toggleAt == ToggleAt.TOP) item(key = NOT_INSTALLED_ROW, span = { GridItemSpan(maxLineSpan) }) { toggleRow() }
@@ -1008,6 +1047,7 @@ internal fun LibraryFilters(sources: List<String>, source: String, onSource: (St
 private fun librarySourceChipLabel(id: String): String = when (id) {
     LIBRARY_ALL -> stringResource(R.string.stores_tab_all)
     Library.ADDED -> stringResource(R.string.library_custom_games)
+    LIBRARY_EMULATORS -> stringResource(R.string.library_emulators)
     LIBRARY_FAVORITES -> stringResource(R.string.soundtracks_favorites)
     LIBRARY_HIDDEN -> stringResource(R.string.apps_filter_hidden)
     else -> Store.byId(id)?.shortLabel ?: sourceLabel(id)
@@ -1023,6 +1063,7 @@ private fun LibrarySourceMark(dot: Color?) {
 private fun sourceTitle(src: String): String = when (src) {
     LIBRARY_ALL -> stringResource(R.string.library_all_games)
     Library.ADDED -> stringResource(R.string.library_custom_games)
+    LIBRARY_EMULATORS -> stringResource(R.string.library_emulators)
     LIBRARY_FAVORITES -> stringResource(R.string.soundtracks_favorites)
     LIBRARY_HIDDEN -> stringResource(R.string.apps_filter_hidden)
     else -> Store.byId(src)?.label ?: sourceLabel(src)
@@ -1074,7 +1115,7 @@ private fun sourceDot(src: String): Color? {
         )
         src == LIBRARY_FAVORITES -> FavoritesColours.dot
         src == LIBRARY_HIDDEN -> HIDDEN_DOT
-        src == Library.SOURCE_STEAM || src == Library.ADDED || src == Library.SOURCE_COLLECTION -> sourceColours(src).dot
+        src == Library.SOURCE_STEAM || src == Library.ADDED || src == Library.SOURCE_COLLECTION || src == LIBRARY_EMULATORS -> sourceColours(src).dot
         else -> null
     }
 }
@@ -1101,6 +1142,7 @@ internal fun ManageStoresChip() {
 
 private fun entryArt(e: LibraryEntry, tall: Boolean): Any? {
     val inst = e.storeKey?.let { k -> StoresState.installed.firstOrNull { it.key == k } }
+    e.rom?.let { return it.art ?: it.artUrl }
     val wide: Any? = e.game?.hero ?: e.item?.imageUrl ?: inst?.sidecar?.hero ?: inst?.sidecar?.cover
     val portrait: Any? = e.game?.art ?: e.item?.tallImageUrl ?: inst?.sidecar?.cover
     return if (tall) portrait ?: wide else wide ?: portrait
@@ -1152,13 +1194,19 @@ private fun LibraryArt(e: LibraryEntry, wide: Any?, tall: Any?, download: Downlo
     ArtCard(
         e.title, wide, tall, download, hot, capsule, chip,
         badge = if (showSource) ({
-            val label = favoritesBadge(e) ?: sourceLabel(e.source)
-            val color = (favoritesColours(e) ?: sourceColours(e.source)).dot
-            Spacer(
-                Modifier.align(Alignment.TopStart).size(24.dp)
-                    .background(color, RoundedCornerShape(bottomEnd = 24.dp))
-                    .semantics { contentDescription = label },
-            )
+            val favorite = favoritesBadge(e)
+            val rom = romBadge(e)
+            if (favorite == null && rom != null) {
+                SourceChip(e.source, small = true, modifier = Modifier.align(Alignment.TopStart).padding(6.dp), label = rom)
+            } else {
+                val label = favorite ?: sourceLabel(e.source)
+                val color = (favoritesColours(e) ?: sourceColours(e.source)).dot
+                Spacer(
+                    Modifier.align(Alignment.TopStart).size(24.dp)
+                        .background(color, RoundedCornerShape(bottomEnd = 24.dp))
+                        .semantics { contentDescription = label },
+                )
+            }
         }) else null,
         showDetail = LibraryDisplay.size || LibraryDisplay.ratings || hot,
     ) {
@@ -1482,7 +1530,7 @@ internal fun DisplayButton(ratings: Boolean = false) {
         HeaderIconButton(title, Icons.Filled.Visibility, "display") {
             val from = at ?: return@HeaderIconButton
             Steps.ask(StepAsk(
-                anchor = from, side = StepSide.Left, accent = pal.signal, pillCorner = 8.dp, items = if (ratings) 5 else 4,
+                anchor = from, side = StepSide.Left, accent = pal.signal, pillCorner = 8.dp, items = if (ratings) 7 else 6,
                 handle = { Icon(Icons.Filled.Visibility, null, tint = pal.signal, modifier = Modifier.size(18.dp)) },
             ) {
                 StepTitle(title)
@@ -1509,6 +1557,15 @@ internal fun DisplayButton(ratings: Boolean = false) {
                         stringResource(R.string.library_display_ratings), selected = LibraryDisplay.ratings, enabled = open,
                         modifier = Modifier.fillMaxWidth().stepItem(4),
                     ) { LibraryDisplay.toggleRatings(ctx) }
+                    val next = if (ratings) 5 else 4
+                    StepChoice(
+                        stringResource(R.string.library_display_by_platform), selected = LibraryDisplay.byPlatform, enabled = open,
+                        modifier = Modifier.fillMaxWidth().stepItem(next),
+                    ) { LibraryDisplay.toggleByPlatform(ctx) }
+                    StepChoice(
+                        stringResource(R.string.library_display_source_badges), selected = LibraryDisplay.sourceBadges, enabled = open,
+                        modifier = Modifier.fillMaxWidth().stepItem(next + 1),
+                    ) { LibraryDisplay.toggleSourceBadges(ctx) }
                 }
             })
         }

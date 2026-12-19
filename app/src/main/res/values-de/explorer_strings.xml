@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explorer_home">Start</string>
+    <string name="explorer_storage">Speicher</string>
+    <string name="explorer_quick">Schnellzugriff</string>
+    <string name="explorer_favorites">Favoriten</string>
+    <string name="explorer_free_of">%1$s frei von %2$s</string>
+    <string name="explorer_empty">Leer</string>
+    <string name="explorer_view_list">Listenansicht</string>
+    <string name="explorer_view_grid">Rasteransicht</string>
+    <string name="explorer_view_large">Große Kacheln</string>
+    <plurals name="explorer_folders">
+        <item quantity="one">%1$d Ordner</item>
+        <item quantity="other">%1$d Ordner</item>
+    </plurals>
+    <plurals name="explorer_files">
+        <item quantity="one">%1$d Datei</item>
+        <item quantity="other">%1$d Dateien</item>
+    </plurals>
+    <plurals name="explorer_games">
+        <item quantity="one">%1$d mögliches Spiel</item>
+        <item quantity="other">%1$d mögliche Spiele</item>
+    </plurals>
+</resources>

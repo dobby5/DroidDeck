@@ -211,6 +211,7 @@ class FrontEndState(
     val storesView: String = SessionPrefs.DEFAULT_STORES_VIEW,
     val storeDownloadsActive: Int = 0,
     val updates: UpdatesState = UpdatesState(),
+    val emu: EmulatorsState = EmulatorsState(),
 )
 
 class FrontEndActions(
@@ -347,6 +348,7 @@ class FrontEndActions(
     val onEnsureNotifications: ((Boolean) -> Unit) -> Unit = { it(true) },
     val controller: ControllerActions? = null,
     val updates: UpdatesActions = UpdatesActions(),
+    val emuActions: EmulatorsActions = EmulatorsActions(),
 )
 
 internal object Motion {

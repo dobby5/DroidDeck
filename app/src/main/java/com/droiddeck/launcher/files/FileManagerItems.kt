@@ -76,6 +76,9 @@ import com.droiddeck.launcher.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.droiddeck.launcher.ui.explorerMenuKey
+import com.droiddeck.launcher.ui.folderStatsText
+import com.droiddeck.launcher.ui.rememberFolderStats
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -214,6 +217,7 @@ internal fun FileItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 3.dp)
+            .explorerMenuKey(if (showActions) onMenu else null)
             .focusGlide(RoundedCornerShape(10.dp)).combinedClickable(role = androidx.compose.ui.semantics.Role.Button,
                 onClick = { if (selectionMode) onToggleSelect() else onTap() },
                 onLongClick = onLongPress,
@@ -281,11 +285,15 @@ internal fun FileItemRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val stats = if (isDir && !compact) folderStatsText(rememberFolderStats(file)) else null
                 Text(
                     text = buildString {
                         if (!isDir) append(FileOps.formatBytes(context, file.length())).append("  \u2022  ")
+                        if (stats != null) append(stats).append("  \u2022  ")
                         append(dateFormat.format(Date(file.lastModified())))
                     },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                 )
@@ -536,9 +544,13 @@ internal fun FileGridTile(
     onDelete: () -> Unit = {},
     onToggleFavorite: () -> Unit = {},
     onProperties: () -> Unit = {},
+    large: Boolean = false,
+    menu: Boolean = true,
 ) {
     val isDir = file.isDirectory
     val isImage = !isDir && file.extension.lowercase() in IMAGE_THUMB_EXTS
+    val iconBox = if (large) 84.dp else 56.dp
+    val iconSize = if (large) 72.dp else 48.dp
     var exeIcon by remember(file.absolutePath) { mutableStateOf<ImageBitmap?>(null) }
     if (!isDir && file.name.lowercase().endsWith(".exe")) {
         LaunchedEffect(file.absolutePath) {
@@ -550,6 +562,7 @@ internal fun FileGridTile(
         Card(
             modifier = Modifier
                 .padding(4.dp)
+                .explorerMenuKey(if (menu) onMenu else null)
                 .focusGlide(RoundedCornerShape(10.dp)).combinedClickable(role = androidx.compose.ui.semantics.Role.Button,
                     onClick = { if (selectionMode) onToggleSelect() else onTap() },
                     onLongClick = onLongPress,
@@ -568,13 +581,13 @@ internal fun FileGridTile(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth().padding(8.dp),
             ) {
-                Box(modifier = Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(iconBox), contentAlignment = Alignment.Center) {
                     when {
-                        exeIcon != null -> Image(bitmap = exeIcon!!, contentDescription = null, modifier = Modifier.size(48.dp))
+                        exeIcon != null -> Image(bitmap = exeIcon!!, contentDescription = null, modifier = Modifier.size(iconSize))
                         isDir -> Icon(
                             Icons.Filled.Folder, null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(iconSize),
                         )
                         isImage -> AsyncImage(
                             model = file,
@@ -582,12 +595,12 @@ internal fun FileGridTile(
                             contentScale = ContentScale.Crop,
                             placeholder = rememberVectorPainter(Icons.Filled.InsertDriveFile),
                             error = rememberVectorPainter(Icons.Filled.InsertDriveFile),
-                            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)),
+                            modifier = Modifier.size(iconBox).clip(RoundedCornerShape(6.dp)),
                         )
                         else -> Icon(
                             Icons.Filled.InsertDriveFile, null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(iconSize - 4.dp),
                         )
                     }
                     if (selectionMode) {
@@ -608,6 +621,13 @@ internal fun FileGridTile(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (large) {
+                    val detail = if (isDir) folderStatsText(rememberFolderStats(file)) else FileOps.formatBytes(LocalContext.current, file.length())
+                    if (detail != null) Text(
+                        detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 2,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         DropdownMenu(
