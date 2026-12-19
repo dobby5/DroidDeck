@@ -210,6 +210,21 @@ Rules for each migration:
 3. Delete the Kotlin module, its bridge, its gates, and its special cases, but only once the `.dlc` covers the feature.
 4. Search the core for the add-on's ID, its class names, and its strings. Nothing may remain.
 
+### Capabilities for the migrations
+
+Each capability is a `Capability` in `com.droiddeck.launcher.addons`, declared in `droiddeck.d.ts`, and tested from a script in `AddonCapabilitiesTest`. Long work runs as rows of the shared Downloads queue, whose Promise settles when the row ends.
+
+| Capability | Permission | Functions | State |
+| --- | --- | --- | --- |
+| `app.packages` | `packages.query`, `packages.launch`, `packages.install` | `info`, `digest`, `abis`, `launch`, `openSettings`, `canInstall`, `allowInstalls`, `uninstall` | Done |
+| `app.downloads` | `downloads` and `network` | `installApk` (package, signer, and ABI checks before Android's prompt), `fetch`, `status`, `list`, `cancel`; event `downloads.changed` | Done |
+| `app.library` | `library.read` | `games()`: owned and installed games of every store, with Steam app IDs and, for installs, a folder handle. `steamPlan(appId, os, branch)`: sizes and branches. `export(job)`: a store's files of a game into a folder, as a queue row. `uninstall(store, id)` | Open |
+| `app.folders` | `folders` | Folder handles: a folder `app.library` reported, or one the user confirmed in the host's folder picker. A suggested path, such as a port's data folder on shared storage, still goes through the picker, prefilled. `locate(handle, name)`, `holds(handle, names)`, `size`, `list`, `copy(job)` (folder or ZIP, resumable, with partial marks), `access()` and `askAccess()` for all-files access | Open |
+| `app.player` | `media.playback` | Queues for a host Media3 service with its session and notification; `audio.metadata(handle)` | Open |
+| `app.process` | `process.native`, `background.service` | Programs from the package's `bin/<abi>/`, started through `HostProcess.dataExecutable` (Android 10 and newer refuse to execute app data files for targetSdk 29 and newer, but the system linker still loads them), stdout lines as events, a foreground service whose notification the add-on describes, Wi-Fi state | Open |
+| `app.web` | `web.view` | A screen node or activity that shows an https page of a listed host, or a local port the add-on's process serves | Open |
+| `app.entries` | `library.entries`, `files.share`, `session.mounts` | Library entries an add-on contributes (platforms, titles, art, a launch intent with a content URI), files shared through a host provider, picked folders mounted in sessions | Open |
+
 ## 4. Status
 
 | Phase | State |
@@ -220,7 +235,7 @@ Rules for each migration:
 | 5. Screens | Done: all 19 node types on the launcher's components |
 | 6. Manager | Done: install from a file, a developer folder or a repository the user added, update with rollback, update detection, permissions, log, uninstall with or without data |
 | 7. Security and storage | Done: digests, signatures, trust store, sandbox, per-add-on storage |
-| 8. Migrations | `example` (MVP) done in TypeScript; `recomps`, `syncthing`, `music` and `emulators` open |
+| 8. Migrations | `example` (MVP) done in TypeScript. Capabilities: `packages` and `downloads` done, the rest open (see [the table above](#capabilities-for-the-migrations)). The add-ons `recomps`, `syncthing`, `music`, and `emulators` are open |
 | 9. Tools and documentation | Done: `dlc.py` (new, build, test, validate, pack, sign, keygen, inspect, index, schemas), the TypeScript template, the Gradle task, the [author's guide](../addons/README.md), and JSON schemas generated from the validator's rules |
 | 10. Tests and cleanup | Open |
 
