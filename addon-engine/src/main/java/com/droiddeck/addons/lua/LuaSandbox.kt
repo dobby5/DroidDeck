@@ -48,6 +48,7 @@ class LuaSandbox(private val source: (path: String) -> String?, private val log:
     private var active = false
     private var remaining = 0L
     private var deadline = 0L
+    private var hooks = 0
     private val loaded = HashMap<String, LuaValue>()
     private val loading = HashSet<String>()
 
@@ -147,11 +148,18 @@ class LuaSandbox(private val source: (path: String) -> String?, private val log:
         remaining -= HOOK_EVERY
         if (remaining <= 0) throw BudgetExceeded("the add-on ran too many instructions")
         if (System.nanoTime() > deadline) throw BudgetExceeded("the add-on ran for too long")
+        if (++hooks and HEAP_CHECK_MASK == 0) {
+            val rt = Runtime.getRuntime()
+            if (rt.totalMemory() - rt.freeMemory() > rt.maxMemory() / 10 * 9) throw BudgetExceeded("the add-on used too much memory")
+        }
     }
 
     companion object {
         const val HOOK_EVERY = 1000
         const val MAX_MODULES = 200
+
+        // The JVM has no per-thread heap limit; past 90 % of the app's heap the running script is stopped instead.
+        private const val HEAP_CHECK_MASK = 63
         private val MODULE = Regex("[a-z_][a-z0-9_]*(\\.[a-z_][a-z0-9_]*){0,7}")
         private val REMOVED = listOf("debug", "package", "load", "loadstring", "dofile", "loadfile", "collectgarbage", "module")
     }

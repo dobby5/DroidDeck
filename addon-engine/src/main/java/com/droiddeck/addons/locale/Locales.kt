@@ -25,10 +25,13 @@ class Locales(private val tables: Map<String, Map<String, String>>, private val 
         private val NAME = Regex("locales/([a-z]{2,3}([-_][A-Za-z0-9]{2,8})?)\\.json")
         const val MAX_ENTRIES = 5000
 
-        fun load(contents: PackageContents, default: String): Locales {
-            val tables = contents.digests.keys.mapNotNull { path ->
+        fun load(contents: PackageContents, default: String): Locales = load(contents.digests.keys, contents::text, default)
+
+        /** Reads `locales/<language>.json` among [paths] through [read]. */
+        fun load(paths: Collection<String>, read: (String) -> String?, default: String): Locales {
+            val tables = paths.mapNotNull { path ->
                 val lang = NAME.matchEntire(path)?.groupValues?.get(1) ?: return@mapNotNull null
-                val map = Json.parseObject(contents.text(path) ?: return@mapNotNull null)
+                val map = Json.parseObject(read(path) ?: return@mapNotNull null)
                 require(map.size <= MAX_ENTRIES) { "$path has more than $MAX_ENTRIES entries" }
                 lang to map.mapValues { (k, v) -> v as? String ?: throw IllegalArgumentException("$path: '$k' must be text") }
             }.toMap()
