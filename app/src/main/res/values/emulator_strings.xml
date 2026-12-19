@@ -3,12 +3,10 @@
     <string name="roms_provider_title">DroidDeck ROMs</string>
     <string name="emu_job_apk">%1$s %2$s (Android app)</string>
 
-    <string name="setup_tab_emulators">Emulators</string>
     <string name="library_emulators">Emulators</string>
     <string name="library_display_by_platform">Group by platform</string>
     <string name="library_display_source_badges">Show source badges</string>
 
-    <string name="emu_roms_title">ROM folders</string>
     <string name="emu_roms_none">No ROM folder yet</string>
     <string name="emu_roms_none_hint">Every emulator finds its games in these folders.</string>
     <string name="emu_roms_guest">In DroidDeck: %1$s</string>
@@ -24,13 +22,11 @@
     </plurals>
 
     <string name="emu_updates_title">Emulator updates</string>
-    <string name="emu_updates_interval">Look for updates</string>
     <string name="emu_updates_interval_hint">For Android emulators DroidDeck downloads itself. Google Play updates its own.</string>
     <string name="emu_interval_start">Every start</string>
     <string name="emu_interval_daily">Daily</string>
     <string name="emu_interval_weekly">Weekly</string>
     <string name="emu_interval_never">Never</string>
-    <string name="emu_updates_check">Last update check</string>
     <string name="emu_updates_check_now">Check now</string>
     <string name="emu_updates_never_checked">Not checked yet</string>
     <string name="emu_updates_found">Updates found for %1$d emulators</string>

@@ -68,7 +68,7 @@ object AddedGames {
             if (path == dir) return root.guest
             if (path.startsWith("$dir/")) return root.guest + "/" + path.removePrefix("$dir/")
         }
-        val romFolders = com.droiddeck.launcher.emulators.RomFolders.list(context)
+        val romFolders = if (com.droiddeck.plugins.emulators.emulatorsEnabled(context)) com.droiddeck.launcher.emulators.RomFolders.list(context) else emptyList()
         com.droiddeck.launcher.emulators.RomFolders.owner(romFolders, host)?.takeIf { path != it.path }
             ?.let { return com.droiddeck.launcher.emulators.RomFolders.guestPath(romFolders, host) }
         StoreInstallRoot.externalGuestPath(context, host)?.let { return it }

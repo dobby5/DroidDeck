@@ -57,6 +57,10 @@ internal object PluginRoutes {
         return null
     }
 
+    /** A route that opens [d] or, while it is off, offers to turn it on: its first tab, its settings or its first exact route. */
+    fun entry(d: PluginDescriptor): String? =
+        d.tabs.firstOrNull()?.route ?: d.settings?.let { "settings:${it.key}" } ?: d.routes.firstOrNull { !it.endsWith(':') }
+
     private val CORE_SETTINGS = setOf("overview", "performance", "controller", "glasses", "launcher", "plugins", "developer")
         .map { "settings:$it" }.toSet()
 }

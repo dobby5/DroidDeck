@@ -382,7 +382,7 @@ private fun DesktopFiles(s: FrontEndState, a: FrontEndActions) {
             SecondaryButton(stringResource(R.string.store_open), compact = true, onClick = a.onFiles)
         }
         SettingsRow(
-            stringResource(R.string.emu_roms_title),
+            stringResource(com.droiddeck.plugins.emulators.R.string.emu_roms_title),
             if (s.emu.folders.isEmpty()) stringResource(R.string.setup_tool_roms_hint)
             else s.emu.folders.joinToString(" · ") { it.path },
         ) {

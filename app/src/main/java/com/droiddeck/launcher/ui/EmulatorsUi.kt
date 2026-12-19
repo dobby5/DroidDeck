@@ -108,7 +108,7 @@ internal fun intervalLabel(interval: String): String = stringResource(when (inte
 internal fun EmulatorSettings(s: FrontEndState, a: FrontEndActions, host: MenuHost) {
     val e = s.emu
     val colors = MaterialTheme.colorScheme
-    SettingsGroup(stringResource(R.string.emu_roms_title), detail = e.folders.size.takeIf { it > 0 }?.toString()) {
+    SettingsGroup(stringResource(com.droiddeck.plugins.emulators.R.string.emu_roms_title), detail = e.folders.size.takeIf { it > 0 }?.toString()) {
         if (e.folders.isEmpty()) SettingsRow(stringResource(R.string.emu_roms_none), stringResource(R.string.emu_roms_none_hint)) {}
         e.folders.forEachIndexed { i, folder ->
             SettingsRow(
@@ -127,11 +127,11 @@ internal fun EmulatorSettings(s: FrontEndState, a: FrontEndActions, host: MenuHo
     }
     SettingsGroup(stringResource(R.string.emu_updates_title)) {
         ChoiceRow(
-            host, "emulator-updates", stringResource(R.string.emu_updates_interval), stringResource(R.string.emu_updates_interval_hint),
+            host, "emulator-updates", stringResource(com.droiddeck.plugins.emulators.R.string.emu_updates_interval), stringResource(R.string.emu_updates_interval_hint),
             AndroidEmulatorUpdates.INTERVALS.map { it to intervalLabel(it) }, e.interval, onPick = a.emuActions.onInterval,
         )
         SettingsRow(
-            stringResource(R.string.emu_updates_check),
+            stringResource(com.droiddeck.plugins.emulators.R.string.emu_updates_check),
             if (e.lastCheck <= 0L) stringResource(R.string.emu_updates_never_checked)
             else if (System.currentTimeMillis() - e.lastCheck in 0 until 60_000) stringResource(R.string.agent_just_now)
             else android.text.format.DateUtils.getRelativeTimeSpanString(

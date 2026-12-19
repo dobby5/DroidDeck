@@ -574,12 +574,10 @@ internal fun downloadsSettingsStep(at: Rect, s: androidx.compose.runtime.State<F
 internal fun openOrigin(d: DownloadEntry, show: (String) -> Unit) {
     val origin = d.origin ?: return
     com.droiddeck.launcher.plugins.PluginRegistry.provider(origin)?.let { show(it.route(origin)); return }
-    if (origin.startsWith("${com.droiddeck.launcher.emulators.AndroidEmulatorInstaller.ORIGIN}:")) show("emu:" + origin.substringAfter(':'))
-    else show(com.droiddeck.launcher.plugins.PluginRegistry.downloadOwner(origin)?.tabs?.firstOrNull()?.route ?: origin.substringBefore(':'))
+    show(com.droiddeck.launcher.plugins.PluginRegistry.downloadOwner(origin)?.let(com.droiddeck.launcher.plugins.PluginRoutes::entry) ?: origin.substringBefore(':'))
 }
 
 private fun originLabel(origin: String): Int {
     com.droiddeck.launcher.plugins.PluginRegistry.provider(origin)?.let { return it.label }
-    if (origin.startsWith("${com.droiddeck.launcher.emulators.AndroidEmulatorInstaller.ORIGIN}:")) return R.string.library_emulators
     return com.droiddeck.launcher.plugins.PluginRegistry.downloadOwner(origin)?.title ?: R.string.stores_tab_downloads
 }

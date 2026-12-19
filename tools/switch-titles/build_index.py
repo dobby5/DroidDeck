@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds app/src/main/assets/switch-titles.tsv.gz from blawar/titledb (MIT).
+"""Builds plugins/emulators/src/main/assets/switch-titles.tsv.gz from blawar/titledb (MIT).
 
 Each line holds a base title: title ID, name, icon and banner. eShop image URLs are stored as their hash only.
 The first line records the titledb commit and the build date, which the release workflow checks for staleness.
@@ -70,7 +70,7 @@ def render(titles, commit, date):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "../../app/src/main/assets/switch-titles.tsv.gz"))
+    parser.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "../../plugins/emulators/src/main/assets/switch-titles.tsv.gz"))
     parser.add_argument("--ref", default=None, help="titledb commit (default: the newest on master)")
     parser.add_argument("--input", action="append", default=[], help="local titledb region file, in order of preference")
     parser.add_argument("--region", action="append", default=[], help="titledb region file to download")

@@ -177,7 +177,7 @@ internal object EpicClientLibrary {
         SessionPrefs.gameFolderBinds(context).forEach { (host, path) -> mounts += path.trimEnd('/') to host }
         StoreInstallRoot.externalRoots(context).forEach { (host, path) -> mounts += path.trimEnd('/') to host.absolutePath }
         GameStorage.effective(context)?.let { mounts += "/mnt/droiddeck-sd" to it.path }
-        com.droiddeck.launcher.emulators.RomFolders.list(context).forEach { mounts += it.guest to it.path }
+        if (com.droiddeck.plugins.emulators.emulatorsEnabled(context)) com.droiddeck.launcher.emulators.RomFolders.list(context).forEach { mounts += it.guest to it.path }
         mounts.sortedByDescending { it.first.length }.forEach { (mount, host) ->
             if (guest == mount || guest.startsWith("$mount/")) {
                 val suffix = guest.removePrefix(mount).trimStart('/')

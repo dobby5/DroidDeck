@@ -99,7 +99,6 @@ private val PERFORMANCE_TAB = SettingsSection.PERFORMANCE.key
 private val CONTROLLER_TAB = SettingsSection.CONTROLLER.key
 private val GLASSES_TAB = SettingsSection.GLASSES.key
 private val LAUNCHER_TAB = SettingsSection.LAUNCHER.key
-private val EMULATORS_TAB = SettingsSection.EMULATORS.key
 private val PLUGINS_TAB = SettingsSection.PLUGINS.key
 private val DEVELOPER_TAB = SettingsSection.DEVELOPER.key
 
@@ -735,7 +734,6 @@ internal fun SetupPanel(
                             } else Column { device(); look(); art(); download() }
                         }
                     }
-                    EMULATORS_TAB -> EmulatorSettings(s, a, host)
                     PLUGINS_TAB -> PluginsSettings(host)
                     DEVELOPER_TAB -> {
                         var manageLogs by rememberSaveable { mutableStateOf(false) }
@@ -843,7 +841,7 @@ internal fun SetupPanel(
                         }
                     }
                     GLASSES_TAB -> GlassesSetupPanel()
-                    else -> sections.getOrNull(tab)?.plugin?.let { PluginSection(it, host) }
+                    else -> sections.getOrNull(tab)?.plugin?.let { PluginSection(it, host, PluginFrontEnd(s, a) {}) }
                 }
             }
         }

@@ -51,6 +51,7 @@ class RomDocumentProvider : DocumentsProvider() {
     private fun ctx(): Context = context ?: throw IllegalStateException("no context")
 
     private fun fileOf(documentId: String): File {
+        if (!com.droiddeck.plugins.emulators.emulatorsEnabled(ctx())) throw FileNotFoundException(documentId)
         val file = File(documentId)
         if (!file.isAbsolute || !RomFolders.inside(ctx(), file)) throw FileNotFoundException(documentId)
         return file
@@ -58,6 +59,7 @@ class RomDocumentProvider : DocumentsProvider() {
 
     override fun queryRoots(projection: Array<out String>?): Cursor {
         val result = MatrixCursor(projection ?: ROOT_COLUMNS)
+        if (!com.droiddeck.plugins.emulators.emulatorsEnabled(ctx())) return result
         for (folder in RomFolders.list(ctx()).filter { it.reachable }) {
             result.newRow()
                 .add(Root.COLUMN_ROOT_ID, folder.path)

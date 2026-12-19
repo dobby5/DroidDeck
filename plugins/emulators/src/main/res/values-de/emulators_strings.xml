@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_tab_emulators">Emulatoren</string>
+    <string name="emu_roms_title">ROM-Ordner</string>
+    <string name="emu_updates_interval">Nach Updates suchen</string>
+    <string name="emu_updates_check">Letzte Update-Suche</string>
+    <string name="emulators_plugin_title">Emulatoren und ROMs</string>
+    <string name="emulators_plugin_description">Emulatoren auf der Desktop-Seite, ROMs in der Bibliothek, ROM-Ordner, Cover, Installation, Updates und Spielstarts.</string>
+</resources>

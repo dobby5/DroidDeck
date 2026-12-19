@@ -58,7 +58,7 @@ class RecordingHost(override val id: String, private val stored: MutableMap<Stri
         override fun page(route: String, badge: () -> Boolean, count: () -> Int, padded: Boolean, content: @Composable (Modifier) -> Unit) {
             pages[route] = content
         }
-        override fun detail(prefix: String, parent: String, back: (String) -> String, content: @Composable (String, Modifier) -> Unit) {}
+        override fun detail(prefix: String, parent: String, back: (String) -> String, padded: Boolean, content: @Composable (String, Modifier) -> Unit) {}
         override fun intercept(route: String, handler: (String) -> Boolean) {}
         override fun open(route: String) {}
     }

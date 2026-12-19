@@ -1,0 +1,111 @@
+package com.droiddeck.launcher.plugins
+
+import android.content.Context
+import android.os.Looper
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.test.core.app.ApplicationProvider
+import com.droiddeck.launcher.ui.SettingsSection
+import com.droiddeck.plugin.PluginGate
+import com.droiddeck.plugin.PluginPhase
+import com.droiddeck.plugins.emulators.EMULATORS_ID
+import com.droiddeck.plugins.emulators.EmulatorsFeature
+import com.droiddeck.plugins.emulators.emulatorsDescriptor
+import com.droiddeck.plugins.emulators.emulatorsEnabled
+import com.droiddeck.plugins.recomps.RECOMPS_ID
+import com.droiddeck.plugins.recomps.RecompsFeature
+import com.droiddeck.plugins.recomps.recompsDescriptor
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
+class BundledPluginsTest {
+    private val ctx: Context = ApplicationProvider.getApplicationContext()
+
+    private class Emulators : EmulatorsFeature {
+        val calls = mutableListOf<String>()
+        override fun started(context: Context) { calls += "started" }
+        override fun stopped(context: Context) { calls += "stopped" }
+        override fun route(origin: String) = "emu:" + origin.substringAfter(':')
+        @Composable override fun Emulator(route: String, modifier: Modifier) {}
+        @Composable override fun Rom(route: String, modifier: Modifier) {}
+        @Composable override fun Settings() {}
+    }
+
+    private class Recomps : RecompsFeature {
+        val opened = mutableListOf<String>()
+        val resumed = mutableListOf<String>()
+        override val updates = 2
+        override fun check(context: Context) {}
+        override fun open(portId: String) { opened += portId }
+        override fun resume(context: Context, job: String): Boolean { resumed += job; return true }
+        @Composable override fun Page(modifier: Modifier) {}
+    }
+
+    private val emulators = Emulators()
+    private val recomps = Recomps()
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    @Before fun install() {
+        ctx.getSharedPreferences(PluginGate.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        PluginRegistry.install(ctx, listOf(emulatorsDescriptor { emulators }, recompsDescriptor { recomps }))
+        idle()
+    }
+
+    @After fun tearDown() = PluginRegistry.uninstall()
+
+    @Test fun theCatalogIsValidAndStartsBothByDefault() {
+        PluginRegistry.uninstall()
+        PluginRegistry.install(ctx, BundledPlugins.descriptors)
+        assertTrue(PluginRegistry.slots.all { it.rejected == null })
+        assertEquals(listOf(EMULATORS_ID, RECOMPS_ID, "example"), PluginRegistry.slots.map { it.descriptor.id })
+    }
+
+    @Test fun emulatorsOwnTheirRoutesSettingsAndDownloads() {
+        assertTrue(PluginRegistry.isActive(EMULATORS_ID))
+        assertEquals(listOf("started"), emulators.calls)
+        assertEquals("desktop", PluginRegistry.detail("emu:dolphin")?.parent)
+        assertEquals("emu:dolphin", PluginRegistry.detail("rom:dolphin:abc")?.back?.invoke("rom:dolphin:abc"))
+        assertNull(PluginRegistry.detail("app:rom:abc"))
+        assertEquals(EMULATORS_ID, PluginRegistry.owner("app:rom:abc")?.id)
+        assertNull(PluginRegistry.owner("app:620"))
+        assertEquals("emu:dolphin", PluginRegistry.provider("emulators:dolphin")?.route("emulators:dolphin"))
+        assertTrue(SettingsSection.entries.any { it.key == EMULATORS_ID })
+        assertEquals(1, PluginRegistry.content(EMULATORS_ID).size)
+
+        PluginRegistry.setEnabled(EMULATORS_ID, false)
+        idle()
+        assertEquals(PluginPhase.OFF, PluginRegistry.status(EMULATORS_ID).phase)
+        assertEquals(listOf("started", "stopped"), emulators.calls)
+        assertFalse(emulatorsEnabled(ctx))
+        assertNull(PluginRegistry.detail("emu:dolphin"))
+        assertFalse(PluginRegistry.routeLive("app:rom:abc"))
+        assertFalse(PluginRegistry.downloadAllowed("emulators:dolphin"))
+        assertFalse(SettingsSection.entries.any { it.key == EMULATORS_ID })
+        assertNotNull(SettingsSection.known(EMULATORS_ID))
+        assertEquals("settings:$EMULATORS_ID", PluginRoutes.entry(PluginRegistry.descriptor(EMULATORS_ID)!!))
+        assertTrue(PluginRegistry.isActive(RECOMPS_ID))
+    }
+
+    @Test fun recompsRowsOpenTheirPortAndShowTheBadge() {
+        val provider = PluginRegistry.provider("recomps:pvz")!!
+        assertEquals("recomps", provider.route("recomps:pvz"))
+        assertEquals(listOf("pvz"), recomps.opened)
+        assertTrue(provider.resume("{}"))
+        assertEquals(listOf("{}"), recomps.resumed)
+        assertTrue(PluginRegistry.page("recomps")!!.badge())
+        assertEquals("stores", PluginRegistry.tabs.first { it.route == "recomps" }.after)
+    }
+}

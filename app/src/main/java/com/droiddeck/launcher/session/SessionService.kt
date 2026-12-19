@@ -1702,7 +1702,7 @@ class SessionService : Service() {
             }
         }
         binds.addAll(com.droiddeck.launcher.runtime.UserApps.binds(this))
-        for (roms in com.droiddeck.launcher.emulators.RomFolders.list(this)) {
+        for (roms in if (com.droiddeck.plugins.emulators.emulatorsEnabled(this)) com.droiddeck.launcher.emulators.RomFolders.list(this) else emptyList()) {
             if (roms.reachable) {
                 File(LinuxRuntime.rootDir(this), roms.guest.removePrefix("/")).mkdirs()
                 binds.add(roms.path + ":" + roms.guest)

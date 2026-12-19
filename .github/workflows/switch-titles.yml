@@ -28,7 +28,7 @@ jobs:
         id: build
         run: |
           set -euo pipefail
-          asset=app/src/main/assets/switch-titles.tsv.gz
+          asset=plugins/emulators/src/main/assets/switch-titles.tsv.gz
           header() { python3 -c 'import gzip, sys; print(gzip.open(sys.argv[1], "rt", encoding="utf-8").readline().strip())' "$1"; }
           old=$(header "$asset")
           python3 tools/switch-titles/build_index.py --out "$RUNNER_TEMP/switch-titles.tsv.gz"

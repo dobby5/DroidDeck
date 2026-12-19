@@ -14,11 +14,10 @@ internal data class SettingsSection(val key: String, @StringRes val title: Int, 
         val CONTROLLER = SettingsSection("controller", R.string.setup_tab_controller)
         val GLASSES = SettingsSection("glasses", R.string.setup_tab_glasses)
         val LAUNCHER = SettingsSection("launcher", R.string.setup_tab_launcher)
-        val EMULATORS = SettingsSection("emulators", R.string.setup_tab_emulators)
         val PLUGINS = SettingsSection("plugins", R.string.setup_tab_plugins)
         val DEVELOPER = SettingsSection("developer", R.string.setup_tab_diagnostics)
 
-        private val LEADING = listOf(OVERVIEW, PERFORMANCE, CONTROLLER, GLASSES, LAUNCHER, EMULATORS)
+        private val LEADING = listOf(OVERVIEW, PERFORMANCE, CONTROLLER, GLASSES, LAUNCHER)
         private val TRAILING = listOf(PLUGINS, DEVELOPER)
         val core: List<SettingsSection> = LEADING + TRAILING
 
@@ -165,9 +164,6 @@ internal object SettingsIndex {
         s(SettingsSection.LAUNCHER, R.string.setup_download_source, "mirror", "china"),
         s(SettingsSection.LAUNCHER, R.string.setup_download_proxy),
 
-        s(SettingsSection.EMULATORS, R.string.emu_roms_title, "roms", "folder", "games", "retroarch"),
-        s(SettingsSection.EMULATORS, R.string.emu_updates_interval, "update", "emulator", "android"),
-        s(SettingsSection.EMULATORS, R.string.emu_updates_check, "update", "emulator", "android"),
 
         s(SettingsSection.DEVELOPER, R.string.setup_latest_logs, "logs", "log", "bug", "report", "crash", "zip"),
         s(SettingsSection.DEVELOPER, R.string.setup_logs, "logs"),

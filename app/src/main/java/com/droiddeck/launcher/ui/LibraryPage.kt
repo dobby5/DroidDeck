@@ -416,7 +416,8 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
         favorites, concealed,
         offStores = if (soundMode) emptySet() else storeTabs.filterNot { it.shown }.map { it.store.id }.toSet(),
         places = if (soundMode) DEFAULT_LIBRARY_PLACES else StoreTabsState.libraryPlaces,
-        offTabs = if (soundMode) setOf(LIBRARY_HIDDEN) else StoreTabsState.libraryHidden,
+        offTabs = (if (soundMode) setOf(LIBRARY_HIDDEN) else StoreTabsState.libraryHidden) +
+            if (EmulatorsBridge.active) emptySet() else setOf(LIBRARY_EMULATORS),
     )
     val source = LibraryView.source.takeIf { it == LIBRARY_ALL || it in sources } ?: LIBRARY_ALL
     val q = LibraryView.query.trim().lowercase()

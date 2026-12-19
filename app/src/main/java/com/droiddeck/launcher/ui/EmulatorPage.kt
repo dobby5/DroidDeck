@@ -84,7 +84,7 @@ internal fun EmulatorPage(e: Library.Emulator, s: FrontEndState, a: FrontEndActi
     Rise(2) {
         Actions {
             OpenButton(e, s, a) { versionsFor = it }
-            SecondaryButton(stringResource(R.string.emu_roms_title), onClick = a.onRoms)
+            SecondaryButton(stringResource(com.droiddeck.plugins.emulators.R.string.emu_roms_title), onClick = a.onRoms)
             BusyChip(s)
         }
     }

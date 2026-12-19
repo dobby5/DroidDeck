@@ -239,7 +239,8 @@ internal fun ManageStoresSheet() {
             SortableRows(
                 rows = {
                     val ids = StoreTabsState.tabs.map { it.store.id }
-                    if (ManageStores.custom) placeLibraryTabs(ids, StoreTabsState.libraryPlaces) else ids
+                    (if (ManageStores.custom) placeLibraryTabs(ids, StoreTabsState.libraryPlaces) else ids)
+                        .filter { it != LIBRARY_EMULATORS || EmulatorsBridge.active }
                 },
                 commit = { StoreTabsState.reorder(ctx, it) },
                 movable = { true },

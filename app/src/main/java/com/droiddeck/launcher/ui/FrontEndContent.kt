@@ -231,7 +231,7 @@ private fun Backdrop(art: File?) {
     Spacer(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, colors.background.copy(alpha = 0.35f)))))
 }
 
-private fun romFor(s: FrontEndState, selected: String): Pair<Library.Emulator, Library.Rom>? {
+internal fun romFor(s: FrontEndState, selected: String): Pair<Library.Emulator, Library.Rom>? {
     val parts = selected.split(":")
     val e = s.emulators.firstOrNull { it.id == parts.getOrNull(1) } ?: return null
     val g = s.emu.roms.firstOrNull { it.id == parts.getOrNull(2) } ?: return null
@@ -264,7 +264,8 @@ private fun Content(
                 LocalPluginFrontEnd provides PluginFrontEnd(s, a, onSelect),
                 androidx.compose.material3.LocalContentColor provides colors.onBackground,
             ) {
-                if (page != null) page.content(if (page.padded) padded else modifier) else detail?.content?.invoke(selected, padded)
+                if (page != null) page.content(if (page.padded) padded else modifier)
+                else detail?.let { it.content(selected, if (it.padded) padded else modifier) }
             }
             return
         }
@@ -361,18 +362,6 @@ private fun Content(
             selected.startsWith("user:") -> {
                 val app = UserAppsState.items.firstOrNull { "user:${it.key}" == selected }
                 if (app == null) Note(stringResource(R.string.user_apps_gone)) else UserAppPage(app, s, a, onSelect)
-            }
-            selected.startsWith("emu:") -> {
-                val e = s.emulators.firstOrNull { "emu:${it.id}" == selected }
-                if (e == null) Note(stringResource(R.string.content_not_installed)) else EmulatorPage(e, s, a, onSelect)
-            }
-            selected.startsWith("rom:") -> {
-                val pair = romFor(s, selected)
-                if (pair == null) Note(stringResource(R.string.content_rom_gone)) else {
-                    val (e, g) = pair
-                    val lead = remember { androidx.compose.ui.focus.FocusRequester() }
-                    RomDetail(g.id, s, a, lead, e.name, onBack = { onSelect("emu:${e.id}") }, onSelect = onSelect, prefer = e.id)
-                }
             }
             else -> Note(stringResource(R.string.content_page_gone))
         }

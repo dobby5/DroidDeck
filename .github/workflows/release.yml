@@ -62,7 +62,7 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          header=$(python3 -c 'import gzip; print(gzip.open("app/src/main/assets/switch-titles.tsv.gz", "rt", encoding="utf-8").readline().strip())')
+          header=$(python3 -c 'import gzip; print(gzip.open("plugins/emulators/src/main/assets/switch-titles.tsv.gz", "rt", encoding="utf-8").readline().strip())')
           built=$(awk '$1 == "#" && $2 == "titledb" {print $4}' <<<"$header")
           if [[ ! $built =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! stamp=$(date -u -d "$built" +%s); then
             echo "::warning::the Switch titles index has no build date ('$header')"

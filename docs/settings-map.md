@@ -57,6 +57,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | SteamGridDB API key | Settings › Launcher (`droiddeck://settings/launcher`) | artwork, steamgriddb |
 | Source | Settings › Launcher (`droiddeck://settings/launcher`) | mirror, china |
 | HTTP proxy | Settings › Launcher (`droiddeck://settings/launcher`) |  |
+| Emulators and ROMs | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, emulators |
 | ROM folders | Settings › Emulators (`droiddeck://settings/emulators`) | roms, folder, games, retroarch |
 | Look for updates | Settings › Emulators (`droiddeck://settings/emulators`) | update, emulator, android |
 | Last update check | Settings › Emulators (`droiddeck://settings/emulators`) | update, emulator, android |

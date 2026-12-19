@@ -113,7 +113,7 @@ internal fun explorerStorage(context: Context): List<ExplorerPlace> =
 
 internal fun explorerQuick(context: Context): List<ExplorerPlace> = buildList {
     File("/storage/emulated/0/Download").takeIf { it.isDirectory }?.let { add(ExplorerPlace(it, context.getString(R.string.fm_rail_downloads), Icons.Outlined.Download)) }
-    val roms = RomFolders.list(context).filter { it.reachable }
+    val roms = if (EmulatorsBridge.active) RomFolders.list(context).filter { it.reachable } else emptyList()
     roms.forEach { add(ExplorerPlace(it.file, if (roms.size == 1) context.getString(R.string.fm_rail_roms) else it.name, Icons.Outlined.SportsEsports)) }
     File("/storage/emulated/0/Pictures").takeIf { it.isDirectory }?.let { add(ExplorerPlace(it, context.getString(R.string.fm_rail_pictures), Icons.Outlined.Image)) }
 }

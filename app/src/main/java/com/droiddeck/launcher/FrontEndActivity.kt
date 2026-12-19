@@ -697,6 +697,14 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     @Volatile private var componentSweepDone = false
     @Volatile private var componentSweepSession: String? = null
     private var emulatorList by mutableStateOf<List<Library.Emulator>>(emptyList())
+    private val emulatorsChanged: (Boolean) -> Unit = { on ->
+        ui.post {
+            libraryScanGeneration++
+            emulatorList = emptyList()
+            emulatorsMenu.roms = emptyList()
+            if (on) refresh()
+        }
+    }
     private val emulatorsMenu: EmulatorsMenu = EmulatorsMenu(
         this, ui, emulators = { emulatorList }, catalog = { catalog },
         onChanged = { if (!isDestroyed) refresh() },
@@ -1387,6 +1395,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         super.onCreate(savedInstanceState)
         drivers.restartBlocked = ::runtimeChangesBlocked
         drivers.onRouteChanged = { ui.post { refreshSteamGpuDrawing() } }
+        com.droiddeck.launcher.ui.EmulatorsBridge.onChanged = emulatorsChanged
         drivers.loadTpUbwcMode()
         // Frozen sessions of another app build cannot be thawed; without this they would sit unseen and keep their space.
         if (savedInstanceState == null && !SessionState.running) Thread({ com.droiddeck.launcher.session.SessionSnapshots.sweep(this) }, "snapshot-sweep").start()
@@ -1736,7 +1745,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                         onSaveExport = { sg, layout -> exportSaves(sg.name, layout) { GameSaves.game(this@FrontEndActivity, sg) } },
                         onPerformance = { refreshCores(); showComponents = false; showMapping = false; showPerformance = true },
                         performancePanel = { memory -> PerformanceHost(embedded = true, memory = memory) },
-                        onRoms = { com.droiddeck.launcher.ui.SetupTabs.openSection = com.droiddeck.launcher.ui.SettingsSection.EMULATORS },
+                        onRoms = { com.droiddeck.launcher.ui.SetupTabs.openSection = com.droiddeck.launcher.ui.SettingsSection.known(com.droiddeck.plugins.emulators.EMULATORS_ID) },
                         onFiles = { startActivity(Intent(this, com.droiddeck.launcher.files.FileManagerActivity::class.java)) },
                         onBrowseFiles = { dir ->
                             startActivity(Intent(this, com.droiddeck.launcher.files.FileManagerActivity::class.java)
@@ -2496,7 +2505,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         refreshPhantomStatus()
         syncLossless()
         updates.onResume()
-        emulatorsMenu.onResume()
+        if (com.droiddeck.launcher.ui.EmulatorsBridge.active) emulatorsMenu.onResume()
         drivers.checkOnOpen()
         resumeInterruptedPackages()
         protons.checkUpdates()
@@ -2607,6 +2616,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     override fun onDestroy() {
+        if (com.droiddeck.launcher.ui.EmulatorsBridge.onChanged === emulatorsChanged) com.droiddeck.launcher.ui.EmulatorsBridge.onChanged = null
         // The queued launch was saved before this; a restored activity keeps its copy, and this one must not start it too.
         if (com.droiddeck.launcher.session.Onboarding.onFirstRunReady === firstRunReady) com.droiddeck.launcher.session.Onboarding.onFirstRunReady = null
         queuedLaunchRunner.destroy()
@@ -3716,7 +3726,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         Thread({
             val desktopPackages = catalog
             val scanStart = android.os.SystemClock.elapsedRealtime()
-            val emus = Library.emulators(this, desktopPackages) { id -> DesktopCatalog.installed(this, id) != null }
+            val emulatorsOn = com.droiddeck.launcher.ui.EmulatorsBridge.active
+            val emus = if (!emulatorsOn) emptyList() else Library.emulators(this, desktopPackages) { id -> DesktopCatalog.installed(this, id) != null }
             val emuRoms = Library.libraryRoms(this, emus)
             Log.i(TAG, "library: ${emuRoms.size} ROMs in ${android.os.SystemClock.elapsedRealtime() - scanStart} ms")
             ui.post {
@@ -3793,7 +3804,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     handleGameLink(all)
                 }
             }
-            if (!OfflineMode.enabled(this) && CoverArt.fetchMissing(this, emuRoms)) {
+            if (emulatorsOn && !OfflineMode.enabled(this) && CoverArt.fetchMissing(this, emuRoms) && com.droiddeck.launcher.ui.EmulatorsBridge.active) {
                 val refreshed = Library.emulators(this, desktopPackages) { id -> DesktopCatalog.installed(this, id) != null }
                 val refreshedRoms = Library.libraryRoms(this, refreshed)
                 ui.post {
