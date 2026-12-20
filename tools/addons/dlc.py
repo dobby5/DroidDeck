@@ -2,8 +2,8 @@
 """Make, check, pack, sign and inspect DroidDeck add-ons (.dlc).
 
   dlc.py new <folder> --id <id> [--name <name>]   start an add-on from the template
-  dlc.py build <folder> [--watch]                 compile src/*.ts into scripts/, once or on every change
-  dlc.py test <folder>                            run tests/*.test.ts in Node against an in-memory app
+  dlc.py build <folder> [--watch]                 compile src/ into scripts/main.js, once or on every change
+  dlc.py test <folder>                            run the Kotlin tests of tests/ in Node against an in-memory app
   dlc.py validate <folder|file.dlc>               check it the way DroidDeck does before it installs
   dlc.py pack <folder> [-o out.dlc] [--key key]   build, then write a .dlc, signed when a key is given
   dlc.py sign <file.dlc> --key <key> [-o out]     sign (or re-sign) a packed add-on
@@ -16,9 +16,10 @@ A .dlc is a ZIP archive. signature.json lists the SHA-256 of every other file; a
 signature (SHA-256, DER) of the lines "<sha256>  <path>\\n", sorted by path, and the signer's public key as Base64
 X.509 SubjectPublicKeyInfo.
 
-Add-ons are written in TypeScript. `build` type-checks src/ against types/droiddeck.d.ts and declarations it generates
-from the manifest, then compiles it with the TypeScript version pinned in package-lock.json, which it installs with npm
-the first time. Building needs Node.js; everything else needs only the Python standard library.
+Add-ons are written in Kotlin. `build` and `test` run the add-on's Gradle build, which applies the plugin in kotlin/ and
+compiles src/ with the API library in kotlin/api/ and the declarations `generate` writes from the manifest. They run
+through the repository's Gradle wrapper and need JDK 17 or newer; Gradle fetches the Kotlin compiler, and for tests
+Node.js, on first use. Everything else needs only the Python standard library.
 
 The rules below mirror addon-engine (format/Manifest.kt, format/Permissions.kt, ui/Screen.kt, storage/SchemaDatabase.kt,
 locale/Locales.kt). tools/tests/test_addons_dlc.py fails when they drift apart. Expressions inside ${...} are checked by
@@ -54,7 +55,7 @@ MAX_FILE = 128 << 20
 MAX_RATIO = 200
 SCRIPTS = "scripts/"
 # Top-level entries of a source folder that a package never holds; addon-engine's Archive.SOURCE_ONLY.
-SOURCE_ONLY = {"src", "tests", "node_modules", "tsconfig.json"}
+SOURCE_ONLY = {"src", "tests", "settings.gradle.kts", "build.gradle.kts"}
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 PERMISSIONS = {
@@ -931,53 +932,64 @@ def load_trust(path: Path | None) -> dict[str, dict] | None:
     return {key_id(k["publicKey"]): k for k in data.get("keys", [])}
 
 
-# Building TypeScript
+# Building Kotlin
 
 
 TOOLS = Path(__file__).resolve().parent
-GENERATED = ".droiddeck/addon.d.ts"
+KOTLIN_TOOLS = TOOLS / "kotlin"
+GENERATED = ".droiddeck/generated/Declarations.kt"
 SCHEMA_FOLDER = ".droiddeck/schemas"
-JSON_TYPE = "DroidDeckAddon.Json"
-SETTING_TS = {"text": "string", "toggle": "boolean", "number": "number"}
-COLUMN_TS = {"integer": "number", "real": "number", "text": "string", "boolean": "boolean", "json": JSON_TYPE}
+GRADLE_FILES = ("settings.gradle.kts", "build.gradle.kts")
+SETTING_KT = {"text": "String", "toggle": "Boolean", "number": "Double", "choice": "String"}
+COLUMN_KT = {"integer": "Double", "real": "Double", "text": "String", "boolean": "Boolean", "json": "dynamic"}
+PLURALS = (".zero", ".one", ".two", ".few", ".many", ".other")
+KOTLIN_KEYWORDS = {
+    "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is", "null", "object",
+    "package", "return", "super", "this", "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while",
+}
 
 
-def compiler() -> list[str]:
-    """The command that runs the pinned TypeScript compiler, installed with `npm ci` when it is missing or another version."""
-    node = shutil.which("node")
-    if node is None:
-        raise DlcError("building an add-on needs Node.js 18 or newer on the PATH")
-    lock = json.loads((TOOLS / "package-lock.json").read_text(encoding="utf-8"))
-    pinned = lock["packages"]["node_modules/typescript"]["version"]
-    installed = TOOLS / "node_modules/typescript/package.json"
-    if not installed.is_file() or json.loads(installed.read_text(encoding="utf-8")).get("version") != pinned:
-        npm = shutil.which("npm")
-        if npm is None:
-            raise DlcError("npm is needed once, to install TypeScript into tools/addons/node_modules")
-        print(f"installing TypeScript {pinned} into {TOOLS / 'node_modules'}")
-        r = subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=TOOLS, capture_output=True, text=True)
-        if r.returncode != 0:
-            raise DlcError(f"npm ci failed:\n{(r.stdout + r.stderr).strip()}")
-    return [node, str(TOOLS / "node_modules/typescript/lib/tsc.js")]
+def kt_string(text: str) -> str:
+    return json.dumps(text, ensure_ascii=False).replace("$", "\\$")
 
 
-def ts_string(text: str) -> str:
-    return json.dumps(text, ensure_ascii=False)
+def kt_name(text: str) -> str:
+    name = re.sub(r"[^A-Za-z0-9_]", "_", text)
+    if not name or name[0].isdigit():
+        name = "_" + name
+    return f"`{name}`" if name in KOTLIN_KEYWORDS else name
+
+
+def pascal(text: str) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in re.split(r"[^A-Za-z0-9]+", text) if part)
+
+
+def default_locale(folder: Path, manifest: dict) -> dict:
+    default = manifest.get("defaultLocale", "en")
+    for candidate in [default] + sorted(p.stem for p in (folder / "locales").glob("*.json")):
+        path = folder / "locales" / f"{candidate}.json"
+        if path.is_file():
+            try:
+                table = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                return {}
+            return table if isinstance(table, dict) else {}
+    return {}
 
 
 def declarations(folder: Path, manifest: dict) -> str:
-    """The `DroidDeckAddon` interfaces for this add-on's settings, tables, locale keys, screens and events."""
-    lines = ["// Generated by dlc.py build from manifest.json, the storage schema and the default locale. Do not edit.",
-             "declare namespace DroidDeckAddon {", "  interface Settings {"]
+    """Kotlin declarations of this add-on's settings, tables, locale keys, screens and events, in the root package."""
+    lines = ["// Generated by dlc.py from manifest.json, the storage schema, the screens and the default locale. Do not edit.",
+             "@file:Suppress(\"ClassName\", \"ObjectPropertyName\", \"unused\")", "",
+             "import com.droiddeck.addon.Column", "import com.droiddeck.addon.EventName", "import com.droiddeck.addon.LocaleKey",
+             "import com.droiddeck.addon.Row", "import com.droiddeck.addon.ScreenPath", "import com.droiddeck.addon.Setting",
+             "import com.droiddeck.addon.Table", "", "/** The settings of manifest.json. */", "object Settings {"]
     for s in manifest.get("settings") or []:
-        if not isinstance(s, dict) or not isinstance(s.get("key"), str):
-            continue
-        if s.get("type") == "choice":
-            kind = " | ".join(json.dumps(o.get("value")) for o in s.get("options") or [] if isinstance(o, dict)) or JSON_TYPE
-        else:
-            kind = SETTING_TS.get(s.get("type"), JSON_TYPE)
-        lines.append(f"    {ts_string(s['key'])}: {kind}{'' if s.get('default') is not None else ' | null'};")
-    lines += ["  }", "  interface Tables {"]
+        if isinstance(s, dict) and isinstance(s.get("key"), str):
+            kind = SETTING_KT.get(s.get("type"), "dynamic") + ("" if s.get("default") is not None else "?")
+            lines.append(f"    val {kt_name(s['key'])} = Setting<{kind}>({kt_string(s['key'])})")
+    lines += ["}", "", "/** The tables of the storage schema. */", "object Tables {"]
+    tables = []
     schema_path = manifest.get("storage")
     if isinstance(schema_path, str) and (folder / schema_path).is_file():
         try:
@@ -986,38 +998,43 @@ def declarations(folder: Path, manifest: dict) -> str:
             schema = {}
         for name, table in (schema.get("tables") or {}).items() if isinstance(schema, dict) else ():
             columns = (table.get("columns") or {}) if isinstance(table, dict) else {}
-            fields = ["id: number"] + [f"{ts_string(c)}: {COLUMN_TS.get(k, JSON_TYPE)} | null" for c, k in columns.items()]
-            lines.append(f"    {ts_string(name)}: {{ {'; '.join(fields)} }};")
-    lines += ["  }", "  interface Locale {"]
-    default = manifest.get("defaultLocale", "en")
-    table = {}
-    for candidate in [default] + sorted(p.stem for p in (folder / "locales").glob("*.json")):
-        path = folder / "locales" / f"{candidate}.json"
-        if path.is_file():
-            try:
-                table = json.loads(path.read_text(encoding="utf-8"))
-            except ValueError:
-                table = {}
-            break
-    keys = sorted({k.removesuffix(".one").removesuffix(".other") for k in table} if isinstance(table, dict) else set())
-    lines += [f"    {ts_string(k)}: true;" for k in keys]
-    lines += ["  }", "  interface Screens {"]
+            tables.append((name, {c: k for c, k in columns.items() if isinstance(c, str)}))
+    lines += [f"    val {kt_name(name)} = {pascal(name)}Table()" for name, _ in tables]
+    lines.append("}")
+    for name, columns in tables:
+        row = f"{pascal(name)}Row"
+        lines += ["", f"/** A row of the table `{name}`. */", f"external interface {row} : Row {{"]
+        lines += [f"    var {kt_name(c)}: {COLUMN_KT.get(k, 'dynamic')}{'' if COLUMN_KT.get(k) == 'dynamic' else '?'}" for c, k in columns.items()]
+        lines += ["}", "", f"class {pascal(name)}Table internal constructor() : Table<{row}>({kt_string(name)}) {{"]
+        lines += [f"    val {kt_name(c)} = Column<{row}, {COLUMN_KT.get(k, 'Any?').replace('dynamic', 'Any?')}>({kt_string(c)})" for c, k in columns.items()]
+        lines.append("}")
+    lines += ["", "/** The keys of the default locale. */", "object Strings {"]
+    keys = {}
+    for key in default_locale(folder, manifest):
+        base = next((key.removesuffix(p) for p in PLURALS if key.endswith(p)), key)
+        keys.setdefault(kt_name(base), base)
+    lines += [f"    val {name} = LocaleKey({kt_string(key)})" for name, key in sorted(keys.items())]
+    lines += ["}", "", "/** The screens of the package. */", "object Screens {"]
     screens = {p.relative_to(folder).as_posix() for p in (folder / "ui").rglob("*.json")}
     if isinstance(manifest.get("settingsScreen"), str):
         screens.add(manifest["settingsScreen"])
-    lines += [f"    {ts_string(p)}: true;" for p in sorted(screens)]
-    lines += ["  }", "  interface Events {"]
-    lines += [f"    {ts_string(e)}: true;" for e in manifest.get("events") or [] if isinstance(e, str)]
-    lines += ["  }", "}", ""]
+    names = {}
+    for path in sorted(screens):
+        names.setdefault(kt_name(re.sub(r"^ui/|\.json$", "", path)), path)
+    lines += [f"    val {name} = ScreenPath({kt_string(path)})" for name, path in sorted(names.items())]
+    lines += ["}", "", "/** The events of manifest.json. */", "object Events {"]
+    lines += [f"    val {kt_name(e)} = EventName({kt_string(e)})" for e in manifest.get("events") or [] if isinstance(e, str)]
+    lines += ["}", ""]
     return "\n".join(lines)
 
 
 def prepare(folder: Path) -> dict:
-    """Checks the source folder and writes its generated declarations; returns the manifest."""
-    if not (folder / "tsconfig.json").is_file():
-        raise DlcError(f"{folder} has no tsconfig.json; 'dlc.py new' writes one that extends {TOOLS / 'tsconfig.base.json'}")
+    """Checks the source folder and writes its generated declarations and schemas; returns the manifest."""
+    missing = [f for f in GRADLE_FILES if not (folder / f).is_file()]
+    if missing:
+        raise DlcError(f"{folder} has no {' or '.join(missing)}; 'dlc.py new' writes both")
     if not (folder / "src").is_dir():
-        raise DlcError(f"{folder} has no src/ folder with the add-on's TypeScript")
+        raise DlcError(f"{folder} has no src/ folder with the add-on's Kotlin")
     try:
         manifest = json.loads((folder / MANIFEST_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -1034,108 +1051,102 @@ def prepare(folder: Path) -> dict:
     return manifest
 
 
-# Regular expression syntax that Node accepts and Rhino 1.7.15 does not: such a script passes `dlc.py test` and then fails
-# in DroidDeck. A heuristic over the compiled JavaScript; strings that merely contain these characters are flagged too.
+def gradle(folder: Path, *tasks: str, continuous: bool = False) -> int:
+    """Runs the add-on's Gradle build with the repository's wrapper; Gradle's own files stay under .droiddeck/."""
+    wrapper = TOOLS.parents[1] / ("gradlew.bat" if os.name == "nt" else "gradlew")
+    if not wrapper.is_file():
+        raise DlcError(f"{wrapper} is missing; dlc.py builds through the repository's Gradle wrapper")
+    state = folder.resolve() / ".droiddeck"
+    command = [str(wrapper), "-p", str(folder.resolve()), "--project-cache-dir", str(state / "gradle"), "--console=plain", "--warn",
+               f"-Pdroiddeck.python={sys.executable}", f"-Pkotlin.project.persistent.dir={state / 'kotlin'}", *tasks]
+    if continuous:
+        command.append("--continuous")
+    try:
+        return subprocess.run(command).returncode
+    except KeyboardInterrupt:
+        return 0
+
+
+# Regular expression syntax Rhino 1.7.15 lacks, in the string literals of the compiled module. The engine refuses such
+# a pattern when it is built; this finds it at build time, at the Kotlin line the source map names.
 RHINO_REGEX = [
     (re.compile(r"\(\?<[=!]"), "lookbehind ((?<= and (?<!)"),
-    (re.compile(r"\(\?<[A-Za-z_]|\\k<"), "named groups"),
-    (re.compile(r"(?<![\w$)\]\s])\s*/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/[dgims]*[uy][dgimsuy]*\b"), "the u and y flags"),
-    (re.compile(r"new RegExp\([^;\n]*,\s*[\"'][a-z]*[uy]"), "the u and y flags"),
+    (re.compile(r"\(\?<[A-Za-z_]|\\\\k<"), "named groups"),
+    (re.compile(r"\\\\[pP]\{"), "Unicode property escapes (\\p{…})"),
+    (re.compile(r"\\\\u\{"), "code point escapes (\\u{…})"),
 ]
+BASE64 = {c: i for i, c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")}
 
 
-def rhino_problems(files) -> list[str]:
+def vlq(segment: str) -> list[int]:
+    values, value, shift = [], 0, 0
+    for c in segment:
+        digit = BASE64[c]
+        value += (digit & 31) << shift
+        if digit & 32:
+            shift += 5
+        else:
+            values.append(-(value >> 1) if value & 1 else value >> 1)
+            value, shift = 0, 0
+    return values
+
+
+def source_lines(map_path: Path) -> list[list[tuple[int, str, int]]]:
+    """For each compiled line, its mapped segments as (column, source, 1-based source line)."""
+    data = json.loads(map_path.read_text(encoding="utf-8"))
+    sources = data.get("sources") or []
+    out, source, line = [], 0, 0
+    for group in (data.get("mappings") or "").split(";"):
+        column, segments = 0, []
+        for segment in group.split(","):
+            if not segment:
+                continue
+            fields = vlq(segment)
+            column += fields[0]
+            if len(fields) >= 4:
+                source += fields[1]
+                line += fields[2]
+                segments.append((column, sources[source] if 0 <= source < len(sources) else "", line + 1))
+        out.append(segments)
+    return out
+
+
+def rhino_problems(module: Path) -> list[str]:
+    """Patterns in the add-on's own code that the engine cannot run, as `src/<file>:<line>: …`."""
+    map_path = module.with_name(module.name + ".map")
+    mapped = source_lines(map_path) if map_path.is_file() else []
     problems = []
-    for f in files:
-        for n, line in enumerate(Path(f).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            for pattern, what in RHINO_REGEX:
-                if pattern.search(line):
-                    problems.append(f"{f}:{n}: DroidDeck's script engine does not support {what} in regular expressions")
-    return problems
+    for n, text in enumerate(module.read_text(encoding="utf-8", errors="replace").splitlines()):
+        for pattern, what in RHINO_REGEX:
+            for match in pattern.finditer(text):
+                segments = [s for s in (mapped[n] if n < len(mapped) else []) if s[0] <= match.start()]
+                if not segments or not segments[-1][1].startswith("../src/"):
+                    continue
+                problems.append(f"{segments[-1][1][3:]}:{segments[-1][2]}: DroidDeck's script engine does not support {what} in regular expressions")
+    return sorted(set(problems))
 
 
-def build(folder: Path):
-    """Compiles src/ into scripts/ and removes what an earlier build left there that this one did not write."""
+def build(folder: Path, watch: bool = False):
+    """Compiles src/ into scripts/main.js and its source map, once or on every change."""
     manifest = prepare(folder)
-    r = subprocess.run(compiler() + ["-p", str(folder / "tsconfig.json"), "--listEmittedFiles", "--pretty", "false"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    emitted, messages = set(), []
-    for line in (r.stdout + r.stderr).splitlines():
-        if line.startswith("TSFILE: "):
-            emitted.add(Path(line[len("TSFILE: "):]).resolve())
-        elif line.strip():
-            messages.append(line)
-    if messages:
-        print("\n".join(messages))
-    if r.returncode != 0:
-        raise DlcError(f"{folder}: the TypeScript compiler reported errors")
-    scripts = folder / SCRIPTS
-    for f in sorted(scripts.rglob("*"), reverse=True) if scripts.is_dir() else []:
-        if f.is_file() and f.resolve() not in emitted:
-            f.unlink()
-        elif f.is_dir() and not any(f.iterdir()):
-            f.rmdir()
+    if gradle(folder, "addonScripts", continuous=watch) != 0:
+        raise DlcError(f"{folder}: the build failed")
+    if watch:
+        return
     entry = manifest.get("entryPoint")
     if isinstance(entry, str) and not (folder / entry).is_file():
-        raise DlcError(f"{folder}: the build wrote no {entry}; src/ needs the module it is compiled from")
-    problems = rhino_problems(sorted(scripts.rglob("*.js")))
+        raise DlcError(f"{folder}: the build wrote no {entry}; the manifest's entryPoint is normally scripts/main.js")
+    problems = rhino_problems(folder / SCRIPTS / "main.js")
     if problems:
         raise DlcError("\n".join(problems))
-
-
-TEST_BUILD = ".droiddeck/test-build"
 
 
 def run_tests(folder: Path) -> int:
-    """Compiles src/ and tests/ together and runs tests/**/*.test.ts in Node, each test with a fresh in-memory `app`."""
-    manifest = prepare(folder)
-    if not any((folder / "tests").rglob("*.test.ts")):
-        raise DlcError(f"{folder} has no tests/*.test.ts")
-    out = folder / TEST_BUILD
-    shutil.rmtree(out, ignore_errors=True)
-    config = folder / ".droiddeck/tsconfig.test.json"
-    config.write_text(json.dumps({
-        "extends": "../tsconfig.json",
-        "compilerOptions": {"rootDir": "..", "outDir": "./test-build", "sourceMap": False},
-        "include": [(TOOLS / "types/droiddeck.d.ts").as_posix(), (TOOLS / "types/testing.d.ts").as_posix(),
-                    "../src/**/*.ts", "../tests/**/*.ts", "./*.d.ts"],
-    }, indent=2) + "\n", encoding="utf-8", newline="\n")
-    command = compiler()
-    r = subprocess.run(command + ["-p", str(config), "--pretty", "false"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if (r.stdout + r.stderr).strip():
-        print((r.stdout + r.stderr).strip())
-    if r.returncode != 0:
-        raise DlcError(f"{folder}: the TypeScript compiler reported errors")
-    problems = rhino_problems(sorted((out / "src").rglob("*.js")))
-    if problems:
-        raise DlcError("\n".join(problems))
-    return subprocess.run([command[0], str(TOOLS / "testing/runner.js"), str(out), str(folder / MANIFEST_FILE)]).returncode
-
-
-def watch(folder: Path) -> int:
-    """Runs the compiler in watch mode and regenerates the declarations when the manifest, schema or locales change."""
+    """Compiles src/ and tests/ together and runs every @Test of tests/ in Node, each with a fresh in-memory `app`."""
     prepare(folder)
-    inputs = lambda: {p: p.stat().st_mtime_ns for p in [folder / MANIFEST_FILE, *(folder / "storage").glob("*.json"),
-                                                        *(folder / "locales").glob("*.json"), *(folder / "ui").rglob("*.json")]}
-    seen = inputs()
-    process = subprocess.Popen(compiler() + ["-p", str(folder / "tsconfig.json"), "--watch", "--preserveWatchOutput"])
-    try:
-        while process.poll() is None:
-            time.sleep(1)
-            now = inputs()
-            if now != seen:
-                seen = now
-                try:
-                    prepare(folder)
-                except DlcError as e:
-                    print(f"error: {e}", file=sys.stderr)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        if process.poll() is None:
-            process.terminate()
-            process.wait()
-    return 0
+    if not any((folder / "tests").rglob("*.kt")):
+        raise DlcError(f"{folder} has no tests/*.kt")
+    return gradle(folder, "addonTest")
 
 
 # JSON schemas for editors
@@ -1339,11 +1350,15 @@ def cmd_validate(args) -> int:
 
 def cmd_build(args) -> int:
     folder = Path(args.folder)
-    if args.watch:
-        return watch(folder)
-    build(folder)
-    count = sum(1 for _ in (folder / SCRIPTS).rglob("*.js"))
-    print(f"{folder}: built {count} module{'' if count == 1 else 's'}")
+    build(folder, watch=args.watch)
+    if not args.watch:
+        size = (folder / SCRIPTS / "main.js").stat().st_size
+        print(f"{folder}: built {SCRIPTS}main.js ({size // 1024} KiB)")
+    return 0
+
+
+def cmd_generate(args) -> int:
+    prepare(Path(args.folder))
     return 0
 
 
@@ -1353,7 +1368,7 @@ def cmd_test(args) -> int:
 
 def cmd_pack(args) -> int:
     folder = Path(args.folder)
-    if (folder / "tsconfig.json").is_file():
+    if (folder / "build.gradle.kts").is_file():
         build(folder)
     pkg = read_folder(folder)
     errors, warnings, _ = validate(pkg)
@@ -1530,11 +1545,11 @@ def cmd_new(args) -> int:
     tools = Path(os.path.relpath(TOOLS, folder.resolve())).as_posix() if inside else TOOLS.as_posix()
     values = {"{{id}}": args.id, "{{tab}}": tab, "{{name}}": name, "{{tools}}": tools}
     for src in sorted(TEMPLATE.rglob("*")):
-        if src.is_dir() or "node_modules" in src.parts or src.name == "__pycache__":
+        if src.is_dir() or src.name == "__pycache__" or any(part in (".droiddeck", ".gradle", ".kotlin", "scripts") for part in src.relative_to(TEMPLATE).parts):
             continue
         dst = folder / src.relative_to(TEMPLATE)
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if src.suffix in (".json", ".ts", ".md") or src.name == ".gitignore":
+        if src.suffix in (".json", ".kt", ".kts", ".md") or src.name == ".gitignore":
             text = src.read_text(encoding="utf-8")
             for k, v in values.items():
                 text = text.replace(k, v)
@@ -1562,13 +1577,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--id", required=True)
     p.add_argument("--name")
     p.set_defaults(run=cmd_new)
-    p = sub.add_parser("build", help="compile an add-on's TypeScript")
+    p = sub.add_parser("build", help="compile an add-on's Kotlin into scripts/main.js")
     p.add_argument("folder")
     p.add_argument("--watch", action="store_true", help="recompile on every change until interrupted")
     p.set_defaults(run=cmd_build)
-    p = sub.add_parser("test", help="run an add-on's tests/*.test.ts in Node")
+    p = sub.add_parser("test", help="run an add-on's Kotlin tests in Node")
     p.add_argument("folder")
     p.set_defaults(run=cmd_test)
+    p = sub.add_parser("generate", help="write the Kotlin declarations and JSON schemas into .droiddeck/ (the build runs it)")
+    p.add_argument("folder")
+    p.set_defaults(run=cmd_generate)
     p = sub.add_parser("validate", help="check a folder or a .dlc")
     p.add_argument("path")
     p.add_argument("--trust", help="a trusted-keys.json to check the signer against")

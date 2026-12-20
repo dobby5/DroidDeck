@@ -1,5 +1,6 @@
 package com.droiddeck.addons.script
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,6 +72,64 @@ class ScriptSandboxTest {
         assertTrue(box.fails("sneaky").budget)
         assertTrue(box.fails("spin", Budget(Long.MAX_VALUE, 200)).budget)
         assertEquals(1L, box.eval("fine"))
+    }
+
+    @Test fun theEngineHasWhatTheGuideLists() {
+        val box = sandbox("""
+            exports.probe = function () {
+                function message(f) { try { f(); return "ran"; } catch (e) { return e.name + ": " + e.message; } }
+                var sticky = new RegExp("b", "y");
+                sticky.lastIndex = 1;
+                return {
+                    proxy: typeof Proxy, reflect: typeof Reflect, matchAll: typeof "".matchAll, any: typeof Promise.any,
+                    weakRef: typeof WeakRef, findLast: typeof [].findLast, intl: typeof Intl,
+                    sticky: sticky.test("ab") && !new RegExp("b", "y").test("ab"),
+                    unicode: "a1b22".replace(new RegExp("[0-9]+", "gu"), "#") + "|" + new RegExp("é", "giu").test("É") + "|" + /x/g.flags,
+                    emoji: "a😀b".replace(new RegExp("😀", "gu"), "-"),
+                    instance: new RegExp("a", "u") instanceof RegExp && /a/ instanceof RegExp,
+                    property: message(function () { return new RegExp("\\p{L}", "u"); }),
+                    point: message(function () { return new RegExp("\\u{1F600}", "u"); }),
+                    range: message(function () { return new RegExp("[😀-😎]", "u"); }),
+                    behind: message(function () { return new RegExp("(?<=a)b"); }),
+                    named: message(function () { return RegExp("(?<year>[0-9]+)"); }),
+                    escaped: message(function () { return new RegExp("\\(?<=a\\)[(?<]", "u"); })
+                };
+            };
+        """)
+        assertEquals(mapOf(
+            "proxy" to "undefined", "reflect" to "undefined", "matchAll" to "undefined", "any" to "undefined", "weakRef" to "undefined",
+            "findLast" to "undefined", "intl" to "undefined", "sticky" to true, "unicode" to "a#b#|true|g", "emoji" to "a-b", "instance" to true,
+            "property" to "SyntaxError: /\\p{L}/: DroidDeck's script engine has no Unicode property escapes (\\p{…})",
+            "point" to "SyntaxError: /\\u{1F600}/: DroidDeck's script engine has no code point escapes (\\u{…})",
+            "range" to "SyntaxError: /[😀-😎]/: DroidDeck's script engine has no characters outside the Basic Multilingual Plane, such as emoji, in a character class",
+            "behind" to "SyntaxError: /(?<=a)b/: DroidDeck's script engine has no lookbehind",
+            "named" to "SyntaxError: /(?<year>[0-9]+)/: DroidDeck's script engine has no named groups",
+            "escaped" to "ran",
+        ), box.eval("probe"))
+    }
+
+    @Test fun compiledKotlinRunsOnTheEngine() {
+        val box = sandbox(File(System.getProperty("droiddeck.scriptFixture")!!).readText())
+        assertEquals(mapOf(
+            "sorted" to listOf("a", "c", "b"), "byTag" to mapOf("x" to listOf("b", "a"), "y" to listOf("a")), "seen" to listOf("a", "b"),
+            "counts" to mapOf("a" to 3L, "b" to 2L, "c" to 1L), "lazy" to listOf(1L, 2L, 4L, 8L, 16L, 32L), "equal" to true, "area" to 12L,
+            "array" to listOf(1L, 2L, 3L),
+        ), box.eval("collections"))
+        assertEquals(mapOf(
+            "replace" to "<>1b22<>", "ignoring" to "bye bye", "built" to "x012", "trimmed" to "..pad", "numbers" to listOf(42L, null, 2.5, 1000L),
+            "lines" to listOf("one", "two", "three"), "chars" to "KOTLIN97", "template" to "2 and [1, 2]", "umlaut" to "überSS",
+        ), box.eval("text"))
+        assertEquals(mapOf(
+            "product" to 3_703_703_670_369L, "text" to "3703703670369", "divided" to 529_100_524_338L, "shifted" to (1L shl 40),
+            "max" to Long.MAX_VALUE.toString(),
+        ), box.eval("longs"))
+        assertEquals(mapOf(
+            "groups" to listOf("1.20", "1", "20"), "replaced" to "a#b#", "split" to listOf("a", "b", "c"), "matches" to true, "all" to listOf("a", "b"),
+        ), box.eval("patterns"))
+        assertEquals("/(?<=a)b/: DroidDeck's script engine has no lookbehind", box.eval("refused"))
+        assertEquals(mapOf("sum" to 42L, "caught" to "caught no"), box.eval("later"))
+        assertEquals(mapOf("list" to listOf(1L, 2L), "set" to listOf("a"), "long" to 5L, "nested" to mapOf("pair" to listOf(listOf("k", "v")))), box.eval("converted"))
+        assertEquals("Port cannot be sent to DroidDeck; use a map, obj(), jso() or an external interface", box.eval("kotlinObject"))
     }
 
     @Test fun theTimeBudgetCountsWorkNotWaiting() {
@@ -193,7 +252,7 @@ class ScriptSandboxTest {
     }
 
     @Test fun consoleWritesToTheLogAndFailuresNameTheSource() {
-        val map = """{"version":3,"file":"main.js","sourceRoot":"","sources":["../src/main.ts"],"names":[],"mappings":"AAAA;AACA;AACA;AACA"}"""
+        val map = """{"version":3,"file":"main.js","sourceRoot":"","sources":["../src/Main.kt"],"names":[],"mappings":"AAAA;AACA;AACA;AACA"}"""
         val box = ScriptSandbox(
             { path -> mapOf("scripts/main.js" to "exports.say = function () { console.log('hello', 42, { a: true }); };\nexports.boom = function boom() {\n  throw new Error('nope');\n};", "scripts/main.js.map" to map)[path] },
             { _, line -> logs += line },
@@ -201,6 +260,6 @@ class ScriptSandboxTest {
         box.eval("say")
         assertEquals(listOf("hello 42 {\"a\":true}"), logs)
         val message = box.fails("boom").message!!
-        assertTrue(message, "Error: nope" in message && "src/main.ts:3" in message)
+        assertTrue(message, "Error: nope" in message && "src/Main.kt:3" in message)
     }
 }

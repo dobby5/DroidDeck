@@ -1,17 +1,17 @@
 # Writing DroidDeck add-ons
 
-An add-on adds pages, settings, and background work to DroidDeck without changing the app. It is a `.dlc` package: a manifest, JavaScript compiled from TypeScript, JSON screens, translations, assets, and an optional database schema. DroidDeck checks the package's files and signature before anything runs, runs its scripts in a sandbox, and keeps its data apart from other add-ons.
+An add-on adds pages, settings, and background work to DroidDeck without changing the app. It is a `.dlc` package: a manifest, JavaScript compiled from Kotlin, JSON screens, translations, assets, and an optional database schema. DroidDeck checks the package's files and signature before anything runs, runs its scripts in a sandbox, and keeps its data apart from other add-ons.
 
 This guide covers what an add-on author needs. The design and its decisions are in [addon-system.md](../development/addon-system.md).
 
-- The API: [`tools/addons/types/droiddeck.d.ts`](../../tools/addons/types/droiddeck.d.ts)
+- The API library: [`tools/addons/kotlin/api/`](../../tools/addons/kotlin/api/)
 - JSON schemas for editors: [`schemas/`](schemas/)
 - The tool: [`tools/addons/dlc.py`](../../tools/addons/dlc.py)
 - A complete add-on: [`addons/example`](../../addons/example)
 
 ## Quick start
 
-You need Python 3.10 or newer and Node.js 18 or newer. The first build installs the pinned TypeScript compiler into `tools/addons/node_modules`.
+You need Python 3.10 or newer and JDK 17 or newer. `dlc.py` builds through the repository's Gradle wrapper, which fetches the Kotlin compiler the app builds with on first use.
 
 ```sh
 python tools/addons/dlc.py new my-counter --id com.example.counter   # from the template, built once
@@ -32,18 +32,19 @@ Developer mode accepts unsigned packages and folders. Without it, DroidDeck inst
 ```text
 my-counter/
 ├── manifest.json        what the add-on is, needs, and shows
-├── tsconfig.json        extends tools/addons/tsconfig.base.json
-├── src/main.ts          the entry module and further modules (not packed)
-├── tests/*.test.ts      tests that dlc.py test runs in Node (not packed)
-├── scripts/             build output: main.js and source maps (packed, not committed)
+├── settings.gradle.kts  includes the build tools/addons/kotlin (not packed)
+├── build.gradle.kts     applies the plugin com.droiddeck.addon (not packed)
+├── src/Main.kt          the exported functions, and further Kotlin files (not packed)
+├── tests/*Test.kt       tests that dlc.py test runs (not packed)
+├── scripts/             build output: main.js and its source map (packed, not committed)
 ├── ui/main.json         screens
 ├── locales/en.json      translations, one file per language
 ├── storage/schema.json  database tables (optional)
 ├── assets/              icons and images
-└── .droiddeck/          generated declarations and schemas (not packed, not committed)
+└── .droiddeck/          generated declarations, schemas, and Gradle's output (not packed, not committed)
 ```
 
-`dlc.py pack` leaves out `src/`, `tests/`, `tsconfig.json`, `node_modules/`, and every hidden entry. DroidDeck leaves out the same entries when it loads a folder.
+`dlc.py new` writes the two Gradle files, and they need no changes. `dlc.py pack` leaves out `src/`, `tests/`, the Gradle files, and every hidden entry. DroidDeck leaves out the same entries when it loads a folder.
 
 ## The manifest
 
@@ -72,14 +73,14 @@ my-counter/
 | `id` | 2–64 lowercase letters and digits, separated by `.`, `_`, or `-`. It never changes. |
 | `name`, `description` | Text or `@locale:key`. At most 80 and 500 characters. |
 | `version` | Up to four numbers and an optional suffix, such as `1.2.0` or `1.3.0-beta.1`. An update must have a higher version. |
-| `apiVersion` | The API version the scripts use: `1`. |
+| `apiVersion` | The API version the code uses: `1`. |
 | `minAppVersion` | The oldest DroidDeck version the add-on runs on. |
-| `entryPoint` | The compiled entry module under `scripts/`, normally `scripts/main.js`. |
+| `entryPoint` | The compiled module under `scripts/`, normally `scripts/main.js`. |
 | `icon` | An image in the package, shown in the manager. |
 | `permissions` | See [Permissions](#permissions). |
 | `network.hosts` | The hosts `app.net.request` may reach, such as `api.example.com` or `*.example.com`. Required with the `network` permission. |
 | `dependencies` | Other add-ons, as `"id@range"` (`com.example.base@^1.2.0`) or `{ "id", "version", "optional" }`. |
-| `exports` | Functions of the entry module that other add-ons may call. |
+| `exports` | Exported functions that other add-ons may call. |
 | `events` | Events the add-on may emit; others receive them as `<id>:<event>`. |
 | `settings` | Settings that DroidDeck draws under Settings › Plugins. |
 | `navigation` | Tabs. `placement` is `bar`, `more` (default), or `hidden`; `after` names the route the tab follows. `icon` is a Material icon name. |
@@ -96,63 +97,72 @@ Settings have a `key`, a `type`, a `title`, and optionally a `summary` and a `de
 - `number`: with optional `min` and `max`.
 - `choice`: `options` of `{ "value", "label" }`.
 
-## Scripts
+## Kotlin code
 
-The entry module exports the functions DroidDeck calls:
+DroidDeck calls the top-level functions marked `@JsExport`:
 
 - The lifecycle hooks `onInstall`, `onUpdate(previous)`, `onLoad`, `onEnable`, `onDisable`, `onUnload`, and `onUninstall`. All are optional.
 - The actions that screens name.
 - The functions listed under `exports`.
 
-```ts
-import * as notes from "./notes";
+Files with exports have no `package` line, so each export keeps its plain name. Other files may use packages. `app` and the API's types come from `com.droiddeck.addon`.
 
-export function onLoad(): void {
-  app.state.update({ count: app.storage.get<number>("count") ?? 0, notes: notes.all() });
+```kotlin
+import com.droiddeck.addon.app
+import com.droiddeck.addon.await
+import com.droiddeck.addon.promise
+
+@JsExport
+fun onLoad() {
+    app.state.update("count" to (app.storage.get<Int>("count") ?: 0), "notes" to Notes.all())
 }
 
-export function press(): void {
-  const count = (app.storage.get<number>("count") ?? 0) + 1;
-  app.storage.set("count", count);
-  app.state.set("count", count);
+@JsExport
+fun press() {
+    val count = (app.storage.get<Int>("count") ?: 0) + 1
+    app.storage.set("count", count)
+    app.state.set("count", count)
 }
 
-export async function refresh(): Promise<void> {
-  const r = await app.net.request({ url: "https://api.example.com/items" });
-  if (r.ok) app.state.set("items", JSON.parse(r.body));
+@JsExport
+fun refresh() = promise {
+    val r = app.net.request(url = "https://api.example.com/items").await()
+    if (r.ok) app.state.set("items", JSON.parse<Any>(r.body))
 }
 ```
 
-A hook may be `async`, and its phase ends when its Promise settles. Turning an add-on off runs `onDisable` and `onUnload`. DroidDeck then ends every subscription, timer, and pending callback the add-on holds, whether or not the hooks clean up.
+`promise { }` runs a `suspend` block and returns its Promise; inside it, `await()` waits for a host Promise. Both come with the API library and need no `kotlinx.coroutines`. A hook may return a Promise, and its phase ends when the Promise settles. Turning an add-on off runs `onDisable` and `onUnload`. DroidDeck then ends every subscription, timer, and pending callback the add-on holds, whether or not the hooks clean up.
 
 ### The `app` object
 
-`droiddeck.d.ts` documents every function. In short:
+The API library's KDoc documents every function. In short:
 
 | Object | Functions |
 | --- | --- |
 | `app.addon` | `id`, `version`, `apiVersion` |
-| `app.log` | `debug`, `info`, `warn`, `error`; `console.log` and its siblings write here too |
-| `app.locale` | `get(key, ...args)`, `language()` |
-| `app.state` | `get(path)`, `set(path, value)`, `update(values)`: the values screens bind to |
+| `app.log` | `debug`, `info`, `warn`, `error`; `console.log` (`kotlin.js.console`) and its siblings write here too |
+| `app.locale` | `get(key, vararg args)`, `language()`, `number(value, digits)` (decimals as the device writes them) |
+| `app.state` | `get(path)`, `set(path, value)`, `update(vararg pairs)`: the values screens bind to |
 | `app.settings` | `get(key)`, `set(key, value)`, `all()` |
 | `app.storage` | `get`, `set`, `remove`, `keys`: a key-value store |
 | `app.db` | `insert`, `query`, `update`, `delete`, `count` on the tables of the storage schema |
 | `app.files` | `read`, `write`, `append`, `list`, `exists`, `delete`, `size` in the add-on's own folder |
 | `app.events` | `on(name, fn)`, `off(handle)`, `emit(name, payload)` |
-| `app.tasks` | `after(ms, fn)`, `every(ms, fn)`, `cancel(handle)`; `setTimeout` and `setInterval` use them |
-| `app.ui` | `open(screen, params)`, `back()`, `toast(text)`, `dialog({ title, text, confirm, dismiss })`, `copy(text)`, `browse(url)` |
+| `app.tasks` | `after(ms, fn)`, `every(ms, fn)`, `cancel(handle)` |
+| `app.ui` | `open(screen, params)`, `back()`, `toast(text)`, `dialog(title, text, confirm, dismiss)`, `copy(text)`, `browse(url)` |
 | `app.navigation` | `open(route)`, `badge(id, value)` |
 | `app.permissions` | `has(name)`, `list()` |
-| `app.addons` | `installed(id)`, `call(id, fn, ...args)` |
-| `app.notify` | `show({ id, title, text, progress, ongoing })`, `cancel(id)` |
-| `app.net` | `request({ url, method, headers, body, timeout })` |
+| `app.addons` | `installed(id)`, `call(id, fn, vararg args)` |
+| `app.notify` | `show(id, title, text, progress, ongoing)`, `cancel(id)` |
+| `app.net` | `request(url, method, headers, body, timeout, json)` |
 | `app.packages` | `info(names)`, `digest(name)`, `abis()`, `sdk()`, `launch(name)`, `openSettings(name, page)`, `canInstall()`, `allowInstalls()`, `uninstall(name)` |
 | `app.downloads` | `installApk(job)`, `fetch(job)`, `status(key)`, `list()`, `cancel(key)`: rows in the Downloads tab |
-| `app.folders` | `granted()`, `storageRoot()`, `pick({ title, suggested })`, `release(path)`, `stat`, `writable`, `locate(folder, name)`, `holds(folder, names)`, `list`, `size`, `zipEntries`, `remove`, `copy(job)`, `access()`, `askAccess()` |
+| `app.folders` | `granted()`, `storageRoot()`, `pick(title, suggested)`, `release(path)`, `stat`, `writable`, `locate(folder, name)`, `holds(folder, names)`, `list`, `size`, `zipEntries`, `remove`, `copy(job)`, `access()`, `askAccess()` |
 | `app.library` | `games()`, `refresh()`, `steamPlan(appId, os, branch)`, `export(job)`, `install(store, id)`, `uninstall(store, id)` |
 
-`app.ui.dialog`, `app.net.request`, `app.addons.call`, `app.packages.info` and `digest`, the `app.downloads` jobs, `app.folders` calls that read folders, and `app.library` calls that reach a store return Promises. They reject rather than throw, for a bad call as well as a failed one. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`. For a feed too large to parse whole, pass a `json` shape: DroidDeck streams an answer of up to 64 MiB and puts only the parts the shape names in `json`. `true` keeps a value. An object keeps the keys it lists, and `"*"` keeps every other key. `"$if": { "console": ["PC"] }` keeps an object only when that kept field holds one of the values. `[shape]` shapes each element of an array. In tests, `testing.shape(fixture, shape)` gives the same result.
+Where the host takes an object of options, the Kotlin function takes named arguments and builds the object: `app.net.request(url = "…", timeout = 5000)`. Arguments left out are not sent. Values cross as JSON: lists, sets, and arrays become arrays, maps become objects, `Long` becomes a number, and an enum becomes its name. An instance of any other Kotlin class, a data class included, cannot cross, and the call throws. Give screens maps, objects built with `jso { }`, or external interfaces.
+
+`app.ui.dialog`, `app.net.request`, `app.addons.call`, `app.packages.info` and `digest`, the `app.downloads` jobs, `app.folders` calls that read folders, and `app.library` calls that reach a store return Promises. They reject rather than throw, for a bad call as well as a failed one, so a `try` around `await()` catches both. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`. For a feed too large to parse whole, pass a `json` shape: DroidDeck streams an answer of up to 64 MiB and puts only the parts the shape names in `json`. `true` keeps a value. An object keeps the keys it lists, and `"*"` keeps every other key. `"$if": { "console": ["PC"] }` keeps an object only when that kept field holds one of the values. `[shape]` shapes each element of an array. In tests, `testing.shape(fixture, shape)` gives the same result.
 
 Host events are `app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`, `settings.changed`, `storage.changed`, and `downloads.changed`, which delivers a row's status each time it changes.
 
@@ -162,25 +172,26 @@ A download job's Promise settles when its row ends: installed, failed, or cancel
 
 A host function that has no value returns `null`.
 
-Use `JSON` for encoding and `Date.now()` for the clock.
+Use `kotlin.js.JSON` for encoding and `kotlin.js.Date.now()` for the clock.
 
-### Generated types
+### Generated declarations
 
-`dlc.py build` writes `.droiddeck/addon.d.ts` from the manifest, the storage schema, the default locale, and the screens. With it, these mistakes fail at build time:
+`dlc.py build` writes Kotlin declarations into `.droiddeck/` from the manifest, the storage schema, the default locale, and the screens: a typed key for each setting, table, locale key, screen, and event, and a row interface for each table. Code that uses them fails at build time on:
 
 - a misspelled setting key, table, column, locale key, screen path, or event name;
 - a value of the wrong type for a setting or a column.
 
-`DroidDeckAddon.Row<"notes">` is the row type of a table. Every row has an `id`, and the other columns may be `null`.
+`NotesRow` is the row interface of the table `notes`. Every row has an `id`, and the other columns are nullable.
 
 ### What the engine runs
 
-Scripts run on Rhino 1.7.15. `tsc` lowers classes, `async`/`await`, destructuring, spread, and `for…of` to ES5, so all of them work. `tsconfig.base.json` lists only the built-ins Rhino has.
+The code runs on Rhino 1.7.15. The Kotlin/JS compiler emits ES5, so classes, lambdas, `suspend` functions, and the rest of the language work. The engine's own built-ins are reached through the standard library's `kotlin.js` declarations, such as `JSON`, `Math`, `Date`, `Promise`, `RegExp`, and `console`. The build adds no browser or Node.js declarations.
 
-- **Available:** ES2015 apart from the exceptions below, plus `includes`, `Object.values`, `Object.entries`, `padStart`, `Promise.prototype.finally`, `flat`, `Object.fromEntries`, `trimStart`, `Promise.allSettled`, `replaceAll`, `at`, and `Object.hasOwn`.
-- **Missing:** `Proxy`, `Reflect`, lookbehind (`(?<=`, `(?<!`), named groups and the `y` and `u` flags in regular expressions, `matchAll`, `Promise.any`, `WeakRef`, `findLast`, and `Intl`. Node, where tests run, has these, so `dlc.py build` and `dlc.py test` refuse scripts whose regular expressions use them.
+- **Missing in the engine:** `Proxy`, `Reflect`, lookbehind (`(?<=`, `(?<!`) and named groups in regular expressions, `matchAll`, `Promise.any`, `WeakRef`, `findLast`, and `Intl`.
+- Rhino has no `u` flag for regular expressions, and Kotlin's `Regex` adds it to every pattern. The engine leaves the flag out wherever the pattern means the same without it, so `Regex` works. It throws a `SyntaxError` for a pattern that needs the flag: Unicode property escapes (`\p{…}`), code point escapes (`\u{…}`), and emoji or other characters outside the Basic Multilingual Plane inside a character class or before a quantifier.
+- Tests run under the same rules: the test runner refuses the patterns the engine refuses, although Node could run them. `dlc.py build` also refuses a compiled module whose regular expressions use lookbehind, named groups or either escape, and names the Kotlin file and line.
 
-An add-on imports only its own modules, by relative path. npm packages are not bundled.
+An add-on depends only on the Kotlin standard library and the API library. Other libraries, such as `kotlinx.coroutines` and `kotlinx.serialization`, are not bundled.
 
 ### Limits
 
@@ -191,15 +202,15 @@ An add-on imports only its own modules, by relative path. npm packages are not b
 | Failures in a row before the add-on is turned off | 5, counting thrown errors and Promises rejected with nothing to handle them |
 | A call to another add-on | answered within 30 seconds |
 | Timers, subscriptions, modules | 64, 200, 200 |
-| Interval of `every` and `setInterval` | at least 100 ms |
+| Interval of `every` | at least 100 ms |
 | Strings built by `repeat`, `padStart`, `padEnd` | 1,048,576 characters |
 | A value crossing to the host | JSON only, at most 100,000 elements and 32 levels deep |
 
-`try`/`catch` cannot catch a budget stop. The sandbox has no Java access, no `eval`, no `Function` constructor, no `fetch`, and no file or process API outside `app`.
+The seconds of a script run count the CPU time of the add-on's thread, so a run is not stopped while Android holds back a background app. The seconds a hook's Promise has to settle are elapsed time. `try`/`catch` cannot catch a budget stop. The sandbox has no Java access, no `eval`, no `Function` constructor, no `fetch`, and no file or process API outside `app`.
 
 ### Errors and the log
 
-Uncaught errors, rejected hook Promises, and budget stops go to the add-on's log with the TypeScript file and line, mapped through the source maps. The manager shows the log on the add-on's details page. A failing lifecycle hook puts the add-on into an error state, and the manager shows the reason.
+Uncaught errors, rejected hook Promises, and budget stops go to the add-on's log with the Kotlin file and line, mapped through the source map. The manager shows the log on the add-on's details page. A failing lifecycle hook puts the add-on into an error state, and the manager shows the reason.
 
 ### Tests
 
@@ -207,15 +218,20 @@ Uncaught errors, rejected hook Promises, and budget stops go to the add-on's log
 python tools/addons/dlc.py test my-counter
 ```
 
-`dlc.py test` compiles `src/` and `tests/` together and runs every `tests/**/*.test.ts` in Node. Each `test(name, fn)` gets a fresh in-memory `app`: state, settings with their defaults, storage, files, the database, events, and timers work as in DroidDeck. Host functions such as `app.net.request`, `app.packages.info` and `app.folders.pick` throw until the test assigns them. `assert` is Node's strict assert. `testing.deliver(name, payload)` calls event listeners as the host would, and `testing.log()` returns the log lines.
+`dlc.py test` compiles `src/` and `tests/` together and runs every `@Test` of `kotlin.test` under `tests/` in Node.js, which Gradle downloads on first use. Each test gets a fresh in-memory `app`: state, settings with their defaults, storage, files, the database, events, and timers work as in DroidDeck. Host functions such as `app.net.request`, `app.packages.info` and `app.folders.pick` throw until the test stubs them with `testing.stub("net.request") { … }`. Assertions come from `kotlin.test`. `testing.deliver(name, payload)` calls event listeners as the host would, and `testing.log()` returns the log lines; `testing` comes from `com.droiddeck.addon.testing`.
 
-```ts
-import * as main from "../src/main";
+```kotlin
+import com.droiddeck.addon.app
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
-test("add counts", () => {
-  main.add();
-  assert.equal(app.state.get("count"), 1);
-});
+class MainTest {
+    @Test
+    fun addCounts() {
+        add()
+        assertEquals(1, app.state.get<Int>("count"))
+    }
+}
 ```
 
 The tests run in Node, not in DroidDeck's engine, so they check the add-on's logic, not the engine's limits. The repository's Python suite runs the tests of every add-on in `addons/`.
@@ -250,17 +266,18 @@ A screen is a JSON tree of nodes that DroidDeck draws with its own components, s
 | `Card` | `onClick`, `spacing`, `children` |
 | `Text` | `text`, `style`, `color`, `maxLines` |
 | `Button` | `text`, `onClick`, `enabled`, `style` (`primary`, `secondary`, `compact`, `text`), `icon` |
-| `Chip` | `text`, `selected`, `tone` (`ok`, `busy`, `warn`), `onClick`, `enabled`: a filter tab with `onClick`, a status label without |
+| `Chip` | `text`, `selected`, `tone` (`ok`, `busy`, `warn`), `onClick`, `enabled`: a filter tab with `onClick`, an info chip without |
 | `Icon` | `name`, `size`, `color`, `description` |
-| `Image` | `src`, `size`, `scale`, `description` |
+| `Image` | `src`, `size` (its width when framed), `scale`, `shape` (`capsule`, a cover; `wide`, 16:9), `description` |
 | `Tile` | `title`, `image` (tall), `wide`, `shape` (`capsule` or `wide`), `subtitle`, `badge`, `badgeTone`, `corner`, `onClick`: a cover card as in the library |
 | `TextField` | `value` (binding), `label`, `placeholder`, `onChange`, `onSubmit`, `validate`, `keyboard`, `singleLine`, `enabled` |
 | `Checkbox` | `checked` (binding), `label`, `onChange`, `enabled` |
 | `Switch` | `checked` (binding), `label`, `summary`, `onChange`, `enabled` |
 | `Slider` | `value` (binding), `label`, `min`, `max`, `steps`, `onChange`, `enabled` |
-| `Dropdown` | `selected` (binding), `options`, `label`, `onChange`, `enabled` |
-| `LazyColumn` | `items`, `key`, `spacing`, `item` (template), `empty` |
-| `LazyGrid` | `items`, `key`, `spacing`, `minWidth`, `item` (template), `empty`: follows the library's tile size setting |
+| `Dropdown` | `selected` (binding), `options`, `label`, `icon`, `onChange`, `enabled`: with `icon`, a header button that opens the launcher's side list |
+| `LazyColumn` | `items`, `key`, `spacing`, `resetOn`, `item` (template), `empty` |
+| `LazyGrid` | `items`, `key`, `spacing`, `minWidth`, `resetOn`, `item` (template), `empty`: follows the library's tile size setting |
+| `Header` | `title`, `count`, `query` (binding), `placeholder`, `onQuery`, `display`, `children` (its buttons): a tab's header, whose search field opens from a button; `display` adds the library's tile size button, which a `LazyGrid` follows |
 | `Group` | `title`, `detail`, `children`: a settings section |
 | `Setting` | `title`, `summary`, `stacked`, `children` (its controls) |
 | `Readiness` | `passing`, `total`, `open` (binding), `line`, `title`, `ready`, `children`: a checklist card that opens and closes |
@@ -276,6 +293,8 @@ Every node also takes:
 - `id`, which names it for tests;
 - `visible`, `padding` (a number, or sides), `width` and `height` (`fill` or `wrap`), `weight`, and `align`.
 
+A lazy list that is at its top stays there when its items change; when the value of `resetOn` changes, such as the sort or the filter, it scrolls back to the top.
+
 An image source (`Image.src`, `Tile.image`, `Tile.wide`) is `@asset:path`, or an expression whose value is a package path, `file:path` for a file in the add-on's storage, or an `https` URL. A URL is shown only when the add-on holds the `network` permission and lists the host under `network.hosts`; every redirect is checked the same way.
 
 ### Values
@@ -286,7 +305,7 @@ An image source (`Image.src`, `Tile.image`, `Tile.wide`) is `@asset:path`, or an
 - **Expressions** are a small language, not JavaScript:
   - paths (`state.items[0].name`), literals, `+ - * / %`, comparisons, `&& || !`, and `a ? b : c`;
   - the functions `t(key, …)`, `len`, `empty`, `str`, `num`, `contains`, `lower`, `upper`, `round(x, digits)`, `join(list, separator)`, `min`, and `max`.
-- **Roots** are `state`, `settings`, `params` (from `navigate` or `app.ui.open`), `item` and `index` inside a `LazyColumn` or `LazyGrid`, and `addon`.
+- **Roots** are `state`, `settings`, `params` (from `navigate` or `app.ui.open`), `item` and `index` inside a `LazyColumn` or `LazyGrid`, `addon`, and `screen`: the page's `width` in dp and `narrow`, true below 640 dp, where the launcher's own pages stack their headers.
 
 ### Actions
 
@@ -300,7 +319,7 @@ An image source (`Image.src`, `Tile.image`, `Tile.wide`) is `@asset:path`, or an
 | `{ "open": "route" }` | Opens a launcher route. |
 | `[ … ]` | Runs several actions in order. |
 
-An input's `onChange` and `onSubmit` add `value`, and a text field's also add `valid`. In TypeScript the event is `ActionEvent<{ id: number }>`.
+An input's `onChange` and `onSubmit` add `value`, and a text field's also add `valid`. In Kotlin, an action takes an `external interface` that extends `ActionEvent` with its arguments, such as `external interface NoteEvent : ActionEvent { val id: Int }`.
 
 ## Translations
 
@@ -414,9 +433,9 @@ python tools/addons/dlc.py index site/index.json site/packs/counter-1.1.0.dlc --
 
 ## Editor support
 
-Open the add-on folder in an editor that reads `tsconfig.json`, such as VS Code, for completion and type errors from `droiddeck.d.ts` and the generated declarations.
+Open the add-on folder as a Gradle project in IntelliJ IDEA or Android Studio. Its Gradle files make it one, so completion and type errors come from the API library and the generated declarations.
 
-The manifest and storage schema validate through their `$schema` fields. For screens and translations, map the schemas in the editor's settings:
+The manifest and storage schema validate through their `$schema` fields. For screens and translations, map the schemas in the editor's settings: in IntelliJ IDEA and Android Studio under Languages & Frameworks › Schemas and DTDs › JSON Schema Mappings, in VS Code like this:
 
 ```json
 {

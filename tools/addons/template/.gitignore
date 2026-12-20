@@ -1,3 +1,4 @@
 scripts/
 .droiddeck/
-node_modules/
+.gradle/
+.kotlin/

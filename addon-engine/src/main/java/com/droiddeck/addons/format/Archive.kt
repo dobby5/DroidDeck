@@ -35,8 +35,8 @@ class PackageContents(val dir: File, val digests: Map<String, String>) {
  * against [ArchiveLimits] while it is read, whatever the archive claims.
  */
 object Archive {
-    /** Top-level entries of an add-on's source folder that its package never holds: TypeScript sources and their tools. */
-    val SOURCE_ONLY = setOf("src", "tests", "node_modules", "tsconfig.json")
+    /** Top-level entries of an add-on's source folder that its package never holds: Kotlin sources and their build files. */
+    val SOURCE_ONLY = setOf("src", "tests", "settings.gradle.kts", "build.gradle.kts")
 
     fun extract(archive: File, target: File, limits: ArchiveLimits = ArchiveLimits.DEFAULT): PackageContents {
         if (target.exists() && target.list()?.isNotEmpty() == true) throw ArchiveException("target folder is not empty")

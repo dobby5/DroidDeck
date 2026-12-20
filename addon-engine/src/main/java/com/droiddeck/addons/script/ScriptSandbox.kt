@@ -37,6 +37,58 @@ internal object ThreadClock {
 }
 
 /**
+ * The regular expressions a script builds with `new RegExp`, checked against what Rhino runs. Kotlin's standard library
+ * builds its patterns, even those of `String.replace`, with the `u` flag, which Rhino rejects. For a pattern that means
+ * the same without it, the flag is dropped; a pattern that needs it, or uses lookbehind or named groups, fails with a
+ * SyntaxError that names the missing feature.
+ */
+internal object Patterns {
+    fun adapt(args: Array<Any?>): Array<Any?> {
+        val raw = args.getOrNull(0)
+        val pattern = when {
+            raw == null || raw === Undefined.instance -> return args
+            raw is Scriptable && raw.className == "RegExp" -> Context.toString(ScriptableObject.getProperty(raw, "source"))
+            else -> Context.toString(raw)
+        }
+        val flags = args.getOrNull(1)?.takeUnless { it === Undefined.instance }?.let { ScriptRuntime.toString(it) } ?: ""
+        problem(pattern, 'u' in flags)?.let { throw ScriptRuntime.constructError("SyntaxError", "/$pattern/: DroidDeck's script engine has no $it") }
+        if ('u' !in flags) return args
+        return args.copyOf().also { it[1] = flags.replace("u", "") }
+    }
+
+    /** What [pattern] needs that Rhino lacks, or null. With [unicode], also what reads differently without the `u` flag. */
+    fun problem(pattern: String, unicode: Boolean): String? {
+        var i = 0
+        var inClass = false
+        while (i < pattern.length) {
+            val c = pattern[i]
+            if (c == '\\' && i + 1 < pattern.length) {
+                val next = pattern[i + 1]
+                val braced = pattern.getOrNull(i + 2) == '{'
+                if (unicode && braced && (next == 'p' || next == 'P')) return "Unicode property escapes (\\p{…})"
+                if (unicode && braced && next == 'u') return "code point escapes (\\u{…})"
+                if (next == 'k' && pattern.getOrNull(i + 2) == '<') return "named groups"
+                i += 2
+                continue
+            }
+            if (inClass) {
+                if (c == ']') inClass = false
+                if (unicode && c.isHighSurrogate()) return "characters outside the Basic Multilingual Plane, such as emoji, in a character class"
+            } else {
+                if (c == '[') inClass = true
+                if (pattern.startsWith("(?<=", i) || pattern.startsWith("(?<!", i)) return "lookbehind"
+                if (pattern.startsWith("(?<", i)) return "named groups"
+                if (unicode && c.isHighSurrogate() && pattern.getOrNull(i + 2)?.let { it in "*+?{" } == true) {
+                    return "quantifiers on characters outside the Basic Multilingual Plane, such as emoji"
+                }
+            }
+            i++
+        }
+        return null
+    }
+}
+
+/**
  * What one entry into script may use: a number of interpreter instructions and a time on the add-on's thread. The time
  * is CPU time where the platform measures it, so a process Android throttles in the background is not stopped for waiting.
  */
@@ -340,7 +392,7 @@ class ScriptSandbox(private val source: (path: String) -> String?, private val l
         return if (where.isEmpty()) details else "$details at ${where.joinToString(" < ")}"
     }
 
-    /** `file:line` of the TypeScript source a compiled line came from, when the package has its source map. */
+    /** `file:line` of the Kotlin source a compiled line came from, when the package has its source map. */
     fun original(file: String, line: Int): String {
         val map = maps.getOrPut(file) { runCatching { source("$file.map")?.let { SourceMap.parse(file, it) } }.getOrNull() }
         return map?.original(line)?.let { (src, l) -> "$src:$l" } ?: "$file:$line"
@@ -392,6 +444,16 @@ class ScriptSandbox(private val source: (path: String) -> String?, private val l
                 override fun getFunctionName() = name
             }, ScriptableObject.DONTENUM)
         }
+        val regExp = ScriptableObject.getProperty(s, "RegExp") as Function
+        val compatible = object : BaseFunction(s, functionPrototype) {
+            override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? = regExp.call(cx, scope, thisObj, Patterns.adapt(args))
+
+            override fun construct(cx: Context, scope: Scriptable, args: Array<Any?>): Scriptable = regExp.construct(cx, scope, Patterns.adapt(args))
+
+            override fun getFunctionName() = "RegExp"
+        }
+        compatible.setImmunePrototypeProperty(ScriptableObject.getProperty(regExp, "prototype"))
+        ScriptableObject.defineProperty(s, "RegExp", compatible, ScriptableObject.DONTENUM)
     }
 
     companion object {

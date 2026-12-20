@@ -7,3 +7,18 @@ android {
 dependencies {
     api 'org.mozilla:rhino-runtime:1.7.15'
 }
+
+// ScriptSandboxTest runs the JavaScript the Kotlin/JS compiler makes of src/test/addon, built by dlc.py with the
+// compiler version the app uses, so a Kotlin upgrade that breaks add-ons on the engine fails here.
+def scriptFixture = layout.projectDirectory.dir('src/test/addon')
+def buildScriptFixture = tasks.register('buildScriptFixture', Exec) {
+    inputs.files(fileTree(scriptFixture) { include 'manifest.json', '*.kts', 'src/**' }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(rootProject.fileTree('tools/addons') { include 'dlc.py', 'kotlin/**'; exclude 'kotlin/build/**', 'kotlin/.gradle/**', 'kotlin/.kotlin/**' })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(scriptFixture.dir('scripts'))
+    commandLine(providers.gradleProperty('pythonExecutable').getOrElse('python3'), rootProject.file('tools/addons/dlc.py').path, 'build', scriptFixture.asFile.path)
+}
+tasks.withType(Test).configureEach {
+    dependsOn(buildScriptFixture)
+    systemProperty 'droiddeck.scriptFixture', scriptFixture.file('scripts/main.js').asFile.path
+}

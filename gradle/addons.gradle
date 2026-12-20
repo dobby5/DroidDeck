@@ -1,6 +1,6 @@
 // Builds and packs every add-on folder under addons/ into assets/addons/<id>.dlc with tools/addons/dlc.py, which
-// compiles the add-on's TypeScript first, and lists them in assets/addons/index.json. Adding or removing a folder is all
-// it takes to bundle an add-on or drop it. Building needs Node.js; dlc.py installs the pinned compiler on first use.
+// compiles the add-on's Kotlin first through its own Gradle build, and lists them in assets/addons/index.json. Adding or
+// removing a folder is all it takes to bundle an add-on or drop it.
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.security.MessageDigest
@@ -55,8 +55,8 @@ abstract class PackAddons extends DefaultTask {
 def addonSources = rootProject.layout.projectDirectory.dir('addons')
 def addonTools = rootProject.layout.projectDirectory.dir('tools/addons')
 def packAddons = tasks.register('packAddons', PackAddons) {
-    sources.from(rootProject.fileTree(addonSources) { exclude '*/scripts/**', '*/.droiddeck/**', '*/node_modules/**' })
-    tools.from(rootProject.fileTree(addonTools) { include 'dlc.py', 'package-lock.json', 'tsconfig.base.json', 'types/**' })
+    sources.from(rootProject.fileTree(addonSources) { exclude '*/scripts/**', '*/.droiddeck/**', '*/.gradle/**', '*/.kotlin/**' })
+    tools.from(rootProject.fileTree(addonTools) { include 'dlc.py', 'kotlin/**'; exclude 'kotlin/.gradle/**', 'kotlin/.kotlin/**', 'kotlin/build/**' })
     addons = addonSources
     dlc = addonTools.file('dlc.py')
     python = project.ext.addonPython.toString()

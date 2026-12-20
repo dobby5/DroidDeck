@@ -1,9 +1,0 @@
-{
-  "name": "droiddeck-addon-tools",
-  "version": "1.0.0",
-  "private": true,
-  "description": "The TypeScript compiler that tools/addons/dlc.py build runs for DroidDeck add-ons.",
-  "devDependencies": {
-    "typescript": "5.9.3"
-  }
-}

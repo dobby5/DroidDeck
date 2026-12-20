@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import sys
@@ -12,8 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / "addon-engine/src/main/java/com/droiddeck/addons"
-NODE = shutil.which("node") is not None
-needs_node = unittest.skipUnless(NODE, "building add-ons needs Node.js")
+API = ROOT / "tools/addons/kotlin/api/src/com/droiddeck/addon"
+JDK = shutil.which("java") is not None or bool(os.environ.get("JAVA_HOME"))
+needs_jdk = unittest.skipUnless(JDK, "building add-ons needs a JDK")
 
 spec = importlib.util.spec_from_file_location("dlc", ROOT / "tools/addons/dlc.py")
 dlc = importlib.util.module_from_spec(spec)
@@ -89,7 +91,7 @@ class SignatureTest(unittest.TestCase):
         self.assertEqual(dlc.payload({"b": "2", "a": "1"}), b"1  a\n2  b\n")
 
 
-@needs_node
+@needs_jdk
 class ToolTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -153,7 +155,7 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("scripts/main.js", err)
 
-    def test_build_types_the_manifest_and_prunes_old_modules(self):
+    def test_build_declares_the_manifest_in_kotlin(self):
         folder = self.new()
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         manifest["settings"] = [{"key": "mode", "type": "choice", "title": "Mode", "default": "a",
@@ -162,54 +164,72 @@ class ToolTest(unittest.TestCase):
         (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         (folder / "storage").mkdir()
         (folder / "storage/schema.json").write_text(json.dumps({"version": 1, "tables": {"items": {"columns": {"label": "text"}}}}), encoding="utf-8")
-        (folder / "src/extra.ts").write_text(
-            'export function first(): string | null {\n'
-            '  const mode: "a" | "b" = app.settings.get("mode");\n'
-            '  return app.db.query("items", { orderBy: "label" })[0]?.label ?? mode;\n'
-            '}\n', encoding="utf-8")
-        self.assertEqual(run("build", folder)[0], 0)
-        self.assertTrue((folder / "scripts/extra.js").is_file())
-        self.assertTrue((folder / ".droiddeck/schemas/manifest.schema.json").is_file())
-        generated = (folder / ".droiddeck/addon.d.ts").read_text(encoding="utf-8")
-        self.assertIn('"mode": "a" | "b";', generated)
-        self.assertIn('"items": { id: number; "label": string | null };', generated)
-
-        (folder / "src/extra.ts").write_text('export const x: number = app.settings.get("mode");\n', encoding="utf-8")
-        code, out, err = run("build", folder)
-        self.assertEqual(code, 1)
-        self.assertIn("TS2322", out)
-        (folder / "src/extra.ts").unlink()
-        self.assertEqual(run("build", folder)[0], 0)
+        (folder / "src/Extra.kt").write_text(
+            "import com.droiddeck.addon.app\n\n"
+            "@JsExport\n"
+            "fun first(): String? {\n"
+            "    val mode: String = app.settings.get(Settings.mode)\n"
+            "    return app.db.query(Tables.items, orderBy = Tables.items.label).firstOrNull()?.label ?: mode\n"
+            "}\n", encoding="utf-8")
+        code, out, err = run_quiet("build", folder)
+        self.assertEqual(code, 0, out + err)
         self.assertEqual(sorted(p.name for p in (folder / "scripts").iterdir()), ["main.js", "main.js.map"])
+        self.assertIn("first", (folder / "scripts/main.js").read_text(encoding="utf-8"))
+        self.assertTrue((folder / ".droiddeck/schemas/manifest.schema.json").is_file())
+        generated = (folder / dlc.GENERATED).read_text(encoding="utf-8")
+        self.assertIn('val mode = Setting<String>("mode")', generated)
+        self.assertIn("external interface ItemsRow : Row {\n    var label: String?\n}", generated)
+
+        (folder / "src/Extra.kt").write_text(
+            "import com.droiddeck.addon.app\n\n@JsExport\nfun mode(): Int = app.settings.get(Settings.mode)\n", encoding="utf-8")
+        code, out, err = run_quiet("build", folder)
+        self.assertEqual(code, 1)
+        self.assertIn("Extra.kt", out + err)
 
     def test_pack_leaves_out_the_sources(self):
         folder = self.new()
-        (folder / "node_modules/x").mkdir(parents=True)
-        (folder / "node_modules/x/index.js").write_text("", encoding="utf-8")
+        for hidden in (".gradle/x", ".kotlin/y"):
+            (folder / hidden).mkdir(parents=True)
         out = self.tmp / "out.dlc"
-        self.assertEqual(run("pack", folder, "-o", out)[0], 0)
+        self.assertEqual(run_quiet("pack", folder, "-o", out)[0], 0)
         names = set(dlc.read_dlc(out).files)
         self.assertIn("scripts/main.js", names)
         self.assertIn("scripts/main.js.map", names)
-        self.assertFalse({n for n in names if n.split("/")[0] in ("src", "tests", "node_modules", "tsconfig.json", ".droiddeck", ".gitignore")})
+        sources = {"src", "tests", "settings.gradle.kts", "build.gradle.kts", ".droiddeck", ".gitignore", ".gradle", ".kotlin"}
+        self.assertFalse({n for n in names if n.split("/")[0] in sources})
 
     def test_tests_run_in_node(self):
         folder = self.new()
         code, out, err = run_quiet("test", folder)
         self.assertEqual(code, 0, out + err)
-        (folder / "tests/broken.test.ts").write_text(
-            'test("fails", () => { assert.equal(1 + 1, 3); });\n', encoding="utf-8")
+        broken = folder / "tests/BrokenTest.kt"
+        broken.write_text(
+            "import kotlin.test.Test\nimport kotlin.test.assertEquals\n\n"
+            "class BrokenTest {\n    @Test\n    fun fails() = assertEquals(3, 1 + 1)\n}\n", encoding="utf-8")
         self.assertEqual(run_quiet("test", folder)[0], 1)
-        (folder / "tests/broken.test.ts").write_text('test("typed", () => { const n: number = "x"; });\n', encoding="utf-8")
+        broken.write_text(
+            "import kotlin.test.Test\n\nclass BrokenTest {\n    @Test\n    fun typed() {\n        val n: Int = \"x\"\n    }\n}\n",
+            encoding="utf-8")
         self.assertEqual(run_quiet("test", folder)[0], 1)
 
-    def test_regular_expressions_rhino_lacks_are_reported(self):
-        folder = self.new()
-        js = folder / "x.js"
-        js.write_text("var a = /(?<![0-9])1/;\nvar b = /(?<y>1)/;\nvar c = /1/u;\nvar d = x / y / u;\nvar e = /(?:1|2)/g;\n", encoding="utf-8")
-        problems = dlc.rhino_problems([js])
-        self.assertEqual([1, 2, 3], [int(p.split(":")[-2]) for p in problems])
+    def test_regular_expressions_rhino_lacks_are_reported_at_their_kotlin_line(self):
+        scripts = self.tmp / "scripts"
+        scripts.mkdir()
+        module = scripts / "main.js"
+        module.write_text(
+            "var a = toRegex('(?<![0-9])1');\n"
+            "var b = toRegex('(?<y>1)');\n"
+            "var c = toRegex('\\\\p{L}');\n"
+            "var d = toRegex('(?:1|2)');\n"
+            "var e = toRegex('(?<=x)');\n", encoding="utf-8")
+        (scripts / "main.js.map").write_text(json.dumps({
+            "version": 3, "sources": ["../src/Main.kt", "../../kotlin/stdlib.kt"], "mappings": "AAAA;AACA;AACA;AACA;ACAA",
+        }), encoding="utf-8")
+        problems = dlc.rhino_problems(module)
+        self.assertEqual(["src/Main.kt:1", "src/Main.kt:2", "src/Main.kt:3"], [p.rsplit(":", 1)[0] for p in problems])
         self.assertIn("lookbehind", problems[0])
+        self.assertIn("named groups", problems[1])
+        self.assertIn("Unicode property", problems[2])
 
     def test_game_actions_need_an_export_and_library_read(self):
         base = {"id": "com.example.a", "name": "A", "version": "1.0.0", "apiVersion": 1, "entryPoint": "scripts/main.js"}
@@ -259,7 +279,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertTrue(any("compressed" in p for p in dlc.read_dlc(bomb).problems))
 
 
-@needs_node
+@needs_jdk
 class RepositoryTest(unittest.TestCase):
     def test_every_addon_in_the_repository_builds_and_validates(self):
         folders = [f for f in sorted((ROOT / "addons").iterdir()) if (f / "manifest.json").is_file()]
@@ -273,7 +293,6 @@ class RepositoryTest(unittest.TestCase):
                 code, out, err = run_quiet("test", folder)
                 self.assertEqual(code, 0, f"{folder.name}: {out}{err}")
 
-    @needs_node
     def test_the_template_validates_once_filled_in(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, _, err = run("new", Path(tmp) / "a", "--id", "x.y")
@@ -376,14 +395,16 @@ class EngineDriftTest(unittest.TestCase):
     def test_source_folders(self):
         self.assertEqual(strings(call(kotlin("format/Archive.kt"), "SOURCE_ONLY = setOf(")), dlc.SOURCE_ONLY)
 
-    def test_type_declarations(self):
-        text = (ROOT / "tools/addons/types/droiddeck.d.ts").read_text(encoding="utf-8")
-        permissions = re.search(r"type Permission =([^;]*);", text)[1]
-        self.assertEqual(set(re.findall(r'"([^"]+)"', permissions)), set(dlc.PERMISSIONS))
+    def test_api_library(self):
+        text = "".join(p.read_text(encoding="utf-8") for p in sorted(API.glob("*.kt")))
+        named = set(re.findall(r"[Nn]eeds `([a-z.]+)`|`([a-z.]+)` (?:permission|too)", text))
+        self.assertTrue(named)
+        self.assertLessEqual({a or b for a, b in named}, set(dlc.PERMISSIONS))
         events = re.findall(r'const val \w+ = "([a-z]+\.[a-z]+)"', kotlin("events/EventBus.kt"))
         for event in events:
             self.assertIn(f"`{event}`", text)
-        self.assertIn(f"type ApiVersion = {max(dlc.API_VERSIONS)};", text)
+        template = json.loads((ROOT / "tools/addons/template/manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(template["apiVersion"], max(dlc.API_VERSIONS))
 
     def test_version_and_locale_patterns(self):
         self.assertEqual(regex(kotlin("format/Version.kt"), "PATTERN"), dlc.VERSION.pattern)
