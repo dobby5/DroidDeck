@@ -61,11 +61,11 @@ internal fun folderLocations(context: Context, extra: List<FolderLocation> = emp
     val roots = appStorageRoots(context)
     val shared = roots.drop(1).mapIndexed { i, root ->
         val volume = volumes.firstOrNull { root.path.startsWith(it.root.path + "/") }
-        if (i == 0) FolderLocation(root, context.getString(R.string.sync_location_shared), Icons.Outlined.Smartphone)
-        else FolderLocation(root, context.getString(R.string.sync_location_card, volume?.label ?: root.path), Icons.Outlined.SdCard)
+        if (i == 0) FolderLocation(root, context.getString(R.string.folder_location_shared), Icons.Outlined.Smartphone)
+        else FolderLocation(root, context.getString(R.string.folder_location_card, volume?.label ?: root.path), Icons.Outlined.SdCard)
     }
-    val home = containerHome(context).takeIf { it.isDirectory }?.let { FolderLocation(it, context.getString(R.string.sync_location_home), Icons.Outlined.Home) }
-    return listOfNotNull(home) + extra + shared + FolderLocation(roots.first(), context.getString(R.string.sync_location_app), Icons.Outlined.Folder)
+    val home = containerHome(context).takeIf { it.isDirectory }?.let { FolderLocation(it, context.getString(R.string.folder_location_home), Icons.Outlined.Home) }
+    return listOfNotNull(home) + extra + shared + FolderLocation(roots.first(), context.getString(R.string.folder_location_app), Icons.Outlined.Folder)
 }
 
 internal fun within(dir: File, roots: List<File>): Boolean {
@@ -100,7 +100,7 @@ internal fun FolderPicker(
     LaunchedEffect(dir) { focusWithinFrames({ false }) { first } }
     var locked by remember { mutableStateOf<Dp?>(null) }
     if (naming) {
-        TextEntryDialog(stringResource(R.string.sync_new_folder), suggestedName.orEmpty(), onDismiss = { naming = false }) { name ->
+        TextEntryDialog(stringResource(R.string.folder_new), suggestedName.orEmpty(), onDismiss = { naming = false }) { name ->
             val parent = state.dir
             if (parent != null && validFolderName(name)) {
                 val created = File(parent, name)
@@ -120,10 +120,10 @@ internal fun FolderPicker(
                     state, accept = { false }, viewKey = viewKey, browsable = { it.canRead() && rules.browsable(it) },
                     refresh = refresh, first = first,
                     actions = { d ->
-                        PickerRow(Icons.Filled.Check, stringResource(R.string.sync_use_folder), null, accent = true, enabled = rules.allows(d)) {
+                        PickerRow(Icons.Filled.Check, stringResource(R.string.folder_use), null, accent = true, enabled = rules.allows(d)) {
                             onPick(d); close()
                         }
-                        PickerRow(Icons.Outlined.CreateNewFolder, stringResource(R.string.sync_new_folder), null) { naming = true }
+                        PickerRow(Icons.Outlined.CreateNewFolder, stringResource(R.string.folder_new), null) { naming = true }
                     },
                 ) {}
             }

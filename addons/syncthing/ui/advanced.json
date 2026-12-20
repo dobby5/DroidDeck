@@ -1,0 +1,317 @@
+{
+  "type": "Screen",
+  "title": "@locale:advanced",
+  "spacing": 0,
+  "children": [
+    {
+      "type": "Dialog",
+      "id": "reset",
+      "visible": "state.dialog == 'reset'",
+      "title": "@locale:reset_confirm_title",
+      "text": "@locale:reset_hint",
+      "confirm": {
+        "text": "@locale:reset_button",
+        "onClick": "reset"
+      },
+      "dismiss": {
+        "text": "@locale:cancel",
+        "onClick": "closeDialog"
+      },
+      "onDismiss": "closeDialog",
+      "children": []
+    },
+    {
+      "type": "Row",
+      "spacing": 20,
+      "visible": "true && !screen.narrow",
+      "children": [
+        {
+          "type": "Column",
+          "weight": 1,
+          "spacing": 0,
+          "align": "start",
+          "children": [
+            {
+              "type": "Group",
+              "title": "@locale:ports",
+              "id": "ports",
+              "children": [
+                {
+                  "type": "Setting",
+                  "title": "@locale:port_sync",
+                  "children": [
+                    {
+                      "type": "Text",
+                      "text": "${state.advanced.sync}",
+                      "style": "label"
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${state.advanced.auto}",
+                      "style": "caption"
+                    }
+                  ]
+                },
+                {
+                  "type": "Setting",
+                  "title": "@locale:port_discovery",
+                  "children": [
+                    {
+                      "type": "Text",
+                      "text": "${state.advanced.discovery}",
+                      "style": "label"
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${state.advanced.auto}",
+                      "style": "caption"
+                    }
+                  ]
+                },
+                {
+                  "type": "Setting",
+                  "title": "@locale:repick",
+                  "summary": "@locale:repick_hint",
+                  "children": [
+                    {
+                      "type": "Button",
+                      "text": "@locale:repick_button",
+                      "style": "compact",
+                      "onClick": "repick",
+                      "id": "repick"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "weight": 1,
+          "spacing": 0,
+          "align": "start",
+          "children": [
+            {
+              "type": "Group",
+              "title": "@locale:running_group",
+              "id": "running",
+              "children": [
+                {
+                  "type": "Setting",
+                  "title": "@locale:run",
+                  "stacked": true,
+                  "children": []
+                },
+                {
+                  "type": "Choice",
+                  "id": "run-open",
+                  "label": "@locale:run_open",
+                  "selected": "settings.run == 'open'",
+                  "onClick": {
+                    "set": "settings.run",
+                    "value": "open"
+                  }
+                },
+                {
+                  "type": "Choice",
+                  "id": "run-background",
+                  "label": "@locale:run_background",
+                  "selected": "settings.run == 'background'",
+                  "onClick": {
+                    "set": "settings.run",
+                    "value": "background"
+                  }
+                },
+                {
+                  "type": "Switch",
+                  "id": "wifi-only",
+                  "checked": "settings.wifiOnly",
+                  "label": "@locale:wifi_only"
+                },
+                {
+                  "type": "Switch",
+                  "id": "pause-games",
+                  "checked": "settings.pauseInGames",
+                  "label": "@locale:pause_games"
+                },
+                {
+                  "type": "Setting",
+                  "title": "@locale:logs",
+                  "summary": "@locale:logs_hint",
+                  "children": [
+                    {
+                      "type": "Button",
+                      "text": "@locale:logs_share",
+                      "style": "compact",
+                      "onClick": "shareLog",
+                      "id": "share-log"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Column",
+      "spacing": 0,
+      "visible": "true && screen.narrow",
+      "children": [
+        {
+          "type": "Group",
+          "title": "@locale:ports",
+          "id": "ports",
+          "children": [
+            {
+              "type": "Setting",
+              "title": "@locale:port_sync",
+              "children": [
+                {
+                  "type": "Text",
+                  "text": "${state.advanced.sync}",
+                  "style": "label"
+                },
+                {
+                  "type": "Text",
+                  "text": "${state.advanced.auto}",
+                  "style": "caption"
+                }
+              ]
+            },
+            {
+              "type": "Setting",
+              "title": "@locale:port_discovery",
+              "children": [
+                {
+                  "type": "Text",
+                  "text": "${state.advanced.discovery}",
+                  "style": "label"
+                },
+                {
+                  "type": "Text",
+                  "text": "${state.advanced.auto}",
+                  "style": "caption"
+                }
+              ]
+            },
+            {
+              "type": "Setting",
+              "title": "@locale:repick",
+              "summary": "@locale:repick_hint",
+              "children": [
+                {
+                  "type": "Button",
+                  "text": "@locale:repick_button",
+                  "style": "compact",
+                  "onClick": "repick",
+                  "id": "repick"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Group",
+          "title": "@locale:running_group",
+          "id": "running",
+          "children": [
+            {
+              "type": "Setting",
+              "title": "@locale:run",
+              "stacked": true,
+              "children": []
+            },
+            {
+              "type": "Choice",
+              "id": "run-open",
+              "label": "@locale:run_open",
+              "selected": "settings.run == 'open'",
+              "onClick": {
+                "set": "settings.run",
+                "value": "open"
+              }
+            },
+            {
+              "type": "Choice",
+              "id": "run-background",
+              "label": "@locale:run_background",
+              "selected": "settings.run == 'background'",
+              "onClick": {
+                "set": "settings.run",
+                "value": "background"
+              }
+            },
+            {
+              "type": "Switch",
+              "id": "wifi-only",
+              "checked": "settings.wifiOnly",
+              "label": "@locale:wifi_only"
+            },
+            {
+              "type": "Switch",
+              "id": "pause-games",
+              "checked": "settings.pauseInGames",
+              "label": "@locale:pause_games"
+            },
+            {
+              "type": "Setting",
+              "title": "@locale:logs",
+              "summary": "@locale:logs_hint",
+              "children": [
+                {
+                  "type": "Button",
+                  "text": "@locale:logs_share",
+                  "style": "compact",
+                  "onClick": "shareLog",
+                  "id": "share-log"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Group",
+      "title": "@locale:reset_group",
+      "id": "reset-group",
+      "children": [
+        {
+          "type": "Setting",
+          "title": "@locale:api_key",
+          "summary": "${state.advanced.apiKey}",
+          "children": [
+            {
+              "type": "Button",
+              "text": "@locale:regenerate",
+              "style": "compact",
+              "onClick": "regenerate",
+              "enabled": "state.advanced.running",
+              "id": "regenerate"
+            }
+          ]
+        },
+        {
+          "type": "Setting",
+          "title": "@locale:reset",
+          "summary": "@locale:reset_hint",
+          "children": [
+            {
+              "type": "Button",
+              "text": "@locale:reset_button",
+              "style": "compact",
+              "onClick": {
+                "set": "state.dialog",
+                "value": "reset"
+              },
+              "id": "reset"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -61,9 +61,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | ROM folders | Settings › Emulators (`droiddeck://settings/emulators`) | roms, folder, games, retroarch |
 | Look for updates | Settings › Emulators (`droiddeck://settings/emulators`) | update, emulator, android |
 | Last update check | Settings › Emulators (`droiddeck://settings/emulators`) | update, emulator, android |
-| Recomps | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, recomps |
 | Music | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, music |
-| Syncthing | Settings › Plugins (`droiddeck://settings/plugins`) | plugin, syncthing |
 | Latest session logs | Settings › Developer (`droiddeck://settings/developer`) | logs, log, bug, report, crash, zip |
 | Session logs | Settings › Developer (`droiddeck://settings/developer`) | logs |
 | Game debug logs | Settings › Developer (`droiddeck://settings/developer`) | logs, wine, proton |
@@ -79,7 +77,6 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | --- | --- | --- |
 | Storage | Tabs › Storage | sd card, space, uninstall, disk |
 | Phone storage in Linux | Tabs › Storage | sdcard, mount, privacy, files |
-| Syncthing | Tabs › Syncthing | syncthing, saves |
 | Decky | Tabs › Decky | plugins, plugin store, homebrew, loader |
 | Companions | Tabs › Companions | dual screen, bottom screen, companion, ddcompanion, mods |
 | Nexus Mods | Tabs › Nexus Mods | nexus, nexusmods, mods, mod manager, skse, smapi, plugins |
@@ -87,6 +84,7 @@ Links of the form `droiddeck://settings/<section>` open a Settings section direc
 | Download speed tier | Tabs › Downloads | download, speed, bandwidth, slow |
 | Downloads at a time | Tabs › Downloads | download, parallel, queue, at once |
 | Tabs | Tabs › More | tabs, hide, reorder, agent, stores, edit tabs |
+| Music | Tabs › Music | music |
 
 ## In-game menu
 

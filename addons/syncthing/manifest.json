@@ -1,0 +1,27 @@
+{
+  "$schema": ".droiddeck/schemas/manifest.schema.json",
+  "id": "syncthing",
+  "name": "@locale:title",
+  "description": "@locale:description",
+  "version": "1.0.0",
+  "author": "DroidDeck",
+  "apiVersion": 1,
+  "minAppVersion": "0.8.0",
+  "entryPoint": "scripts/main.js",
+  "icon": "assets/icon.svg",
+  "enabledByDefault": true,
+  "permissions": ["process.native", "background.service", "web.view", "folders"],
+  "programs": ["syncthing"],
+  "settings": [
+    {
+      "key": "run", "type": "choice", "title": "@locale:run", "default": "open",
+      "options": [{ "value": "open", "label": "@locale:run_open" }, { "value": "background", "label": "@locale:run_background" }]
+    },
+    { "key": "wifiOnly", "type": "toggle", "title": "@locale:wifi_only", "default": false },
+    { "key": "pauseInGames", "type": "toggle", "title": "@locale:pause_games", "default": false }
+  ],
+  "navigation": [
+    { "id": "sync", "title": "@locale:title", "icon": "Sync", "screen": "ui/main.json", "placement": "more", "after": "storage" }
+  ],
+  "defaultLocale": "en"
+}

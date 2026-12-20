@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="rail_sync">Syncthing</string>
-    <string name="syncthing_plugin_description">Keeps folders in sync with your other devices: devices and folders, the web interface and the background service.</string>
-</resources>

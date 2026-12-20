@@ -1013,8 +1013,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
         request.data?.takeIf { it.scheme == "droiddeck" && it.host == "settings" }?.let { uri ->
             val section = uri.pathSegments.firstOrNull()
-            val tabs = setOf("storage", "sync", "downloads", "decky", "boot-movies", "npu") +
-                if (com.droiddeck.launcher.nexus.NexusOAuth.available) setOf("nexus") else emptySet()
+            val tabs = setOf("storage", "downloads", "decky", "boot-movies", "npu") +
+                (if (com.droiddeck.launcher.nexus.NexusOAuth.available) setOf("nexus") else emptySet()) +
+                com.droiddeck.launcher.plugins.PluginRegistry.tabs.map { it.route }
             navRequest = if (section in tabs) section
                 else "settings:" + (com.droiddeck.launcher.ui.SettingsSection.known(section) ?: com.droiddeck.launcher.ui.SettingsSection.OVERVIEW).key
             request.data = null

@@ -24,7 +24,7 @@ class PluginRoutesTest {
         assertTrue(PluginRoutes.overlap("rom:", "rom:x:"))
         assertFalse(PluginRoutes.overlap("rom:", "romance"))
         assertFalse(PluginRoutes.overlap("sound:", "soundtracks"))
-        assertTrue(PluginRoutes.overlap("sync", "sync"))
+        assertTrue(PluginRoutes.overlap("backup", "backup"))
     }
 
     @Test fun pluginsMayNarrowCorePrefixesButNotTakeCoreRoutes() {
@@ -34,7 +34,7 @@ class PluginRoutesTest {
         assertEquals("games", PluginRoutes.conflict(d("a", tabs = listOf("games")), emptyList()))
         assertEquals("settings:overview", PluginRoutes.conflict(d("a", settings = "overview"), emptyList()))
         assertEquals("setup:", PluginRoutes.conflict(d("a", routes = listOf("setup:")), emptyList()))
-        assertNull(PluginRoutes.conflict(d("syncthing", tabs = listOf("sync"), routes = listOf("setup:sync")), emptyList()))
+        assertNull(PluginRoutes.conflict(d("backup", tabs = listOf("backup"), routes = listOf("setup:backup")), emptyList()))
     }
 
     @Test fun twoPluginsCannotClaimTheSameRoutes() {

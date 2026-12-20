@@ -282,13 +282,6 @@
 
 
         <activity
-            android:name=".sync.SyncthingWebActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density"
-            android:theme="@style/AppTheme" />
-
-        <activity
             android:name=".addons.AddonWebActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density"
@@ -446,10 +439,6 @@
         </service>
         <service
             android:name=".stores.download.StoreDownloadService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-        <service
-            android:name=".sync.SyncthingService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service

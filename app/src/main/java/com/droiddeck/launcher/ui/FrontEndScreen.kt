@@ -761,12 +761,6 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
             showRailPage("storage", true)
         }
     }
-    LaunchedEffect(com.droiddeck.launcher.sync.Syncthing.openRequests) {
-        if (com.droiddeck.launcher.sync.Syncthing.openPending) {
-            com.droiddeck.launcher.sync.Syncthing.openPending = false
-            showRailPage("sync", true)
-        }
-    }
     LaunchedEffect(com.droiddeck.launcher.stores.StoresState.openDownloads) {
         if (com.droiddeck.launcher.stores.StoresState.openDownloads) {
             com.droiddeck.launcher.stores.StoresState.openDownloads = false

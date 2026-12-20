@@ -42,5 +42,5 @@ rm -f "$WORK/syncthing/.git"
   go version
   go run build.go -goos android -goarch arm64 -cc "$CC" -version "$ST_VERSION" -no-upgrade build
 )
-install -m755 "$WORK/syncthing/syncthing" "$OUTDIR/libsyncthingnative.so"
-echo "Syncthing ${ST_VERSION} (fork ${APP_VERSION}, Go ${GO_VERSION}) built into $OUTDIR/libsyncthingnative.so"
+install -m755 "$WORK/syncthing/syncthing" "$OUTDIR/syncthing"
+echo "Syncthing ${ST_VERSION} (fork ${APP_VERSION}, Go ${GO_VERSION}) built into $OUTDIR/syncthing"

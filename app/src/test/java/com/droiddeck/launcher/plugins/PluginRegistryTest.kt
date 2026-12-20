@@ -157,6 +157,7 @@ class PluginRegistryTest {
                 assertEquals(id in on, PluginRegistry.detail("$id:x") != null)
                 assertEquals(id in on, PluginRegistry.routeLive(id))
                 assertEquals(id in on, SettingsIndex.current().any { it.plugin == id })
+                assertEquals(id in on, SettingsIndex.current().any { it.place == com.droiddeck.launcher.ui.SettingsPlace.TAB && it.tab == id })
             }
             assertEquals(on.contains("emu"), com.droiddeck.launcher.ui.SettingsSection.entries.any { it.key == "emu" })
             listOf("setup", "games", "desktop").forEach { assertTrue(PluginRegistry.routeLive(it)) }

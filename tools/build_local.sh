@@ -487,18 +487,22 @@ syncthing_inputs=$(printf '%s\n' "$(cd "${repo_root}" && shasum -a 256 tools/syn
     "$(git -C "${syncthing_src}" diff --binary HEAD | shasum -a 256)" \
     "$(cd "${syncthing_src}" && git ls-files -z --others --exclude-standard | xargs -0 shasum -a 256)" \
     "${ndk_version}" | shasum -a 256 | cut -d' ' -f1)
-if [[ -f "${proot_out}/libsyncthingnative.so" \
-        && "$(cat "${proot_out}/.syncthing-inputs" 2>/dev/null)" = "${syncthing_inputs}" ]]; then
-    echo "syncthing: sources unchanged, keeping ${proot_out}/libsyncthingnative.so"
+# The Syncthing add-on ships the program; packing skips the dotfile.
+syncthing_out="${repo_root}/addons/syncthing/bin/arm64-v8a"
+if [[ -f "${syncthing_out}/syncthing" \
+        && "$(cat "${syncthing_out}/.syncthing-inputs" 2>/dev/null)" = "${syncthing_inputs}" ]]; then
+    echo "syncthing: sources unchanged, keeping ${syncthing_out}/syncthing"
 else
     syncthing_stage="${staging_dir}/syncthing"
     if ! restore_step syncthing "${syncthing_inputs}" "${syncthing_stage}"; then
         "${repo_root}/tools/syncthing/build.sh" "${syncthing_stage}"
         save_step syncthing "${syncthing_inputs}" "${syncthing_stage}"
     fi
-    install -m755 "${syncthing_stage}/libsyncthingnative.so" "${proot_out}/"
-    echo "${syncthing_inputs}" > "${proot_out}/.syncthing-inputs"
+    mkdir -p "${syncthing_out}"
+    install -m755 "${syncthing_stage}/syncthing" "${syncthing_out}/"
+    echo "${syncthing_inputs}" > "${syncthing_out}/.syncthing-inputs"
 fi
+rm -f "${proot_out}/libsyncthingnative.so" "${proot_out}/.syncthing-inputs"
 
 if [[ "${ci_components}" != 1 ]]; then
     bundle_dir="${staging_dir}/pulseaudio-bundle"

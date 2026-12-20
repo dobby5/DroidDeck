@@ -135,7 +135,6 @@ internal object SettingsIndex {
         s(SettingsSection.CONTROLLER, R.string.setup_tab_controller, "gamepad", "buttons", "mapping", "profile", "remap"),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_storage, tab = "storage", words = listOf("sd card", "space", "uninstall", "disk")),
         SettingsEntry(SettingsPlace.TAB, R.string.storage_shared_mount, tab = "storage", words = listOf("sdcard", "mount", "privacy", "files")),
-        SettingsEntry(SettingsPlace.TAB, com.droiddeck.plugins.syncthing.R.string.rail_sync, tab = "sync", words = listOf("syncthing", "saves"), plugin = "syncthing"),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_decky, tab = "decky", words = listOf("plugins", "plugin store", "homebrew", "loader")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_companions, tab = COMPANIONS_TAB, words = listOf("dual screen", "bottom screen", "companion", "ddcompanion", "mods")),
         SettingsEntry(SettingsPlace.TAB, R.string.rail_nexus, tab = NEXUS_TAB, words = listOf("nexus", "nexusmods", "mods", "mod manager", "skse", "smapi", "plugins")),
@@ -218,11 +217,12 @@ internal object SettingsIndex {
         sh(R.string.stores_tab_library, R.string.stores_tab_library, "second library", "sd card", "steam library"),
     )
 
-    /** Each bundled plugin's searchable settings, in its own section or under Plugins. */
+    /** Each bundled plugin's searchable settings, in its own section or under Plugins, and its tabs. */
     fun pluginEntries(descriptors: List<com.droiddeck.plugin.PluginDescriptor>): List<SettingsEntry> = descriptors.flatMap { d ->
         val section = d.settings?.let { SettingsSection(it.key, it.title, d.id) } ?: SettingsSection.PLUGINS
         listOf(SettingsEntry(SettingsPlace.SETTINGS, d.title, section = SettingsSection.PLUGINS, words = listOf("plugin", d.id))) +
-            d.search.map { SettingsEntry(SettingsPlace.SETTINGS, it.title, section = section, words = it.words, plugin = d.id) }
+            d.search.map { SettingsEntry(SettingsPlace.SETTINGS, it.title, section = section, words = it.words, plugin = d.id) } +
+            d.tabs.map { SettingsEntry(SettingsPlace.TAB, it.title, tab = it.route, words = listOf(d.id), plugin = d.id) }
     }
 
     /** The core entries with [descriptors]' entries before Developer; [live] drops the entries of plugins that are off. */

@@ -1,6 +1,5 @@
 package com.droiddeck.launcher.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,21 +55,6 @@ internal fun StorageTabPage(s: FrontEndState, a: FrontEndActions, modifier: Modi
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         PageHeader(stringResource(R.string.rail_storage))
         StoragePanel(s, a)
-    }
-}
-
-@Composable
-internal fun SyncTabPage(s: FrontEndState, modifier: Modifier) {
-    val host = rememberMenuHost()
-    var advanced by rememberSaveable { mutableStateOf(false) }
-    if (advanced) {
-        BackHandler { advanced = false }
-        Box(modifier) { SyncAdvancedPage(host) { advanced = false } }
-        return
-    }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        PageHeader(stringResource(com.droiddeck.plugins.syncthing.R.string.rail_sync))
-        SyncPanel(host, s.ready && !s.busy && !s.removalPending) { advanced = true }
     }
 }
 

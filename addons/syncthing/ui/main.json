@@ -1,0 +1,1007 @@
+{
+  "type": "Screen",
+  "spacing": 0,
+  "children": [
+    {
+      "type": "Dialog",
+      "id": "device-id",
+      "visible": "state.dialog == 'id'",
+      "title": "@locale:device_id_title",
+      "confirm": {
+        "text": "@locale:done",
+        "onClick": "closeDialog"
+      },
+      "onDismiss": "closeDialog",
+      "children": [
+        {
+          "type": "Row",
+          "spacing": 22,
+          "children": [
+            {
+              "type": "Qr",
+              "value": "${state.sync.myId}",
+              "size": 208,
+              "description": "@locale:device_id"
+            },
+            {
+              "type": "Column",
+              "weight": 1,
+              "spacing": 10,
+              "children": [
+                {
+                  "type": "Text",
+                  "text": "${state.sync.idLines}",
+                  "style": "label"
+                },
+                {
+                  "type": "Text",
+                  "text": "@locale:device_id_hint",
+                  "style": "caption"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Row",
+          "spacing": 10,
+          "children": [
+            {
+              "type": "Button",
+              "text": "@locale:copy",
+              "style": "compact",
+              "onClick": "copyId",
+              "id": "copy-id"
+            },
+            {
+              "type": "Button",
+              "text": "@locale:share",
+              "style": "compact",
+              "onClick": "shareId",
+              "id": "share-id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Dialog",
+      "id": "turn-off",
+      "visible": "state.dialog == 'off'",
+      "title": "@locale:off_title",
+      "text": "@locale:off_body",
+      "confirm": {
+        "text": "@locale:turn_off",
+        "onClick": "turnOff"
+      },
+      "dismiss": {
+        "text": "@locale:cancel",
+        "onClick": "closeDialog"
+      },
+      "onDismiss": "closeDialog",
+      "children": [
+        {
+          "type": "Checkbox",
+          "id": "forget",
+          "checked": "state.forget",
+          "label": "@locale:off_forget"
+        },
+        {
+          "type": "Text",
+          "text": "@locale:off_forget_hint",
+          "style": "caption"
+        }
+      ]
+    },
+    {
+      "type": "Dialog",
+      "id": "share-folder",
+      "visible": "state.dialog == 'share' && state.share != null",
+      "title": "${state.share.name}",
+      "confirm": {
+        "text": "@locale:add",
+        "onClick": "addShared"
+      },
+      "dismiss": {
+        "text": "@locale:cancel",
+        "onClick": "closeDialog"
+      },
+      "onDismiss": "closeDialog",
+      "children": [
+        {
+          "type": "Text",
+          "text": "${state.share.path}",
+          "style": "caption"
+        },
+        {
+          "type": "Text",
+          "text": "@locale:share_none",
+          "visible": "len(state.share.devices) == 0"
+        },
+        {
+          "type": "Text",
+          "text": "@locale:share_with",
+          "style": "label",
+          "visible": "len(state.share.devices) > 0"
+        },
+        {
+          "type": "LazyColumn",
+          "items": "state.share.devices",
+          "key": "${item.id}",
+          "spacing": 6,
+          "item": {
+            "type": "Choice",
+            "label": "${item.name}",
+            "selected": "item.checked",
+            "onClick": {
+              "call": "toggleShare",
+              "args": {
+                "id": "item.id"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "Group",
+      "title": "@locale:group",
+      "id": "off",
+      "visible": "state.sync.phase == 'off'",
+      "children": [
+        {
+          "type": "Switch",
+          "id": "enable",
+          "checked": "state.enableOn",
+          "label": "@locale:enable",
+          "summary": "${state.sync.hint}",
+          "enabled": "state.sync.canEnable",
+          "onChange": "enable"
+        }
+      ]
+    },
+    {
+      "type": "Column",
+      "id": "starting",
+      "spacing": 14,
+      "padding": {
+        "vertical": 96
+      },
+      "width": "fill",
+      "visible": "state.sync.phase == 'starting'",
+      "children": [
+        {
+          "type": "ProgressIndicator",
+          "style": "circular",
+          "width": "wrap",
+          "align": "center"
+        },
+        {
+          "type": "Text",
+          "text": "@locale:starting",
+          "style": "label",
+          "color": "muted",
+          "align": "center"
+        }
+      ]
+    },
+    {
+      "type": "Group",
+      "title": "@locale:group",
+      "id": "failed",
+      "visible": "state.sync.phase == 'failed'",
+      "children": [
+        {
+          "type": "Setting",
+          "title": "@locale:status_failed",
+          "summary": "${state.sync.failure}",
+          "children": [
+            {
+              "type": "Button",
+              "text": "@locale:failed_retry",
+              "style": "compact",
+              "onClick": "retry",
+              "id": "retry"
+            }
+          ]
+        },
+        {
+          "type": "Setting",
+          "title": "@locale:advanced",
+          "summary": "@locale:advanced_hint",
+          "children": [
+            {
+              "type": "Button",
+              "text": "@locale:open",
+              "style": "compact",
+              "onClick": {
+                "navigate": "ui/advanced.json"
+              },
+              "id": "advanced"
+            }
+          ]
+        },
+        {
+          "type": "Switch",
+          "id": "running",
+          "checked": "state.runningOn",
+          "label": "@locale:running",
+          "summary": "@locale:running_hint",
+          "onChange": "running"
+        }
+      ]
+    },
+    {
+      "type": "Row",
+      "spacing": 20,
+      "visible": "state.sync.phase == 'running' && !screen.narrow",
+      "children": [
+        {
+          "type": "Column",
+          "weight": 1,
+          "spacing": 0,
+          "align": "start",
+          "children": [
+            {
+              "type": "Group",
+              "title": "@locale:group",
+              "id": "status",
+              "children": [
+                {
+                  "type": "Column",
+                  "spacing": 10,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "Row",
+                      "spacing": 10,
+                      "children": [
+                        {
+                          "type": "Icon",
+                          "name": "outlined:Sync",
+                          "color": "accent",
+                          "size": 22,
+                          "visible": "state.sync.status.active"
+                        },
+                        {
+                          "type": "Icon",
+                          "name": "outlined:WarningAmber",
+                          "color": "warn",
+                          "size": 22,
+                          "visible": "state.sync.status.attention && !state.sync.status.active"
+                        },
+                        {
+                          "type": "Icon",
+                          "name": "outlined:CheckCircle",
+                          "color": "ok",
+                          "size": 22,
+                          "visible": "state.sync.status.settled"
+                        },
+                        {
+                          "type": "Icon",
+                          "name": "outlined:PauseCircle",
+                          "color": "muted",
+                          "size": 22,
+                          "visible": "state.sync.status.paused"
+                        },
+                        {
+                          "type": "Text",
+                          "text": "${state.sync.status.headline}",
+                          "id": "headline",
+                          "style": "headline",
+                          "weight": 1
+                        },
+                        {
+                          "type": "Text",
+                          "text": "${state.sync.status.percent}",
+                          "style": "headline",
+                          "color": "accent",
+                          "visible": "state.sync.status.active"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "ProgressIndicator",
+                      "progress": "state.sync.status.progress",
+                      "visible": "state.sync.status.active"
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${state.sync.status.detail}",
+                      "id": "detail",
+                      "style": "caption"
+                    },
+                    {
+                      "type": "Row",
+                      "spacing": 16,
+                      "children": [
+                        {
+                          "type": "Text",
+                          "text": "${state.sync.status.down}",
+                          "color": "muted"
+                        },
+                        {
+                          "type": "Text",
+                          "text": "${state.sync.status.up}",
+                          "color": "muted"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "Row",
+                      "spacing": 8,
+                      "children": [
+                        {
+                          "type": "Button",
+                          "text": "@locale:open_web_ui",
+                          "style": "primary",
+                          "onClick": "webUi",
+                          "id": "web-ui",
+                          "weight": 1
+                        },
+                        {
+                          "type": "Button",
+                          "text": "${state.sync.status.pause}",
+                          "style": "compact",
+                          "onClick": "pause",
+                          "id": "pause"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "Switch",
+                  "id": "running",
+                  "checked": "state.runningOn",
+                  "label": "@locale:running",
+                  "summary": "@locale:running_hint",
+                  "onChange": "running"
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "title": "@locale:this_device",
+              "children": [
+                {
+                  "type": "Setting",
+                  "title": "@locale:device_id",
+                  "summary": "${state.sync.shortId}",
+                  "children": [
+                    {
+                      "type": "Button",
+                      "text": "@locale:show_qr",
+                      "style": "compact",
+                      "onClick": {
+                        "set": "state.dialog",
+                        "value": "id"
+                      },
+                      "id": "show-qr"
+                    }
+                  ]
+                },
+                {
+                  "type": "Setting",
+                  "title": "@locale:advanced",
+                  "summary": "@locale:advanced_hint",
+                  "children": [
+                    {
+                      "type": "Button",
+                      "text": "@locale:open",
+                      "style": "compact",
+                      "onClick": {
+                        "navigate": "ui/advanced.json"
+                      },
+                      "id": "advanced"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "weight": 1,
+          "spacing": 0,
+          "align": "start",
+          "children": [
+            {
+              "type": "Group",
+              "title": "@locale:waiting",
+              "id": "waiting",
+              "visible": "state.sync.waiting.has",
+              "children": [
+                {
+                  "type": "LazyColumn",
+                  "items": "state.sync.waiting.devices",
+                  "item": {
+                    "type": "Setting",
+                    "title": "${item.text}",
+                    "children": [
+                      {
+                        "type": "Button",
+                        "text": "@locale:review",
+                        "style": "compact",
+                        "onClick": "webUi"
+                      }
+                    ]
+                  },
+                  "spacing": 0
+                },
+                {
+                  "type": "LazyColumn",
+                  "items": "state.sync.waiting.folders",
+                  "item": {
+                    "type": "Setting",
+                    "title": "${item.text}",
+                    "summary": "@locale:pending_folder_hint",
+                    "children": [
+                      {
+                        "type": "Button",
+                        "text": "@locale:review",
+                        "style": "compact",
+                        "onClick": "webUi"
+                      },
+                      {
+                        "type": "Button",
+                        "text": "@locale:accept",
+                        "style": "primary",
+                        "onClick": {
+                          "call": "accept",
+                          "args": {
+                            "index": "item.index"
+                          }
+                        },
+                        "id": "accept"
+                      }
+                    ]
+                  },
+                  "spacing": 0
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "title": "@locale:folders",
+              "id": "folders",
+              "children": [
+                {
+                  "type": "Setting",
+                  "title": "@locale:no_folders",
+                  "visible": "len(state.sync.folders) == 0",
+                  "children": []
+                },
+                {
+                  "type": "LazyColumn",
+                  "items": "state.sync.folders",
+                  "item": {
+                    "type": "Column",
+                    "spacing": 0,
+                    "children": [
+                      {
+                        "type": "Setting",
+                        "title": "${item.label}",
+                        "visible": "!item.blocked",
+                        "summary": "${item.detail}",
+                        "children": [
+                          {
+                            "type": "Chip",
+                            "text": "${item.state}",
+                            "tone": "item.tone"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "Column",
+                        "spacing": 6,
+                        "padding": {
+                          "horizontal": 14,
+                          "vertical": 12
+                        },
+                        "visible": "item.blocked",
+                        "children": [
+                          {
+                            "type": "Row",
+                            "spacing": 10,
+                            "children": [
+                              {
+                                "type": "Icon",
+                                "name": "outlined:Block",
+                                "color": "error",
+                                "size": 18
+                              },
+                              {
+                                "type": "Text",
+                                "text": "${item.label}",
+                                "style": "label",
+                                "weight": 1
+                              },
+                              {
+                                "type": "Text",
+                                "text": "@locale:folder_blocked",
+                                "style": "label",
+                                "color": "error"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "Text",
+                            "text": "${item.path}",
+                            "style": "caption"
+                          },
+                          {
+                            "type": "Text",
+                            "text": "@locale:folder_blocked_hint",
+                            "style": "caption"
+                          },
+                          {
+                            "type": "Row",
+                            "spacing": 8,
+                            "padding": {
+                              "top": 4
+                            },
+                            "children": [
+                              {
+                                "type": "Button",
+                                "text": "@locale:remove_folder",
+                                "style": "compact",
+                                "onClick": {
+                                  "call": "removeFolder",
+                                  "args": {
+                                    "id": "item.id"
+                                  }
+                                },
+                                "id": "remove-folder"
+                              },
+                              {
+                                "type": "Button",
+                                "text": "@locale:open_web_ui",
+                                "style": "compact",
+                                "onClick": "webUi"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "Text",
+                            "text": "@locale:remove_folder_hint",
+                            "style": "caption"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "spacing": 0,
+                  "key": "${item.id}"
+                },
+                {
+                  "type": "Setting",
+                  "title": "@locale:add_folder",
+                  "summary": "@locale:add_folder_hint",
+                  "children": [
+                    {
+                      "type": "Button",
+                      "text": "@locale:choose",
+                      "style": "compact",
+                      "onClick": "addFolder",
+                      "id": "add-folder"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "title": "@locale:devices",
+              "id": "devices",
+              "children": [
+                {
+                  "type": "Setting",
+                  "title": "@locale:no_devices",
+                  "visible": "len(state.sync.devices) == 0",
+                  "children": []
+                },
+                {
+                  "type": "LazyColumn",
+                  "items": "state.sync.devices",
+                  "item": {
+                    "type": "Setting",
+                    "title": "${item.name}",
+                    "summary": "${item.detail}",
+                    "children": [
+                      {
+                        "type": "Chip",
+                        "text": "${item.state}",
+                        "tone": "item.tone"
+                      }
+                    ]
+                  },
+                  "spacing": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Column",
+      "spacing": 0,
+      "visible": "state.sync.phase == 'running' && screen.narrow",
+      "children": [
+        {
+          "type": "Group",
+          "title": "@locale:group",
+          "id": "status",
+          "children": [
+            {
+              "type": "Column",
+              "spacing": 10,
+              "padding": 16,
+              "children": [
+                {
+                  "type": "Row",
+                  "spacing": 10,
+                  "children": [
+                    {
+                      "type": "Icon",
+                      "name": "outlined:Sync",
+                      "color": "accent",
+                      "size": 22,
+                      "visible": "state.sync.status.active"
+                    },
+                    {
+                      "type": "Icon",
+                      "name": "outlined:WarningAmber",
+                      "color": "warn",
+                      "size": 22,
+                      "visible": "state.sync.status.attention && !state.sync.status.active"
+                    },
+                    {
+                      "type": "Icon",
+                      "name": "outlined:CheckCircle",
+                      "color": "ok",
+                      "size": 22,
+                      "visible": "state.sync.status.settled"
+                    },
+                    {
+                      "type": "Icon",
+                      "name": "outlined:PauseCircle",
+                      "color": "muted",
+                      "size": 22,
+                      "visible": "state.sync.status.paused"
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${state.sync.status.headline}",
+                      "id": "headline",
+                      "style": "headline",
+                      "weight": 1
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${state.sync.status.percent}",
+                      "style": "headline",
+                      "color": "accent",
+                      "visible": "state.sync.status.active"
+                    }
+                  ]
+                },
+                {
+                  "type": "ProgressIndicator",
+                  "progress": "state.sync.status.progress",
+                  "visible": "state.sync.status.active"
+                },
+                {
+                  "type": "Text",
+                  "text": "${state.sync.status.detail}",
+                  "id": "detail",
+                  "style": "caption"
+                },
+                {
+                  "type": "Row",
+                  "spacing": 16,
+                  "children": [
+                    {
+                      "type": "Text",
+                      "text": "${state.sync.status.down}",
+                      "color": "muted"
+                    },
+                    {
+                      "type": "Text",
+                      "text": "${state.sync.status.up}",
+                      "color": "muted"
+                    }
+                  ]
+                },
+                {
+                  "type": "Row",
+                  "spacing": 8,
+                  "children": [
+                    {
+                      "type": "Button",
+                      "text": "@locale:open_web_ui",
+                      "style": "primary",
+                      "onClick": "webUi",
+                      "id": "web-ui",
+                      "weight": 1
+                    },
+                    {
+                      "type": "Button",
+                      "text": "${state.sync.status.pause}",
+                      "style": "compact",
+                      "onClick": "pause",
+                      "id": "pause"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "Switch",
+              "id": "running",
+              "checked": "state.runningOn",
+              "label": "@locale:running",
+              "summary": "@locale:running_hint",
+              "onChange": "running"
+            }
+          ]
+        },
+        {
+          "type": "Group",
+          "title": "@locale:this_device",
+          "children": [
+            {
+              "type": "Setting",
+              "title": "@locale:device_id",
+              "summary": "${state.sync.shortId}",
+              "children": [
+                {
+                  "type": "Button",
+                  "text": "@locale:show_qr",
+                  "style": "compact",
+                  "onClick": {
+                    "set": "state.dialog",
+                    "value": "id"
+                  },
+                  "id": "show-qr"
+                }
+              ]
+            },
+            {
+              "type": "Setting",
+              "title": "@locale:advanced",
+              "summary": "@locale:advanced_hint",
+              "children": [
+                {
+                  "type": "Button",
+                  "text": "@locale:open",
+                  "style": "compact",
+                  "onClick": {
+                    "navigate": "ui/advanced.json"
+                  },
+                  "id": "advanced"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Group",
+          "title": "@locale:waiting",
+          "id": "waiting",
+          "visible": "state.sync.waiting.has",
+          "children": [
+            {
+              "type": "LazyColumn",
+              "items": "state.sync.waiting.devices",
+              "item": {
+                "type": "Setting",
+                "title": "${item.text}",
+                "children": [
+                  {
+                    "type": "Button",
+                    "text": "@locale:review",
+                    "style": "compact",
+                    "onClick": "webUi"
+                  }
+                ]
+              },
+              "spacing": 0
+            },
+            {
+              "type": "LazyColumn",
+              "items": "state.sync.waiting.folders",
+              "item": {
+                "type": "Setting",
+                "title": "${item.text}",
+                "summary": "@locale:pending_folder_hint",
+                "children": [
+                  {
+                    "type": "Button",
+                    "text": "@locale:review",
+                    "style": "compact",
+                    "onClick": "webUi"
+                  },
+                  {
+                    "type": "Button",
+                    "text": "@locale:accept",
+                    "style": "primary",
+                    "onClick": {
+                      "call": "accept",
+                      "args": {
+                        "index": "item.index"
+                      }
+                    },
+                    "id": "accept"
+                  }
+                ]
+              },
+              "spacing": 0
+            }
+          ]
+        },
+        {
+          "type": "Group",
+          "title": "@locale:folders",
+          "id": "folders",
+          "children": [
+            {
+              "type": "Setting",
+              "title": "@locale:no_folders",
+              "visible": "len(state.sync.folders) == 0",
+              "children": []
+            },
+            {
+              "type": "LazyColumn",
+              "items": "state.sync.folders",
+              "item": {
+                "type": "Column",
+                "spacing": 0,
+                "children": [
+                  {
+                    "type": "Setting",
+                    "title": "${item.label}",
+                    "visible": "!item.blocked",
+                    "summary": "${item.detail}",
+                    "children": [
+                      {
+                        "type": "Chip",
+                        "text": "${item.state}",
+                        "tone": "item.tone"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "Column",
+                    "spacing": 6,
+                    "padding": {
+                      "horizontal": 14,
+                      "vertical": 12
+                    },
+                    "visible": "item.blocked",
+                    "children": [
+                      {
+                        "type": "Row",
+                        "spacing": 10,
+                        "children": [
+                          {
+                            "type": "Icon",
+                            "name": "outlined:Block",
+                            "color": "error",
+                            "size": 18
+                          },
+                          {
+                            "type": "Text",
+                            "text": "${item.label}",
+                            "style": "label",
+                            "weight": 1
+                          },
+                          {
+                            "type": "Text",
+                            "text": "@locale:folder_blocked",
+                            "style": "label",
+                            "color": "error"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "Text",
+                        "text": "${item.path}",
+                        "style": "caption"
+                      },
+                      {
+                        "type": "Text",
+                        "text": "@locale:folder_blocked_hint",
+                        "style": "caption"
+                      },
+                      {
+                        "type": "Row",
+                        "spacing": 8,
+                        "padding": {
+                          "top": 4
+                        },
+                        "children": [
+                          {
+                            "type": "Button",
+                            "text": "@locale:remove_folder",
+                            "style": "compact",
+                            "onClick": {
+                              "call": "removeFolder",
+                              "args": {
+                                "id": "item.id"
+                              }
+                            },
+                            "id": "remove-folder"
+                          },
+                          {
+                            "type": "Button",
+                            "text": "@locale:open_web_ui",
+                            "style": "compact",
+                            "onClick": "webUi"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "Text",
+                        "text": "@locale:remove_folder_hint",
+                        "style": "caption"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "spacing": 0,
+              "key": "${item.id}"
+            },
+            {
+              "type": "Setting",
+              "title": "@locale:add_folder",
+              "summary": "@locale:add_folder_hint",
+              "children": [
+                {
+                  "type": "Button",
+                  "text": "@locale:choose",
+                  "style": "compact",
+                  "onClick": "addFolder",
+                  "id": "add-folder"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Group",
+          "title": "@locale:devices",
+          "id": "devices",
+          "children": [
+            {
+              "type": "Setting",
+              "title": "@locale:no_devices",
+              "visible": "len(state.sync.devices) == 0",
+              "children": []
+            },
+            {
+              "type": "LazyColumn",
+              "items": "state.sync.devices",
+              "item": {
+                "type": "Setting",
+                "title": "${item.name}",
+                "summary": "${item.detail}",
+                "children": [
+                  {
+                    "type": "Chip",
+                    "text": "${item.state}",
+                    "tone": "item.tone"
+                  }
+                ]
+              },
+              "spacing": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

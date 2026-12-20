@@ -12,6 +12,7 @@ paths=(
     app/src/main/assets/directaudio app/src/main/assets/droiddeck-esync app/src/main/assets/linuxfs
     app/src/main/assets/desktop-removal app/src/main/assets/hybris
     app/src/main/jniLibs/arm64-v8a
+    addons/syncthing/bin
     app/src/main/rust/stores/target
 )
 for path in "${paths[@]}"; do
