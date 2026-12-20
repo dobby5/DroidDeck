@@ -1249,8 +1249,10 @@ internal fun scoreWant(e: LibraryEntry): LibraryScores.Want = LibraryScores.Want
 @Composable
 internal fun ArtCard(
     title: String, wide: Any?, tall: Any?, download: DownloadEntry?, hot: Boolean, capsule: Boolean, chip: String?,
-    badge: (@Composable BoxScope.() -> Unit)? = null, showDetail: Boolean = LibraryDisplay.size || hot, detail: @Composable () -> Unit,
+    badge: (@Composable BoxScope.() -> Unit)? = null, showDetail: Boolean = LibraryDisplay.size || hot, loader: coil.ImageLoader? = null,
+    detail: @Composable () -> Unit,
 ) {
+    val images = loader ?: coil.Coil.imageLoader(LocalContext.current)
     val url = if (capsule) tall ?: wide else wide ?: tall
     val art = cardArtRequest(url, tall)
     val ratio = if (capsule) 5f / 7f else 16f / 9f
@@ -1262,11 +1264,11 @@ internal fun ArtCard(
             .then(if (url == null) Modifier.background(artBrush(hueOf(title))) else Modifier),
     ) {
         if (art != null && offRatio) {
-            AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().blur(32.dp))
+            AsyncImage(model = art, contentDescription = null, imageLoader = images, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().blur(32.dp))
             Spacer(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (blurs) 0.18f else 0.6f)))
         }
         if (art != null) AsyncImage(
-            model = art, contentDescription = null, contentScale = if (trim) ContentScale.Crop else ContentScale.Fit, modifier = Modifier.matchParentSize(),
+            model = art, contentDescription = null, imageLoader = images, contentScale = if (trim) ContentScale.Crop else ContentScale.Fit, modifier = Modifier.matchParentSize(),
             onSuccess = { r ->
                 val d = r.result.drawable
                 if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {

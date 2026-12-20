@@ -74,6 +74,47 @@ class ScreenTest {
         assertTrue((button.prop<Prop.Act>("onClick")!!.action as Action.Sequence).actions.size == 2)
     }
 
+    @Test fun theLauncherStyledNodesParse() {
+        val screen = parser.parse("ui/main.json", """
+            {"type": "Screen", "children": [
+              {"type": "Row", "scroll": true, "children": [
+                {"type": "Chip", "text": "All", "selected": "state.count == 3", "onClick": {"set": "state.filter", "value": "all"}},
+                {"type": "Chip", "text": "Ready", "tone": "'ok'"}
+              ]},
+              {"type": "LazyGrid", "items": "state.items", "key": "name", "minWidth": 120,
+               "item": {"type": "Tile", "title": "${'$'}{item.name}", "image": "item.cover", "shape": "capsule", "badge": "new", "badgeTone": "item.tone", "onClick": {"call": "open", "args": {"id": "item.name"}}},
+               "empty": {"type": "Text", "text": "none"}},
+              {"type": "Readiness", "passing": 1, "total": 2, "open": "state.open", "children": [
+                {"type": "Check", "state": "'done'", "title": "Installed", "children": [{"type": "Button", "text": "Play", "style": "compact", "onClick": "play"}]}
+              ]},
+              {"type": "Group", "title": "Files", "children": [
+                {"type": "Setting", "title": "From", "summary": "Steam", "children": [
+                  {"type": "Choice", "label": "/storage/games", "selected": true, "copy": "/storage/games", "onClick": "pick"}
+                ]}
+              ]}
+            ]}
+        """)
+        assertEquals(listOf("Row", "LazyGrid", "Readiness", "Group"), screen.root.children.map { it.type })
+        assertEquals("Tile", screen.root.children[1].item!!.type)
+    }
+
+    @Test fun theLauncherStyledNodesCheckTheirProperties() {
+        val e = try {
+            parser.parse("ui/main.json", """
+                {"type": "Screen", "children": [
+                  {"type": "Tile", "title": "x", "shape": "round"},
+                  {"type": "Readiness", "passing": 0, "total": 1, "open": "params.open"},
+                  {"type": "Check", "title": "x"},
+                  {"type": "LazyGrid", "items": "state.items"},
+                  {"type": "Chip", "text": "x", "item": {"type": "Text", "text": "y"}}
+                ]}
+            """)
+            fail("accepted a broken screen"); return
+        } catch (e: ScreenException) { e }
+        listOf("capsule, wide", "state. or settings.", "missing 'state'", "needs an item template", "only LazyColumn and LazyGrid")
+            .forEach { want -> assertTrue("missing '$want' in ${e.problems}", e.problems.any { want in it }) }
+    }
+
     @Test fun mistakesInScreensAreAllReported() {
         val e = try {
             parser.parse("ui/main.json", """

@@ -97,13 +97,18 @@ TOP = {
 SPECS = {
     "Screen": (True, set(), {"title": "text", "onOpen": "action", "scroll": "value", "spacing": "number"}),
     "Column": (True, set(), {"spacing": "number", "arrangement": "arrange"}),
-    "Row": (True, set(), {"spacing": "number", "arrangement": "arrange"}),
+    "Row": (True, set(), {"spacing": "number", "arrangement": "arrange", "scroll": "value"}),
     "Box": (True, set(), {"contentAlign": "align"}),
     "Card": (True, set(), {"onClick": "action", "spacing": "number"}),
     "Text": (False, {"text"}, {"text": "text", "style": "style", "color": "style", "maxLines": "number"}),
     "Button": (False, {"text"}, {"text": "text", "onClick": "action", "enabled": "value", "style": "style", "icon": "text"}),
     "Icon": (False, {"name"}, {"name": "text", "size": "number", "color": "style", "description": "text"}),
     "Image": (False, {"src"}, {"src": "asset", "size": "number", "scale": "scale", "description": "text"}),
+    "Chip": (False, {"text"}, {"text": "text", "selected": "value", "tone": "value", "onClick": "action", "enabled": "value"}),
+    "Tile": (False, {"title"}, {
+        "title": "text", "image": "asset", "wide": "asset", "shape": "shape", "subtitle": "text", "badge": "text",
+        "badgeTone": "value", "corner": "text", "onClick": "action",
+    }),
     "TextField": (False, {"value"}, {
         "value": "binding", "label": "text", "placeholder": "text", "onChange": "action", "onSubmit": "action",
         "validate": "rules", "keyboard": "keyboard", "singleLine": "value", "enabled": "value",
@@ -114,7 +119,17 @@ SPECS = {
         "value": "binding", "label": "text", "min": "number", "max": "number", "steps": "number", "onChange": "action", "enabled": "value",
     }),
     "Dropdown": (False, {"selected", "options"}, {"selected": "binding", "options": "value", "label": "text", "onChange": "action", "enabled": "value"}),
+    "Group": (True, set(), {"title": "text", "detail": "text"}),
+    "Setting": (True, {"title"}, {"title": "text", "summary": "text", "stacked": "value"}),
+    "Check": (True, {"state", "title"}, {"state": "value", "title": "text", "detail": "text", "divider": "value"}),
+    "Readiness": (True, {"passing", "total", "open"}, {
+        "passing": "value", "total": "value", "line": "text", "title": "text", "ready": "value", "open": "binding",
+    }),
+    "Choice": (False, {"label"}, {
+        "label": "text", "status": "text", "selected": "value", "enabled": "value", "onClick": "action", "copy": "text",
+    }),
     "LazyColumn": (False, {"items"}, {"items": "value", "key": "text", "spacing": "number"}),
+    "LazyGrid": (False, {"items"}, {"items": "value", "key": "text", "spacing": "number", "minWidth": "number"}),
     "Spacer": (False, set(), {"size": "number"}),
     "Divider": (False, set(), {}),
     "Dialog": (True, {"visible"}, {"title": "text", "text": "text", "confirm": "button", "dismiss": "button", "onDismiss": "action"}),
@@ -123,13 +138,15 @@ SPECS = {
 COMMON = {"visible": "value", "padding": "padding", "width": "size", "height": "size", "weight": "number", "align": "align"}
 STRUCTURE = {"type", "children", "item", "empty", "id"}
 CHOICES = {
-    "style": {"title", "headline", "body", "label", "caption", "primary", "secondary", "text", "linear", "circular", "muted", "error", "accent"},
+    "style": {"title", "headline", "body", "label", "caption", "primary", "secondary", "compact", "text", "linear", "circular", "muted", "error", "accent"},
     "align": {"start", "center", "end"},
     "arrange": {"start", "center", "end", "spaceBetween", "spaceAround"},
     "size": {"fill", "wrap"},
     "keyboard": {"text", "number", "email", "password", "uri"},
     "scale": {"fit", "crop", "fill"},
+    "shape": {"capsule", "wide"},
 }
+LISTS = {"LazyColumn", "LazyGrid"}
 NODE_ID = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}")
 MAX_NODES = 2000
 MAX_DEPTH = 32
@@ -669,11 +686,11 @@ class ScreenCheck:
                     self.node(c, f"{here}[{i}].", depth + 1)
         for part in ("item", "empty"):
             if part in value:
-                if kind != "LazyColumn":
-                    self.problem(f"{here}: only LazyColumn has an {part} {'template' if part == 'item' else 'node'}")
+                if kind not in LISTS:
+                    self.problem(f"{here}: only LazyColumn and LazyGrid have an {part} {'template' if part == 'item' else 'node'}")
                 else:
                     self.node(value[part], f"{here}.{part}.", depth + 1)
-        if kind == "LazyColumn" and "item" not in value:
+        if kind in LISTS and "item" not in value:
             self.problem(f"{here}: needs an item template")
         if "id" in value and not (isinstance(value["id"], str) and NODE_ID.fullmatch(value["id"])):
             self.problem(f"{here}: invalid id '{value['id']}'")
@@ -1172,11 +1189,11 @@ def schemas() -> dict[str, dict]:
         properties.update({k: kinds[v] for k, v in {**COMMON, **props}.items()})
         if container:
             properties["children"] = {"type": "array", "items": {"$ref": "#/$defs/node"}}
-        if kind == "LazyColumn":
+        if kind in LISTS:
             properties["item"] = {"$ref": "#/$defs/node"}
             properties["empty"] = {"$ref": "#/$defs/node"}
         nodes[kind] = {"type": "object", "properties": properties,
-                       "required": ["type"] + sorted(required) + (["item"] if kind == "LazyColumn" else []),
+                       "required": ["type"] + sorted(required) + (["item"] if kind in LISTS else []),
                        "additionalProperties": False}
     screen = {
         "$schema": SCHEMA_DRAFT, "title": "DroidDeck add-on screen", "$ref": "#/$defs/node",

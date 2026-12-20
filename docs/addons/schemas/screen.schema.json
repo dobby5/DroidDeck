@@ -33,6 +33,12 @@
           "$ref": "#/$defs/Image"
         },
         {
+          "$ref": "#/$defs/Chip"
+        },
+        {
+          "$ref": "#/$defs/Tile"
+        },
+        {
           "$ref": "#/$defs/TextField"
         },
         {
@@ -48,7 +54,25 @@
           "$ref": "#/$defs/Dropdown"
         },
         {
+          "$ref": "#/$defs/Group"
+        },
+        {
+          "$ref": "#/$defs/Setting"
+        },
+        {
+          "$ref": "#/$defs/Check"
+        },
+        {
+          "$ref": "#/$defs/Readiness"
+        },
+        {
+          "$ref": "#/$defs/Choice"
+        },
+        {
           "$ref": "#/$defs/LazyColumn"
+        },
+        {
+          "$ref": "#/$defs/LazyGrid"
         },
         {
           "$ref": "#/$defs/Spacer"
@@ -442,6 +466,9 @@
             "start"
           ]
         },
+        "scroll": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
         "children": {
           "type": "array",
           "items": {
@@ -709,6 +736,7 @@
             "body",
             "caption",
             "circular",
+            "compact",
             "error",
             "headline",
             "label",
@@ -726,6 +754,7 @@
             "body",
             "caption",
             "circular",
+            "compact",
             "error",
             "headline",
             "label",
@@ -839,6 +868,7 @@
             "body",
             "caption",
             "circular",
+            "compact",
             "error",
             "headline",
             "label",
@@ -960,6 +990,7 @@
             "body",
             "caption",
             "circular",
+            "compact",
             "error",
             "headline",
             "label",
@@ -1090,6 +1121,254 @@
       "required": [
         "type",
         "src"
+      ],
+      "additionalProperties": false
+    },
+    "Chip": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "Chip"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "selected": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "tone": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "onClick": {
+          "$ref": "#/$defs/action"
+        },
+        "enabled": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        }
+      },
+      "required": [
+        "type",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Tile": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "Tile"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "image": {
+          "type": "string",
+          "description": "@asset:path, or an expression"
+        },
+        "wide": {
+          "type": "string",
+          "description": "@asset:path, or an expression"
+        },
+        "shape": {
+          "enum": [
+            "capsule",
+            "wide"
+          ]
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "badge": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "badgeTone": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "corner": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "onClick": {
+          "$ref": "#/$defs/action"
+        }
+      },
+      "required": [
+        "type",
+        "title"
       ],
       "additionalProperties": false
     },
@@ -1663,6 +1942,582 @@
       ],
       "additionalProperties": false
     },
+    "Group": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "Group"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "Setting": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "Setting"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "stacked": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "Check": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "Check"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "state": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "divider": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "state",
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "Readiness": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "Readiness"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "passing": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "total": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "ready": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "open": {
+          "type": "string",
+          "pattern": "^(state|settings)(\\.[A-Za-z_][A-Za-z0-9_]{0,63})+$"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "open",
+        "passing",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "Choice": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "Choice"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "selected": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "enabled": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "onClick": {
+          "$ref": "#/$defs/action"
+        },
+        "copy": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
     "LazyColumn": {
       "type": "object",
       "properties": {
@@ -1747,6 +2602,109 @@
           ]
         },
         "spacing": {
+          "type": "number"
+        },
+        "item": {
+          "$ref": "#/$defs/node"
+        },
+        "empty": {
+          "$ref": "#/$defs/node"
+        }
+      },
+      "required": [
+        "type",
+        "items",
+        "item"
+      ],
+      "additionalProperties": false
+    },
+    "LazyGrid": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "LazyGrid"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "items": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "spacing": {
+          "type": "number"
+        },
+        "minWidth": {
           "type": "number"
         },
         "item": {
@@ -2127,6 +3085,7 @@
             "body",
             "caption",
             "circular",
+            "compact",
             "error",
             "headline",
             "label",

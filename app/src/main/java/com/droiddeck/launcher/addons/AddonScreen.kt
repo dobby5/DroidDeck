@@ -2,6 +2,37 @@ package com.droiddeck.launcher.addons
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import coil.compose.AsyncImage
+import com.droiddeck.addons.ui.ScreenParser
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import com.droiddeck.launcher.ui.ArtCard
+import com.droiddeck.launcher.ui.CheckRow
+import com.droiddeck.launcher.ui.CheckState
+import com.droiddeck.launcher.ui.ReadinessCard
+import com.droiddeck.launcher.ui.SettingsGroup
+import com.droiddeck.launcher.ui.SmallIconButton
+import com.droiddeck.launcher.ui.ChipTone
+import com.droiddeck.launcher.ui.LevelCells
+import com.droiddeck.launcher.ui.LibraryDisplay
+import com.droiddeck.launcher.ui.StateChip
+import com.droiddeck.launcher.ui.TabChip
+import com.droiddeck.launcher.ui.controllerConfirm
+import com.droiddeck.launcher.ui.glideBorder
+import com.droiddeck.launcher.ui.headingUppercase
+import com.droiddeck.launcher.ui.rememberHot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -181,7 +212,7 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
     fun ColumnScope.ColumnChildren(n: Node, scope: Scope, lazy: Boolean) {
         for (c in n.children) {
             var m: Modifier = Modifier
-            val weight = num(c, "weight")?.toFloat()?.takeIf { it > 0f } ?: if (lazy && c.type == "LazyColumn") 1f else null
+            val weight = num(c, "weight")?.toFloat()?.takeIf { it > 0f } ?: if (lazy && c.type in ScreenParser.LISTS) 1f else null
             if (weight != null) m = m.weight(weight)
             when (choice(c, "align")) { "center" -> m = m.align(Alignment.CenterHorizontally); "end" -> m = m.align(Alignment.End); "start" -> m = m.align(Alignment.Start) }
             Draw(c, scope, m, lazy)
@@ -212,7 +243,51 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
         }
         when (n.type) {
             "Column" -> Column(m, verticalArrangement = vertical(n)) { ColumnChildren(n, scope, lazy) }
-            "Row" -> Row(m, horizontalArrangement = horizontal(n), verticalAlignment = Alignment.CenterVertically) { RowChildren(n, scope) }
+            "Row" -> {
+                val scrolls = n.prop<Prop.Value>("scroll")?.let { Values.truthy(eval(it, scope)) } == true
+                Row(
+                    m.then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                    horizontalArrangement = horizontal(n), verticalAlignment = Alignment.CenterVertically,
+                ) { RowChildren(n, scope) }
+            }
+            "Chip" -> {
+                val label = text(n.props["text"], scope)
+                if (n.prop<Prop.Act>("onClick") != null) {
+                    val on = enabled(n, scope)
+                    TabChip(label, Values.truthy(eval(n.props["selected"] as? Prop.Value, scope)), m) { if (on) act(n, "onClick", scope) }
+                } else Box(m) { StateChip(label, tone(Values.text(eval(n.props["tone"] as? Prop.Value, scope))), small = true) }
+            }
+            "Tile" -> Tile(n, scope, m)
+            "Group" -> Box(m) {
+                SettingsGroup(text(n.props["title"], scope), detail = text(n.props["detail"], scope).ifEmpty { null }, tag = n.id?.let { "addon-${inst.id}-$it" }) {
+                    ColumnChildren(n, scope, lazy = false)
+                }
+            }
+            "Setting" -> Box(m) {
+                SettingsRow(
+                    text(n.props["title"], scope), text(n.props["summary"], scope).ifEmpty { null },
+                    stacked = n.prop<Prop.Value>("stacked")?.let { Values.truthy(eval(it, scope)) } == true,
+                ) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { RowChildren(n, scope) } }
+            }
+            "Check" -> Box(m) {
+                val state = when (Values.text(eval(n.props["state"] as? Prop.Value, scope))) { "ok" -> CheckState.OK; "busy" -> CheckState.BUSY; else -> CheckState.WARN }
+                CheckRow(
+                    state, text(n.props["title"], scope), text(n.props["detail"], scope).ifEmpty { null },
+                    divider = n.prop<Prop.Value>("divider")?.let { Values.truthy(eval(it, scope)) } ?: true, detailLines = 3,
+                    action = if (n.children.isEmpty()) null else { { Row(verticalAlignment = Alignment.CenterVertically) { RowChildren(n, scope) } } },
+                )
+            }
+            "Readiness" -> Box(m) {
+                val b = n.prop<Prop.Binding>("open")!!
+                val passing = Values.number(eval(n.props["passing"] as? Prop.Value, scope))?.toInt() ?: 0
+                val total = Values.number(eval(n.props["total"] as? Prop.Value, scope))?.toInt() ?: 0
+                ReadinessCard(
+                    passing, total, text(n.props["line"], scope), open = Values.truthy(inst.read(b)), onDetails = { inst.write(b, !Values.truthy(inst.read(b))) },
+                    title = text(n.props["title"], scope).ifEmpty { null },
+                    ready = n.prop<Prop.Value>("ready")?.let { Values.truthy(eval(it, scope)) } ?: (passing == total),
+                ) { Column { ColumnChildren(n, scope, lazy = false) } }
+            }
+            "Choice" -> ChoiceRow(n, scope, m)
             "Box" -> Box(m, contentAlignment = box(choice(n, "contentAlign"))) {
                 for (c in n.children) Draw(c, scope, choice(c, "align")?.let { Modifier.align(box(it)) } ?: Modifier, lazy = false)
             }
@@ -247,6 +322,7 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                 when (choice(n, "style")) {
                     "primary" -> PrimaryButton(label, enabled = on, modifier = m, icon = icon) { act(n, "onClick", scope) }
                     "text" -> TextButton({ act(n, "onClick", scope) }, m.focusGlide(CircleShape), enabled = on) { Text(label) }
+                    "compact" -> SecondaryButton(label, enabled = on, compact = true, modifier = m) { act(n, "onClick", scope) }
                     else -> SecondaryButton(label, enabled = on, modifier = m) { act(n, "onClick", scope) }
                 }
             }
@@ -256,6 +332,15 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
             )
             "Image" -> {
                 val src = Values.text(eval(n.props["src"] as? Prop.Value, scope))
+                if (src.startsWith("https://")) {
+                    if (AddonImages.allowed(inst, src)) AsyncImage(
+                        model = src, contentDescription = text(n.props["description"], scope).ifEmpty { null },
+                        imageLoader = AddonImages.loader(LocalContext.current, inst),
+                        modifier = num(n, "size")?.let { s -> m.size(s.dp) } ?: m.fillMaxWidth(),
+                        contentScale = when (choice(n, "scale")) { "crop" -> ContentScale.Crop; "fill" -> ContentScale.FillBounds; else -> ContentScale.Fit },
+                    )
+                    return
+                }
                 val bitmap by produceState<ImageBitmap?>(null, src) { value = withContext(Dispatchers.IO) { image(src) } }
                 bitmap?.let {
                     Image(
@@ -334,9 +419,7 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                     return
                 }
                 val template = n.item ?: return
-                val keyProp = n.prop<Prop.Text>("key")
-                val keys = items.mapIndexed { i, item -> keyProp?.let { text(it, inst.scope(params, item, i)) } ?: "#$i" }
-                val unique = if (keys.toSet().size == keys.size) keys else keys.indices.map { "#$it" }
+                val unique = keys(n, items)
                 val gap = Arrangement.spacedBy((num(n, "spacing") ?: 8.0).dp)
                 if (lazy) {
                     LazyColumn(m, verticalArrangement = gap) {
@@ -345,6 +428,31 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                 } else {
                     Column(m, verticalArrangement = gap) {
                         items.take(MAX_EAGER_ITEMS).forEachIndexed { i, item -> key(unique[i]) { Draw(template, inst.scope(params, item, i), Modifier, lazy = false) } }
+                    }
+                }
+            }
+            "LazyGrid" -> {
+                val items = (eval(n.props["items"] as? Prop.Value, scope) as? List<*>).orEmpty()
+                if (items.isEmpty()) {
+                    n.empty?.let { Draw(it, scope, m, lazy = false) }
+                    return
+                }
+                val template = n.item ?: return
+                val unique = keys(n, items)
+                val width = (num(n, "minWidth") ?: 116.0).coerceIn(48.0, 600.0).dp
+                val gap = (num(n, "spacing") ?: 12.0).dp
+                if (lazy) {
+                    val level = LibraryDisplay.level
+                    LazyVerticalGrid(
+                        columns = remember(width, level) { LevelCells(width, level) }, modifier = m,
+                        horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                    ) {
+                        items(items.size, key = { unique[it] }) { i -> Draw(template, inst.scope(params, items[i], i), Modifier, lazy = false) }
+                    }
+                } else {
+                    Flow(m, gap) {
+                        items.take(MAX_EAGER_ITEMS).forEachIndexed { i, item -> key(unique[i]) { Draw(template, inst.scope(params, item, i), Modifier.width(width), lazy = false) } }
                     }
                 }
             }
@@ -375,6 +483,96 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                 } else {
                     if (progress == null) LinearProgressIndicator(m.fillMaxWidth(), color = pal.signal) else LinearProgressIndicator({ progress }, m.fillMaxWidth(), color = pal.signal)
                 }
+            }
+        }
+    }
+
+    fun keys(n: Node, items: List<*>): List<String> {
+        val keyProp = n.prop<Prop.Text>("key")
+        val keys = items.mapIndexed { i, item -> keyProp?.let { text(it, inst.scope(params, item, i)) } ?: "#$i" }
+        return if (keys.toSet().size == keys.size) keys else keys.indices.map { "#$it" }
+    }
+
+    fun tone(t: String?) = when (t) { "ok" -> ChipTone.OK; "busy" -> ChipTone.BUSY; "warn" -> ChipTone.WARN; else -> ChipTone.PLAIN }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    fun Flow(m: Modifier, gap: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+        FlowRow(m, horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) { content() }
+    }
+
+    /** What a tile or image shows: an allowed https URL, a file of the add-on's own (`file:`), or a package asset. */
+    fun picture(raw: String): Any? = when {
+        raw.isEmpty() -> null
+        raw.startsWith("https://") -> raw.takeIf { AddonImages.allowed(inst, it) }
+        raw.startsWith("file:") -> runCatching { inst.files.resolve(raw.removePrefix("file:")) }.getOrNull()?.takeIf { it.isFile }
+        else -> inst.asset(raw.removePrefix("@asset:"))?.takeIf { it.isFile }
+    }
+
+    @Composable
+    fun ChoiceRow(n: Node, scope: Scope, m: Modifier) {
+        val colors = MaterialTheme.colorScheme
+        val pal = LocalPalette.current
+        val src = remember { MutableInteractionSource() }
+        val hot = rememberHot(src)
+        val shape = RoundedCornerShape(10.dp)
+        val on = enabled(n, scope)
+        val selected = Values.truthy(eval(n.props["selected"] as? Prop.Value, scope))
+        val alpha = if (on) 1f else 0.45f
+        val onClick = { act(n, "onClick", scope) }
+        val status = text(n.props["status"], scope)
+        val copy = text(n.props["copy"], scope)
+        Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = m.fillMaxWidth().clip(shape)
+                .background(if (selected) pal.signal.copy(alpha = 0.12f) else Color.Transparent)
+                .glideBorder(hot, shape, pal.signal, if (selected) pal.signal.copy(alpha = 0.5f) else pal.line)
+                .hoverable(src).clickable(enabled = on, interactionSource = src, indication = LocalIndication.current, role = Role.RadioButton, onClick = onClick)
+                .controllerConfirm(enabled = on, onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(if (selected) pal.signal else Color.Transparent)
+                .glideBorder(false, CircleShape, pal.signal, if (selected) pal.signal else colors.onSurfaceVariant.copy(alpha = alpha)), contentAlignment = Alignment.Center) {
+                if (selected) Box(Modifier.size(7.dp).clip(CircleShape).background(colors.background))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(text(n.props["label"], scope), fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = colors.onBackground.copy(alpha = alpha), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (status.isNotEmpty()) Text(status, fontSize = 11.sp, color = colors.onSurfaceVariant.copy(alpha = alpha), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (copy.isNotEmpty()) SmallIconButton(Icons.Outlined.ContentCopy, stringResource(R.string.addons_copy_path), colors.onSurfaceVariant) { inst.copyText(copy) }
+        }
+    }
+
+    @Composable
+    fun Tile(n: Node, scope: Scope, m: Modifier) {
+        val pal = LocalPalette.current
+        val src = remember { MutableInteractionSource() }
+        val hot = rememberHot(src)
+        val shape = RoundedCornerShape(10.dp)
+        val onClick = { act(n, "onClick", scope) }
+        val clickable = n.prop<Prop.Act>("onClick") != null
+        val badge = text(n.props["badge"], scope)
+        val corner = text(n.props["corner"], scope)
+        val subtitle = text(n.props["subtitle"], scope)
+        fun model(name: String) = picture(Values.text(eval(n.props[name] as? Prop.Value, scope)))
+        Column(
+            m.fillMaxWidth().clip(shape).glideBorder(hot, shape, pal.signal, pal.line)
+                .then(if (clickable) Modifier.hoverable(src).clickable(role = Role.Button, interactionSource = src, indication = LocalIndication.current, onClick = onClick)
+                    .controllerConfirm(onClick = onClick) else Modifier),
+        ) {
+            ArtCard(
+                text(n.props["title"], scope), wide = model("wide"), tall = model("image"), download = null, hot = hot,
+                capsule = choice(n, "shape") != "wide", chip = null, loader = AddonImages.loader(LocalContext.current, inst),
+                badge = {
+                    // Backed, since the chips' own fills are see-through and covers can be any colour.
+                    if (badge.isNotEmpty()) Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.7f))) {
+                        StateChip(headingUppercase(badge), tone(Values.text(eval(n.props["badgeTone"] as? Prop.Value, scope))), small = true)
+                    }
+                    if (corner.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { StateChip(corner, ChipTone.PLAIN, small = true) }
+                },
+            ) {
+                if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 10.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

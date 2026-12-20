@@ -58,7 +58,7 @@ class Node(
     val id: String?,
     val props: Map<String, Prop>,
     val children: List<Node>,
-    /** LazyColumn's template for each item, and what it shows when the list is empty. */
+    /** A list's template for each item, and what it shows when the list is empty. */
     val item: Node?,
     val empty: Node?,
 ) {
@@ -107,9 +107,9 @@ class ScreenParser(
             else list.mapIndexedNotNull { i, c -> node(c, "$here[$i].", depth + 1) }
         }.orEmpty()
         if (m["children"] != null && m["children"] !is List<*>) problem("$here: children must be a list")
-        val item = m["item"]?.let { if (type != "LazyColumn") problem("$here: only LazyColumn has an item template") else node(it, "$here.item.", depth + 1) }
-        val empty = m["empty"]?.let { if (type != "LazyColumn") problem("$here: only LazyColumn has an empty node") else node(it, "$here.empty.", depth + 1) }
-        if (type == "LazyColumn" && item == null) problem("$here: needs an item template")
+        val item = m["item"]?.let { if (type !in LISTS) problem("$here: only LazyColumn and LazyGrid have an item template") else node(it, "$here.item.", depth + 1) }
+        val empty = m["empty"]?.let { if (type !in LISTS) problem("$here: only LazyColumn and LazyGrid have an empty node") else node(it, "$here.empty.", depth + 1) }
+        if (type in LISTS && item == null) problem("$here: needs an item template")
         val id = m["id"]?.let { (it as? String)?.takeIf(ID::matches) ?: problem("$here: invalid id '$it'") }
         return Node(type, id, props, children, item, empty)
     }
@@ -121,7 +121,7 @@ class ScreenParser(
         Kind.ACTION -> action(raw, at)?.let { Prop.Act(it) }
         Kind.NUMBER -> (raw as? Number)?.toDouble()?.takeIf { it.isFinite() }?.let { Prop.Num(it) } ?: problem("$at must be a number")
         Kind.PADDING -> padding(raw, at)
-        Kind.STYLE, Kind.ALIGN, Kind.ARRANGE, Kind.SIZE, Kind.KEYBOARD, Kind.SCALE -> choice(kind, raw, at)
+        Kind.STYLE, Kind.ALIGN, Kind.ARRANGE, Kind.SIZE, Kind.KEYBOARD, Kind.SCALE, Kind.SHAPE -> choice(kind, raw, at)
         Kind.BUTTON -> button(raw, at)
         Kind.RULES -> rules(raw, at)
         Kind.ASSET -> asset(raw, at)
@@ -226,7 +226,7 @@ class ScreenParser(
 
     private fun problem(message: String): Nothing? { problems += message; return null }
 
-    enum class Kind { TEXT, VALUE, BINDING, ACTION, NUMBER, PADDING, STYLE, ALIGN, ARRANGE, SIZE, KEYBOARD, SCALE, BUTTON, RULES, ASSET }
+    enum class Kind { TEXT, VALUE, BINDING, ACTION, NUMBER, PADDING, STYLE, ALIGN, ARRANGE, SIZE, KEYBOARD, SCALE, SHAPE, BUTTON, RULES, ASSET }
 
     class Spec(val container: Boolean, val props: Map<String, Kind>, val required: Set<String> = emptySet())
 
@@ -239,6 +239,7 @@ class ScreenParser(
         private val ID = Regex("[A-Za-z_][A-Za-z0-9_-]{0,63}")
         private val BINDABLE = setOf("state", "settings")
         private val STRUCTURE = setOf("type", "children", "item", "empty", "id")
+        val LISTS = setOf("LazyColumn", "LazyGrid")
 
         private val COMMON = mapOf(
             "visible" to Kind.VALUE, "padding" to Kind.PADDING, "width" to Kind.SIZE, "height" to Kind.SIZE,
@@ -246,12 +247,13 @@ class ScreenParser(
         )
 
         val CHOICES: Map<Kind, Set<String>> = mapOf(
-            Kind.STYLE to setOf("title", "headline", "body", "label", "caption", "primary", "secondary", "text", "linear", "circular", "muted", "error", "accent"),
+            Kind.STYLE to setOf("title", "headline", "body", "label", "caption", "primary", "secondary", "compact", "text", "linear", "circular", "muted", "error", "accent"),
             Kind.ALIGN to setOf("start", "center", "end"),
             Kind.ARRANGE to setOf("start", "center", "end", "spaceBetween", "spaceAround"),
             Kind.SIZE to setOf("fill", "wrap"),
             Kind.KEYBOARD to setOf("text", "number", "email", "password", "uri"),
             Kind.SCALE to setOf("fit", "crop", "fill"),
+            Kind.SHAPE to setOf("capsule", "wide"),
         )
 
         private fun spec(container: Boolean, required: Set<String> = emptySet(), vararg props: Pair<String, Kind>) = Spec(container, props.toMap(), required)
@@ -259,13 +261,18 @@ class ScreenParser(
         val SPECS: Map<String, Spec> = mapOf(
             "Screen" to spec(true, emptySet(), "title" to Kind.TEXT, "onOpen" to Kind.ACTION, "scroll" to Kind.VALUE, "spacing" to Kind.NUMBER),
             "Column" to spec(true, emptySet(), "spacing" to Kind.NUMBER, "arrangement" to Kind.ARRANGE),
-            "Row" to spec(true, emptySet(), "spacing" to Kind.NUMBER, "arrangement" to Kind.ARRANGE),
+            "Row" to spec(true, emptySet(), "spacing" to Kind.NUMBER, "arrangement" to Kind.ARRANGE, "scroll" to Kind.VALUE),
             "Box" to spec(true, emptySet(), "contentAlign" to Kind.ALIGN),
             "Card" to spec(true, emptySet(), "onClick" to Kind.ACTION, "spacing" to Kind.NUMBER),
             "Text" to spec(false, setOf("text"), "text" to Kind.TEXT, "style" to Kind.STYLE, "color" to Kind.STYLE, "maxLines" to Kind.NUMBER),
             "Button" to spec(false, setOf("text"), "text" to Kind.TEXT, "onClick" to Kind.ACTION, "enabled" to Kind.VALUE, "style" to Kind.STYLE, "icon" to Kind.TEXT),
             "Icon" to spec(false, setOf("name"), "name" to Kind.TEXT, "size" to Kind.NUMBER, "color" to Kind.STYLE, "description" to Kind.TEXT),
             "Image" to spec(false, setOf("src"), "src" to Kind.ASSET, "size" to Kind.NUMBER, "scale" to Kind.SCALE, "description" to Kind.TEXT),
+            "Chip" to spec(false, setOf("text"), "text" to Kind.TEXT, "selected" to Kind.VALUE, "tone" to Kind.VALUE, "onClick" to Kind.ACTION, "enabled" to Kind.VALUE),
+            "Tile" to spec(
+                false, setOf("title"), "title" to Kind.TEXT, "image" to Kind.ASSET, "wide" to Kind.ASSET, "shape" to Kind.SHAPE, "subtitle" to Kind.TEXT,
+                "badge" to Kind.TEXT, "badgeTone" to Kind.VALUE, "corner" to Kind.TEXT, "onClick" to Kind.ACTION,
+            ),
             "TextField" to spec(
                 false, setOf("value"), "value" to Kind.BINDING, "label" to Kind.TEXT, "placeholder" to Kind.TEXT,
                 "onChange" to Kind.ACTION, "onSubmit" to Kind.ACTION, "validate" to Kind.RULES, "keyboard" to Kind.KEYBOARD,
@@ -275,7 +282,19 @@ class ScreenParser(
             "Switch" to spec(false, setOf("checked"), "checked" to Kind.BINDING, "label" to Kind.TEXT, "summary" to Kind.TEXT, "onChange" to Kind.ACTION, "enabled" to Kind.VALUE),
             "Slider" to spec(false, setOf("value"), "value" to Kind.BINDING, "label" to Kind.TEXT, "min" to Kind.NUMBER, "max" to Kind.NUMBER, "steps" to Kind.NUMBER, "onChange" to Kind.ACTION, "enabled" to Kind.VALUE),
             "Dropdown" to spec(false, setOf("selected", "options"), "selected" to Kind.BINDING, "options" to Kind.VALUE, "label" to Kind.TEXT, "onChange" to Kind.ACTION, "enabled" to Kind.VALUE),
+            "Group" to spec(true, emptySet(), "title" to Kind.TEXT, "detail" to Kind.TEXT),
+            "Setting" to spec(true, setOf("title"), "title" to Kind.TEXT, "summary" to Kind.TEXT, "stacked" to Kind.VALUE),
+            "Check" to spec(true, setOf("state", "title"), "state" to Kind.VALUE, "title" to Kind.TEXT, "detail" to Kind.TEXT, "divider" to Kind.VALUE),
+            "Readiness" to spec(
+                true, setOf("passing", "total", "open"), "passing" to Kind.VALUE, "total" to Kind.VALUE, "line" to Kind.TEXT, "title" to Kind.TEXT,
+                "ready" to Kind.VALUE, "open" to Kind.BINDING,
+            ),
+            "Choice" to spec(
+                false, setOf("label"), "label" to Kind.TEXT, "status" to Kind.TEXT, "selected" to Kind.VALUE, "enabled" to Kind.VALUE,
+                "onClick" to Kind.ACTION, "copy" to Kind.TEXT,
+            ),
             "LazyColumn" to spec(false, setOf("items"), "items" to Kind.VALUE, "key" to Kind.TEXT, "spacing" to Kind.NUMBER),
+            "LazyGrid" to spec(false, setOf("items"), "items" to Kind.VALUE, "key" to Kind.TEXT, "spacing" to Kind.NUMBER, "minWidth" to Kind.NUMBER),
             "Spacer" to spec(false, emptySet(), "size" to Kind.NUMBER),
             "Divider" to spec(false),
             "Dialog" to spec(true, setOf("visible"), "title" to Kind.TEXT, "text" to Kind.TEXT, "confirm" to Kind.BUTTON, "dismiss" to Kind.BUTTON, "onDismiss" to Kind.ACTION),

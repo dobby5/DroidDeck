@@ -244,19 +244,28 @@ A screen is a JSON tree of nodes that DroidDeck draws with its own components, s
 | Node | Properties |
 | --- | --- |
 | `Screen` | `title`, `onOpen`, `scroll`, `spacing`, `children` |
-| `Column`, `Row` | `spacing`, `arrangement`, `children` |
+| `Column` | `spacing`, `arrangement`, `children` |
+| `Row` | `spacing`, `arrangement`, `scroll` (sideways), `children` |
 | `Box` | `contentAlign`, `children` |
 | `Card` | `onClick`, `spacing`, `children` |
 | `Text` | `text`, `style`, `color`, `maxLines` |
-| `Button` | `text`, `onClick`, `enabled`, `style`, `icon` |
+| `Button` | `text`, `onClick`, `enabled`, `style` (`primary`, `secondary`, `compact`, `text`), `icon` |
+| `Chip` | `text`, `selected`, `tone` (`ok`, `busy`, `warn`), `onClick`, `enabled`: a filter tab with `onClick`, a status label without |
 | `Icon` | `name`, `size`, `color`, `description` |
-| `Image` | `src` (`@asset:path`), `size`, `scale`, `description` |
+| `Image` | `src`, `size`, `scale`, `description` |
+| `Tile` | `title`, `image` (tall), `wide`, `shape` (`capsule` or `wide`), `subtitle`, `badge`, `badgeTone`, `corner`, `onClick`: a cover card as in the library |
 | `TextField` | `value` (binding), `label`, `placeholder`, `onChange`, `onSubmit`, `validate`, `keyboard`, `singleLine`, `enabled` |
 | `Checkbox` | `checked` (binding), `label`, `onChange`, `enabled` |
 | `Switch` | `checked` (binding), `label`, `summary`, `onChange`, `enabled` |
 | `Slider` | `value` (binding), `label`, `min`, `max`, `steps`, `onChange`, `enabled` |
 | `Dropdown` | `selected` (binding), `options`, `label`, `onChange`, `enabled` |
 | `LazyColumn` | `items`, `key`, `spacing`, `item` (template), `empty` |
+| `LazyGrid` | `items`, `key`, `spacing`, `minWidth`, `item` (template), `empty`: follows the library's tile size setting |
+| `Group` | `title`, `detail`, `children`: a settings section |
+| `Setting` | `title`, `summary`, `stacked`, `children` (its controls) |
+| `Readiness` | `passing`, `total`, `open` (binding), `line`, `title`, `ready`, `children`: a checklist card that opens and closes |
+| `Check` | `state` (`ok`, `busy`, or anything else for a warning), `title`, `detail`, `divider`, `children` (its buttons) |
+| `Choice` | `label`, `status`, `selected`, `enabled`, `onClick`, `copy` (text a copy button puts on the clipboard) |
 | `Spacer` | `size` |
 | `Divider` | none |
 | `Dialog` | `visible`, `title`, `text`, `confirm`, `dismiss` (`{ "text", "onClick" }`), `onDismiss`, `children` |
@@ -267,6 +276,8 @@ Every node also takes:
 - `id`, which names it for tests;
 - `visible`, `padding` (a number, or sides), `width` and `height` (`fill` or `wrap`), `weight`, and `align`.
 
+An image source (`Image.src`, `Tile.image`, `Tile.wide`) is `@asset:path`, or an expression whose value is a package path, `file:path` for a file in the add-on's storage, or an `https` URL. A URL is shown only when the add-on holds the `network` permission and lists the host under `network.hosts`; every redirect is checked the same way.
+
 ### Values
 
 - **Text properties** take plain text, `@locale:key`, or text with `${expression}` parts.
@@ -275,7 +286,7 @@ Every node also takes:
 - **Expressions** are a small language, not JavaScript:
   - paths (`state.items[0].name`), literals, `+ - * / %`, comparisons, `&& || !`, and `a ? b : c`;
   - the functions `t(key, …)`, `len`, `empty`, `str`, `num`, `contains`, `lower`, `upper`, `round(x, digits)`, `join(list, separator)`, `min`, and `max`.
-- **Roots** are `state`, `settings`, `params` (from `navigate` or `app.ui.open`), `item` and `index` inside a `LazyColumn`, and `addon`.
+- **Roots** are `state`, `settings`, `params` (from `navigate` or `app.ui.open`), `item` and `index` inside a `LazyColumn` or `LazyGrid`, and `addon`.
 
 ### Actions
 
