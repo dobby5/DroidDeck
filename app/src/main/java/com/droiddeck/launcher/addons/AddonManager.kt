@@ -365,6 +365,24 @@ internal object AppAddonHost : AddonHost {
         main.post { Toast.makeText(AddonManager.context, text, Toast.LENGTH_SHORT).show() }
     }
 
+    override fun copy(addon: String, text: String) {
+        main.post {
+            runCatching {
+                AddonManager.context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(text, text))
+            }
+            // Android 13+ shows its own confirmation when something is copied.
+            if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(AddonManager.context, text, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun browse(addon: String, url: String) {
+        main.post {
+            runCatching {
+                AddonManager.context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
     override fun open(addon: String, route: String) {
         main.post { PluginRegistry.openRequest = route }
     }

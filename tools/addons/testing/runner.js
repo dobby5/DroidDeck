@@ -139,14 +139,14 @@ function makeApp() {
       every(ms, fn) { return setInterval(fn, Math.max(100, ms)); },
       cancel(h) { clearTimeout(h); clearInterval(h); },
     },
-    ui: { open: notMocked("ui.open"), back: notMocked("ui.back"), toast: () => {}, dialog: notMocked("ui.dialog") },
+    ui: { open: notMocked("ui.open"), back: notMocked("ui.back"), toast: () => {}, dialog: notMocked("ui.dialog"), copy: () => {}, browse: notMocked("ui.browse") },
     navigation: { open: notMocked("navigation.open"), badge: () => {} },
     permissions: { has: (p) => (manifest.permissions || []).includes(p), list: () => [...(manifest.permissions || [])] },
     addons: { installed: () => null, call: notMocked("addons.call") },
     notify: { show: () => true, cancel: () => {} },
     net: { request: notMocked("net.request") },
     packages: {
-      info: notMocked("packages.info"), digest: notMocked("packages.digest"), abis: () => ["arm64-v8a"],
+      info: notMocked("packages.info"), digest: notMocked("packages.digest"), abis: () => ["arm64-v8a"], sdk: () => 34,
       launch: notMocked("packages.launch"), openSettings: notMocked("packages.openSettings"), canInstall: () => true,
       allowInstalls: notMocked("packages.allowInstalls"), uninstall: notMocked("packages.uninstall"),
     },
@@ -157,7 +157,7 @@ function makeApp() {
     folders: {
       granted: () => [], storageRoot: () => "/storage/emulated/0", pick: notMocked("folders.pick"), release: () => false,
       stat: notMocked("folders.stat"), writable: notMocked("folders.writable"), locate: notMocked("folders.locate"),
-      holds: notMocked("folders.holds"), list: notMocked("folders.list"), size: notMocked("folders.size"),
+      holds: notMocked("folders.holds"), list: notMocked("folders.list"), size: notMocked("folders.size"), zipEntries: notMocked("folders.zipEntries"),
       remove: notMocked("folders.remove"), copy: notMocked("folders.copy"), access: () => true, askAccess: () => false,
     },
     library: {

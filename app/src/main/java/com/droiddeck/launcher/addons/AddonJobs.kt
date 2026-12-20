@@ -10,6 +10,8 @@ import com.droiddeck.launcher.stores.download.DownloadQueue
 import com.droiddeck.launcher.stores.download.DownloadStage
 import com.droiddeck.launcher.stores.download.DownloadState
 import com.droiddeck.launcher.stores.download.DownloadVerb
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -94,12 +96,36 @@ internal object AddonJobs {
         if (!DownloadQueue.isActive(entry.key) && !once.get()) answer(Result.failure(ScriptError("the Downloads queue did not take the job")))
     }
 
+    private val busy = mutableListOf<String>()
+
+    private fun folderKey(f: File) = FolderGrants.canonical(f).trimEnd(File.separatorChar) + File.separator
+
+    /**
+     * Runs [block] while it holds [folders]. A job whose folder is one another job holds, or inside or around one, fails
+     * with [message] rather than write the same files at once; a copy holds what it reads as well as what it writes.
+     */
+    fun <T> holding(folders: List<File>, message: String, block: () -> T): T {
+        val keys = folders.map(::folderKey).distinct()
+        synchronized(busy) {
+            if (keys.any { k -> busy.any { it.startsWith(k) || k.startsWith(it) } }) throw IOException(message)
+            busy += keys
+        }
+        try {
+            return block()
+        } finally {
+            synchronized(busy) { keys.forEach { busy.remove(it) } }
+        }
+    }
+
     fun status(e: DownloadEntry): Map<String, Any?> = mapOf(
         "state" to e.state.name.lowercase(),
         "stage" to e.stage.name.lowercase(),
         "done" to e.bytesDone,
         "total" to e.bytesTotal,
         "position" to e.queuePosition,
+        "speed" to e.speedBps,
+        "eta" to e.etaSeconds,
+        "stoppable" to e.interruptible,
         "error" to e.error,
     )
 }

@@ -154,6 +154,8 @@ declare namespace DroidDeckAddon {
     targetSdk: number;
     /** The Android permissions it asks for. */
     permissions: string[];
+    /** Those of `permissions` it holds now. */
+    granted: string[];
     /** Whether it has a launcher entry that `app.packages.launch` opens. */
     launchable: boolean;
   }
@@ -206,6 +208,18 @@ declare namespace DroidDeckAddon {
     move?: boolean;
     /** Relative paths a move leaves in the source. */
     keep?: string[];
+    /** `only` names one file, which lands in `target`, even while a stopped move has already taken it from `source`. */
+    oneFile?: boolean;
+  }
+
+  /**
+   * What a copy made. `origin` is the store install a move took its files from; with `whole`, the move took the whole
+   * install, whose record `app.library.uninstall` then removes.
+   */
+  interface Copied {
+    path: string;
+    size: number;
+    origin: { store: string; id: string; whole: boolean } | null;
   }
 
   /** What a file or folder is, from `app.folders.stat` and `list`. */
@@ -282,6 +296,12 @@ declare namespace DroidDeckAddon {
     total: number;
     /** Place in the queue while it waits. */
     position: number;
+    /** Bytes a second, 0 when not moving. */
+    speed: number;
+    /** Seconds left, or -1 when unknown. */
+    eta: number;
+    /** False once a job can no longer be stopped, as while Android's install prompt is open. */
+    stoppable: boolean;
     error: string | null;
   }
 
@@ -387,6 +407,10 @@ declare const app: {
     open(screen: DroidDeckAddon.ScreenPath, params?: { [key: string]: unknown }): void;
     back(): void;
     toast(text: string): void;
+    /** Puts text on the clipboard, such as a path for the user to paste into another app's picker. */
+    copy(text: string): void;
+    /** Opens an https URL in the browser; only while one of the add-on's screens is open. */
+    browse(url: string): void;
     /** Resolves with the button the user chose. A newer dialog dismisses an open one. */
     dialog(dialog: DroidDeckAddon.Dialog): Promise<"confirm" | "dismiss">;
   };
@@ -431,6 +455,8 @@ declare const app: {
     digest(name: string): Promise<string | null>;
     /** The CPU types this device runs, preferred first. */
     abis(): string[];
+    /** Android's API level, such as 34 for Android 14. */
+    sdk(): number;
     /** Opens an app; false when it has no launcher entry. Needs `packages.launch`. */
     launch(name: string): boolean;
     /** Opens Android's page for an app: its details, or its all-files access switch. Needs `packages.launch`. */
@@ -482,12 +508,17 @@ declare const app: {
     holds(folder: string, names: string[]): Promise<string[]>;
     /** The first 2000 entries, by name. */
     list(folder: string): Promise<(DroidDeckAddon.FileStat & { name: string })[]>;
+    /** The files in a ZIP archive, at most 50,000, with their uncompressed sizes. */
+    zipEntries(path: string): Promise<{ name: string; size: number }[]>;
     /** The bytes of a file, or of all files under a folder. */
     size(path: string): Promise<number>;
     /** Deletes a file or folder inside a granted folder, without following links. */
     remove(path: string): Promise<boolean>;
-    /** A row of the Downloads tab. */
-    copy(job: DroidDeckAddon.CopyJob): Promise<{ path: string; size: number }>;
+    /**
+     * A row of the Downloads tab. It fails while another job writes the same folder, or one inside or around it. A
+     * move out of a store install waits for the store to leave the game alone, and fails while Steam runs.
+     */
+    copy(job: DroidDeckAddon.CopyJob): Promise<DroidDeckAddon.Copied>;
     /** Whether DroidDeck has all-files access, which writing most of shared storage takes. */
     access(): boolean;
     /** Opens Android's all-files access switch for DroidDeck; false when it already has it. */

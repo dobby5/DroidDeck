@@ -141,15 +141,15 @@ A hook may be `async`, and its phase ends when its Promise settles. Turning an a
 | `app.files` | `read`, `write`, `append`, `list`, `exists`, `delete`, `size` in the add-on's own folder |
 | `app.events` | `on(name, fn)`, `off(handle)`, `emit(name, payload)` |
 | `app.tasks` | `after(ms, fn)`, `every(ms, fn)`, `cancel(handle)`; `setTimeout` and `setInterval` use them |
-| `app.ui` | `open(screen, params)`, `back()`, `toast(text)`, `dialog({ title, text, confirm, dismiss })` |
+| `app.ui` | `open(screen, params)`, `back()`, `toast(text)`, `dialog({ title, text, confirm, dismiss })`, `copy(text)`, `browse(url)` |
 | `app.navigation` | `open(route)`, `badge(id, value)` |
 | `app.permissions` | `has(name)`, `list()` |
 | `app.addons` | `installed(id)`, `call(id, fn, ...args)` |
 | `app.notify` | `show({ id, title, text, progress, ongoing })`, `cancel(id)` |
 | `app.net` | `request({ url, method, headers, body, timeout })` |
-| `app.packages` | `info(names)`, `digest(name)`, `abis()`, `launch(name)`, `openSettings(name, page)`, `canInstall()`, `allowInstalls()`, `uninstall(name)` |
+| `app.packages` | `info(names)`, `digest(name)`, `abis()`, `sdk()`, `launch(name)`, `openSettings(name, page)`, `canInstall()`, `allowInstalls()`, `uninstall(name)` |
 | `app.downloads` | `installApk(job)`, `fetch(job)`, `status(key)`, `list()`, `cancel(key)`: rows in the Downloads tab |
-| `app.folders` | `granted()`, `storageRoot()`, `pick({ title, suggested })`, `release(path)`, `stat`, `writable`, `locate(folder, name)`, `holds(folder, names)`, `list`, `size`, `remove`, `copy(job)`, `access()`, `askAccess()` |
+| `app.folders` | `granted()`, `storageRoot()`, `pick({ title, suggested })`, `release(path)`, `stat`, `writable`, `locate(folder, name)`, `holds(folder, names)`, `list`, `size`, `zipEntries`, `remove`, `copy(job)`, `access()`, `askAccess()` |
 | `app.library` | `games()`, `refresh()`, `steamPlan(appId, os, branch)`, `export(job)`, `install(store, id)`, `uninstall(store, id)` |
 
 `app.ui.dialog`, `app.net.request`, `app.addons.call`, `app.packages.info` and `digest`, the `app.downloads` jobs, `app.folders` calls that read folders, and `app.library` calls that reach a store return Promises. They reject rather than throw, for a bad call as well as a failed one. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`. For a feed too large to parse whole, pass a `json` shape: DroidDeck streams an answer of up to 64 MiB and puts only the parts the shape names in `json`. `true` keeps a value. An object keeps the keys it lists, and `"*"` keeps every other key. `"$if": { "console": ["PC"] }` keeps an object only when that kept field holds one of the values. `[shape]` shapes each element of an array. In tests, `testing.shape(fixture, shape)` gives the same result.

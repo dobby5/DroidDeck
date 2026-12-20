@@ -90,6 +90,10 @@
     <string name="addons_folder_use">Use this folder</string>
     <string name="addons_folder_other">Choose another</string>
     <string name="addons_folder_pick">Choose a folder for %1$s</string>
+    <string name="addons_copy_path">Copy path</string>
+    <string name="addons_folder_busy">Another job is writing to this folder or one inside it. Start this again when it has finished.</string>
+    <string name="addons_move_close_steam">Close Steam first: the game is moved out of its Steam library.</string>
+    <string name="addons_move_store_busy">The game is downloading or updating. Move it once that finishes.</string>
     <string name="addons_store_group">Available add-ons</string>
     <string name="addons_store_empty">Your repositories offer nothing this version of DroidDeck can run.</string>
     <string name="addons_store_sources">Add-on repositories</string>

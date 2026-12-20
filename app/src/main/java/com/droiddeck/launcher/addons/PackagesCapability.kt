@@ -41,6 +41,7 @@ internal class PackagesCapability(private val context: Context) : Capability {
             io.execute { result(runCatching { digest(name) }) }
         },
         "abis" to HostCall.Now { Build.SUPPORTED_ABIS.toList() },
+        "sdk" to HostCall.Now { Build.VERSION.SDK_INT },
         "launch" to HostCall.Now { args ->
             addon.require("packages.launch")
             ApkSessions.launch(context, packageName(args.stringArg(0, "packages.launch")))
@@ -85,6 +86,9 @@ internal class PackagesCapability(private val context: Context) : Capability {
             "signers" to runCatching { SelfInstaller.archiveSignerDigests(info).map { it.lowercase() } }.getOrDefault(emptyList()),
             "targetSdk" to (info.applicationInfo?.targetSdkVersion ?: 0),
             "permissions" to info.requestedPermissions.orEmpty().toList(),
+            "granted" to info.requestedPermissions.orEmpty().filterIndexed { i, _ ->
+                (info.requestedPermissionsFlags?.getOrNull(i) ?: 0) and android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED != 0
+            },
             "launchable" to (context.packageManager.getLaunchIntentForPackage(name) != null),
         )
     }

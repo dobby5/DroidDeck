@@ -90,6 +90,10 @@
     <string name="addons_folder_use">Diesen Ordner verwenden</string>
     <string name="addons_folder_other">Anderen wählen</string>
     <string name="addons_folder_pick">Ordner für %1$s wählen</string>
+    <string name="addons_copy_path">Pfad kopieren</string>
+    <string name="addons_folder_busy">Ein anderer Vorgang schreibt gerade in diesen Ordner oder einen darin. Starte dies erneut, wenn er fertig ist.</string>
+    <string name="addons_move_close_steam">Schließe zuerst Steam: Das Spiel wird aus seiner Steam-Bibliothek entfernt.</string>
+    <string name="addons_move_store_busy">Das Spiel lädt herunter oder aktualisiert gerade. Verschiebe es, wenn das fertig ist.</string>
     <string name="addons_store_group">Verfügbare Add-ons</string>
     <string name="addons_store_empty">Deine Quellen bieten nichts an, was diese DroidDeck-Version ausführen kann.</string>
     <string name="addons_store_sources">Add-on-Quellen</string>

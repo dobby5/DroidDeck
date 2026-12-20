@@ -143,10 +143,11 @@ internal class LibraryCapability(
                     else -> throw ScriptError("library.export: games export from 'steam' or 'gog'")
                 }
                 AddonJobs.enqueue(context, addon, row, DownloadVerb.FETCH, result) { run ->
-                    val inner = job()
-                    run.onCancel = inner::cancel
-                    val path = inner.run(run.handle) ?: return@enqueue null
-                    AddonJobs.Done(path, mapOf("path" to path))
+                    AddonJobs.holding(listOf(target), context.getString(com.droiddeck.launcher.R.string.addons_folder_busy)) {
+                        val inner = job()
+                        run.onCancel = inner::cancel
+                        inner.run(run.handle)?.let { path -> AddonJobs.Done(path, mapOf("path" to path)) }
+                    }
                 }
             },
             "install" to HostCall.Now { args ->

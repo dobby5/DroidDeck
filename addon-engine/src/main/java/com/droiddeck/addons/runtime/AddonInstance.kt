@@ -343,6 +343,9 @@ class AddonInstance(
     }
 
     /** An asset of the package after its digest was checked once, for images the host draws. */
+    /** Puts [text] on the clipboard for a screen's copy button. */
+    fun copyText(text: String) = host.copy(id, text.take(4096))
+
     fun asset(path: String): File? {
         val f = pkg.contents.file(path) ?: return null
         if (path !in checked) {
@@ -512,6 +515,14 @@ class AddonInstance(
                 "open" to f("ui.open") { a -> host.open(id, push(a.stringArg(0, "ui.open"), if (a.getOrNull(1) == null) emptyMap() else a.objectArg(1, "ui.open"))) },
                 "back" to f("ui.back") { host.back(id) },
                 "toast" to f("ui.toast") { a -> host.toast(id, a.stringArg(0, "ui.toast").take(200)) },
+                "copy" to f("ui.copy") { a -> host.copy(id, a.stringArg(0, "ui.copy").take(4096)) },
+                "browse" to f("ui.browse") { a ->
+                    val url = a.stringArg(0, "ui.browse")
+                    if (!url.startsWith("https://") || url.length > 2048) throw ScriptError("ui.browse takes an https URL")
+                    // Only a page the user is looking at may send them out of the launcher.
+                    if (current == null) throw ScriptError("ui.browse works only while one of the add-on's screens is open")
+                    host.browse(id, url)
+                },
                 "dialog" to s.function("ui.dialog") { a ->
                     promise("ui.dialog") { finish ->
                         val spec = listOf(s.fromJs(a.getOrNull(0))).objectArg(0, "ui.dialog")

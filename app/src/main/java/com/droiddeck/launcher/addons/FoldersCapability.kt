@@ -11,9 +11,14 @@ import com.droiddeck.addons.runtime.objectArg
 import com.droiddeck.addons.runtime.stringArg
 import com.droiddeck.addons.runtime.text
 import com.droiddeck.addons.script.ScriptError
+import com.droiddeck.launcher.R
 import com.droiddeck.launcher.files.AllFilesAccess
 import com.droiddeck.launcher.files.FolderCopy
+import com.droiddeck.launcher.stores.StoreGameSidecar
+import com.droiddeck.launcher.stores.download.DownloadQueue
 import com.droiddeck.launcher.stores.download.DownloadVerb
+import com.droiddeck.launcher.stores.steam.SteamClient
+import com.droiddeck.launcher.stores.steam.SteamStore
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -27,6 +32,7 @@ internal class FoldersCapability(
     private val context: Context,
     private val storageRoot: () -> File = { Environment.getExternalStorageDirectory() },
     private val ask: (AddonPrompts.Folder) -> Unit = AddonPrompts::ask,
+    private val games: () -> List<LibraryCapability.Game> = { LibraryCapability.Source.Live(context).installed() },
 ) : Capability {
     override val name = "folders"
 
@@ -82,6 +88,16 @@ internal class FoldersCapability(
                     })
                 }
             },
+            "zipEntries" to HostCall.Later { args, result ->
+                val zip = path(args, 0, "folders.zipEntries")
+                io.execute {
+                    result(runCatching {
+                        java.util.zip.ZipFile(zip).use { z ->
+                            z.entries().asSequence().filterNot { it.isDirectory }.take(MAX_ZIP_ENTRIES).map { mapOf("name" to it.name, "size" to it.size) }.toList()
+                        }
+                    }.recoverCatching { e -> if (e is IOException) throw ScriptError("folders.zipEntries: ${zip.path} is not a ZIP archive") else throw e })
+                }
+            },
             "size" to HostCall.Later { args, result ->
                 val dir = path(args, 0, "folders.size")
                 io.execute { result(runCatching { if (dir.isFile) dir.length() else if (dir.isDirectory) FolderCopy.size(dir) else 0L }) }
@@ -100,22 +116,32 @@ internal class FoldersCapability(
                 val zip = raw["zip"] == true
                 val move = raw["move"] == true
                 val keepExisting = raw["keepExisting"] == true
+                val oneFile = raw["oneFile"] == true
                 if (keepExisting && (!zip || move)) throw ScriptError("folders.copy: keepExisting is for a ZIP copy that is not a move")
                 val names = (raw["only"] as? List<*>).orEmpty().map { it as? String ?: throw ScriptError("folders.copy: only holds names") }
                 val keep = (raw["keep"] as? List<*>).orEmpty().map { it as? String ?: throw ScriptError("folders.copy: keep holds relative paths") }.toSet()
+                if (oneFile && names.size != 1) throw ScriptError("folders.copy: oneFile takes exactly one name in 'only'")
                 if (zip && !target.name.endsWith(".zip", ignoreCase = true)) throw ScriptError("folders.copy: a ZIP copy's target is the archive's path, ending in .zip")
                 if (FolderCopy.overlaps(source, target)) throw ScriptError("folders.copy: ${FolderCopy.Overlap().message}")
                 val record = File(addon.dataDir, "copies/${digest(target.path)}.json")
                 AddonJobs.enqueue(context, addon, row, DownloadVerb.COPY, result) { run ->
-                    val only = names.map { n -> FolderCopy.locate(source, n) ?: if (move && !zip && FolderCopy.locate(target, n) != null) File(source, File(n).name) else throw IOException("$n is not in ${source.path}") }
-                    val plan = FolderCopy.Plan(source, target, zip, only.distinct(), record, move, keep, keepExistingZip = keepExisting)
-                    val out = try {
-                        FolderCopy.copy(plan, cancelled = { run.stopped }) { p -> run.handle.progress(p.done, p.total) }
-                    } catch (_: InterruptedException) {
-                        return@enqueue null
+                    AddonJobs.holding(listOf(target, source), context.getString(R.string.addons_folder_busy)) {
+                        val origin = if (move) origin(source, everything = names.isEmpty()) else null
+                        guarded(origin) {
+                            val only = names.map { n -> FolderCopy.locate(source, n) ?: if (move && !zip && FolderCopy.locate(target, n) != null) File(source, File(n).name) else throw IOException("$n is not in ${source.path}") }
+                            if (oneFile && only[0].isDirectory) throw IOException("${names[0]} is a folder, not a file")
+                            val single = oneFile || (only.size == 1 && only[0].isFile)
+                            val plan = FolderCopy.Plan(source, target, zip, only.distinct(), record, move, keep + origin?.keep.orEmpty(), single, keepExisting)
+                            val out = try {
+                                FolderCopy.copy(plan, cancelled = { run.stopped }) { p -> run.handle.progress(p.done, p.total) }
+                            } catch (_: InterruptedException) {
+                                return@guarded null
+                            }
+                            if (!zip) record.delete()
+                            val from = origin?.let { mapOf("store" to it.store, "id" to it.id, "whole" to it.whole) }
+                            AddonJobs.Done(out.path, mapOf("path" to out.path, "size" to (if (out.isFile) out.length() else FolderCopy.size(out)), "origin" to from))
+                        }
                     }
-                    if (!zip) record.delete()
-                    AddonJobs.Done(out.path, mapOf("path" to out.path, "size" to if (out.isFile) out.length() else FolderCopy.size(out)))
                 }
             },
             "access" to HostCall.Now { !AllFilesAccess.missing() },
@@ -125,6 +151,37 @@ internal class FoldersCapability(
                 runCatching { AllFilesAccess.open(context) }.isSuccess
             },
         )
+    }
+
+    /**
+     * The store install a move takes files from. [Origin.whole]: the move takes all of the install. Either way the move
+     * is guarded as an uninstall is, so the store starts no download, update or repair of the game meanwhile.
+     */
+    private class Origin(val key: String, val store: String, val id: String, val steam: Boolean, val whole: Boolean, val keep: Set<String>)
+
+    private fun origin(source: File, everything: Boolean): Origin? {
+        val path = FolderGrants.canonical(source)
+        for (g in games()) {
+            val folder = FolderGrants.canonical(g.folder)
+            if (path != folder && !FolderCopy.inside(File(path), File(folder))) continue
+            val whole = path == folder && everything
+            val record = g.record
+            return if (record != null) Origin(record.key, g.store, g.id, steam = false, whole, if (whole) setOf(StoreGameSidecar.FILE_NAME) else emptySet())
+            else Origin(SteamStore.key(LibraryCapability.appId(g.id)), g.store, g.id, steam = true, whole, emptySet())
+        }
+        return null
+    }
+
+    private fun <T> guarded(o: Origin?, block: () -> T): T {
+        if (o == null) return block()
+        if (o.steam && SteamClient.clientMayRun()) throw IOException(context.getString(R.string.addons_move_close_steam))
+        val busy = context.getString(R.string.addons_move_store_busy)
+        if (DownloadQueue.isActive(o.key) || !DownloadQueue.stopForRemoval(context, o.key)) throw IOException(busy)
+        try {
+            return block()
+        } finally {
+            DownloadQueue.releaseRemoval(o.key)
+        }
     }
 
     /** A folder the add-on suggests: on shared storage, below its top folder, and not DroidDeck's own. */
@@ -167,5 +224,6 @@ internal class FoldersCapability(
 
     companion object {
         private const val MAX_LIST = 2000
+        private const val MAX_ZIP_ENTRIES = 50_000
     }
 }

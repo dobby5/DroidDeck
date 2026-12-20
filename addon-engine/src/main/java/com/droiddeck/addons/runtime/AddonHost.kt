@@ -17,6 +17,12 @@ interface AddonHost {
 
     fun toast(addon: String, text: String) {}
 
+    /** Puts [text] on the clipboard. */
+    fun copy(addon: String, text: String) {}
+
+    /** Opens an https [url] in the browser. */
+    fun browse(addon: String, url: String) {}
+
     /** Opens a launcher route; routes of an add-on's own screens come from [AddonInstance.push]. */
     fun open(addon: String, route: String) {}
 

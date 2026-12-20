@@ -46,9 +46,9 @@ class AddonCapabilitiesTest {
     private val storage by lazy { tmp.newFolder("storage") }
     private val asked = mutableListOf<AddonPrompts.Folder>()
     private var choose: (AddonPrompts.Folder) -> File? = { it.suggested }
-    private val folders by lazy { FoldersCapability(ctx, storageRoot = { storage }, ask = { r -> asked += r; r.answer(choose(r)) }) }
     private val plans = mutableListOf<String>()
     private val games = mutableListOf<LibraryCapability.Game>()
+    private val folders by lazy { FoldersCapability(ctx, storageRoot = { storage }, ask = { r -> asked += r; r.answer(choose(r)) }, games = { games.toList() }) }
     private val library by lazy {
         LibraryCapability(ctx, object : LibraryCapability.Source {
             override fun installed() = games.toList()
@@ -231,6 +231,83 @@ class AddonCapabilitiesTest {
         a.call("cancelled")
         until("the cancel") { a.state.root["cancelled"] != null }
         assertEquals(true, a.state.root["cancelled"])
+        a.unload()
+    }
+
+    @Test fun copiesHoldTheirFoldersAndNameWhereAMoveCameFrom() = runBlocking {
+        val game = File(storage, "Steam/common/Game").apply { mkdirs() }
+        File(game, "Data").mkdirs()
+        File(game, "Data/MAIN.PAK").writeText("pak")
+        File(game, "readme.txt").writeText("hi")
+        games += LibraryCapability.Game("steam", "220", "Game", game, 5L, null)
+        val ports = File(storage, "Ports/Game")
+        val a = instance(
+            """
+            function fail(name) { return function (e) { app.state.set(name, e.message); }; }
+            exports.grant = function () {
+                return app.folders.pick({ suggested: "${js(game)}" }).then(function () { return app.folders.pick({ suggested: "${js(ports)}" }); })
+                    .then(function () { app.state.set("granted", true); });
+            };
+            exports.busy = function () {
+                return app.folders.copy({ key: "busy", source: "${js(game)}", target: "${js(ports)}", only: ["readme.txt"] }).catch(fail("busy"));
+            };
+            exports.folder = function () {
+                return app.folders.copy({ key: "folder", source: "${js(game)}", target: "${js(ports)}", only: ["Data"], oneFile: true }).catch(fail("folder"));
+            };
+            exports.entries = function () {
+                return app.folders.copy({ key: "zip", source: "${js(game)}", target: "${js(ports)}/data.zip", zip: true })
+                    .then(function (r) { app.state.set("copyOrigin", r.origin); return app.folders.zipEntries(r.path); })
+                    .then(function (list) {
+                        app.state.set("entries", list.map(function (e) { return e.name.toLowerCase() + ":" + e.size; }).sort().join(","));
+                        return app.folders.zipEntries("${js(game)}/readme.txt");
+                    }).catch(fail("notZip"));
+            };
+            exports.one = function () {
+                return app.folders.copy({ key: "one", source: "${js(game)}", target: "${js(ports)}", only: ["readme.txt"], oneFile: true, move: true })
+                    .then(function (r) { app.state.update({ one: r.path, origin: r.origin }); });
+            };
+            exports.again = function () {
+                return app.folders.copy({ key: "again", source: "${js(game)}", target: "${js(ports)}", only: ["readme.txt"], oneFile: true, move: true })
+                    .then(function (r) { app.state.set("again", r.path); });
+            };
+            exports.all = function () {
+                return app.folders.copy({ key: "all", source: "${js(game)}", target: "${js(ports)}/all", move: true })
+                    .then(function (r) { app.state.set("all", r.origin); });
+            };
+            """,
+            listOf("folders"),
+        )
+        a.load()
+        a.call("grant")
+        until("the grants") { a.state.root["granted"] != null }
+
+        AddonJobs.holding(listOf(File(ports, "inner")), "busy") {
+            a.call("busy")
+            until("the refused copy") { a.state.root["busy"] != null }
+        }
+        assertEquals(ctx.getString(com.droiddeck.launcher.R.string.addons_folder_busy), a.state.root["busy"])
+        a.call("folder")
+        until("the refused folder") { a.state.root["folder"] != null }
+        assertTrue(a.state.root["folder"].toString(), "is a folder, not a file" in a.state.root["folder"].toString())
+
+        a.call("entries")
+        until("the entries") { a.state.root["notZip"] != null }
+        assertEquals(null, a.state.root["copyOrigin"])
+        assertEquals("data/main.pak:3,readme.txt:2", a.state.root["entries"])
+        assertEquals("folders.zipEntries: ${File(game, "readme.txt").canonicalPath} is not a ZIP archive", a.state.root["notZip"])
+
+        a.call("one")
+        until("the move") { a.state.root["one"] != null }
+        assertEquals(File(ports, "readme.txt").canonicalPath, a.state.root["one"])
+        assertEquals(mapOf("store" to "steam", "id" to "220", "whole" to false), a.state.root["origin"])
+        assertTrue(!File(game, "readme.txt").exists())
+        a.call("again")
+        until("the repeated move") { a.state.root["again"] != null }
+        assertEquals("hi", File(ports, "readme.txt").readText())
+        a.call("all")
+        until("the whole move") { a.state.root["all"] != null }
+        assertEquals(mapOf("store" to "steam", "id" to "220", "whole" to true), a.state.root["all"])
+        assertEquals("pak", File(ports, "all/Data/MAIN.PAK").readText())
         a.unload()
     }
 
