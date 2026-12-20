@@ -90,6 +90,8 @@
     <string name="addons_folder_use">Diesen Ordner verwenden</string>
     <string name="addons_folder_other">Anderen wählen</string>
     <string name="addons_folder_pick">Ordner für %1$s wählen</string>
+    <string name="addons_service_channel">%1$s im Hintergrund</string>
+    <string name="addons_web_reload">Neu laden</string>
     <string name="downloads_open_origin">In %1$s öffnen</string>
     <string name="addons_copy_path">Pfad kopieren</string>
     <string name="addons_folder_busy">Ein anderer Vorgang schreibt gerade in diesen Ordner oder einen darin. Starte dies erneut, wenn er fertig ist.</string>

@@ -91,6 +91,7 @@ const ASYNC = new Set([
   "ui.dialog", "net.request", "addons.call", "packages.info", "packages.digest", "downloads.installApk", "downloads.fetch",
   "folders.pick", "folders.locate", "folders.holds", "folders.list", "folders.zipEntries", "folders.size", "folders.remove",
   "folders.copy", "library.games", "library.steamPlan", "library.export", "library.uninstall",
+  "process.start", "process.run", "process.wait", "process.stop", "process.request", "process.freePort",
 ]);
 
 function makeApp() {
@@ -195,7 +196,10 @@ function makeApp() {
       every(ms, fn) { return setInterval(fn, Math.max(100, ms)); },
       cancel(h) { clearTimeout(h); clearInterval(h); },
     },
-    ui: { open: notMocked("ui.open"), back: notMocked("ui.back"), toast: () => {}, dialog: notMocked("ui.dialog"), copy: () => {}, browse: notMocked("ui.browse") },
+    ui: {
+      open: notMocked("ui.open"), back: notMocked("ui.back"), toast: () => {}, dialog: notMocked("ui.dialog"), copy: () => {},
+      browse: notMocked("ui.browse"), share: notMocked("ui.share"),
+    },
     navigation: { open: notMocked("navigation.open"), badge: () => {} },
     permissions: { has: (p) => (manifest.permissions || []).includes(p), list: () => [...(manifest.permissions || [])] },
     addons: { installed: () => null, call: notMocked("addons.call") },
@@ -220,6 +224,18 @@ function makeApp() {
       games: notMocked("library.games"), refresh: () => {}, steamPlan: notMocked("library.steamPlan"),
       export: notMocked("library.export"), install: notMocked("library.install"), uninstall: notMocked("library.uninstall"),
     },
+    launcher: { foreground: () => true, session: () => false, wifi: () => true },
+    process: {
+      paths: () => ({
+        files: "/data/addon/files", home: "/data/addon/process", cache: "/data/cache/addon", external: "/storage/emulated/0/Android/data/launcher/files",
+        storage: ["/data/launcher", "/storage/emulated/0/Android/data/launcher"], addons: "/data/launcher/files/addons",
+      }),
+      canonical: (p) => p.replace(/\/+$/, "") || "/",
+      start: notMocked("process.start"), run: notMocked("process.run"), wait: notMocked("process.wait"), stop: notMocked("process.stop"),
+      kill: () => {}, running: () => [], request: notMocked("process.request"), freePort: notMocked("process.freePort"),
+    },
+    service: { start: () => true, update: () => true, stop: () => {}, running: () => false },
+    web: { open: notMocked("web.open"), close: () => {} },
   };
   return { app, helpers };
 }

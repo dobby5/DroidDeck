@@ -30,7 +30,10 @@ object OrphanReaper {
     internal fun hasOtherProcesses(pids: List<Int>?, ownPid: Int, signalable: (Int) -> Boolean): Boolean =
         pids == null || pids.any { it > 1 && it != ownPid && signalable(it) }
 
-    fun reap(reason: String, matching: (String) -> Boolean = { true }): Int {
+    fun reap(reason: String, matching: (String) -> Boolean = { true }): Int = reapCommands(reason) { matching(it.firstOrNull() ?: "?") }
+
+    /** As [reap], matching each process's whole command line, as a program started through the linker needs. */
+    fun reapCommands(reason: String, matching: (List<String>) -> Boolean): Int {
         val me = android.os.Process.myPid()
         val uid = android.os.Process.myUid()
         val spared = spared()
@@ -39,8 +42,9 @@ object OrphanReaper {
             val pid = entry.name.toIntOrNull() ?: return@forEach
             if (pid == me || pid <= 1 || pid in spared) return@forEach
             if (uidOf(pid) != uid) return@forEach
-            val name = try { File(entry, "cmdline").readText().substringBefore('\u0000') } catch (e: Exception) { "?" }
-            if (!matching(name)) return@forEach
+            val command = try { File(entry, "cmdline").readText().split('\u0000').dropLastWhile { it.isEmpty() } } catch (e: Exception) { listOf("?") }
+            val name = command.firstOrNull() ?: "?"
+            if (!matching(command)) return@forEach
             try {
                 android.os.Process.killProcess(pid)
                 killed++

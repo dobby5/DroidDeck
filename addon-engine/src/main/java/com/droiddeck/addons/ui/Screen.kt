@@ -306,6 +306,7 @@ class ScreenParser(
             "Divider" to spec(false),
             "Dialog" to spec(true, setOf("visible"), "title" to Kind.TEXT, "text" to Kind.TEXT, "confirm" to Kind.BUTTON, "dismiss" to Kind.BUTTON, "onDismiss" to Kind.ACTION),
             "ProgressIndicator" to spec(false, emptySet(), "progress" to Kind.VALUE, "style" to Kind.STYLE),
+            "Qr" to spec(false, setOf("value"), "value" to Kind.TEXT, "size" to Kind.NUMBER, "description" to Kind.TEXT),
         )
     }
 }

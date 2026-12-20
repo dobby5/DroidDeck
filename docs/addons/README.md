@@ -295,6 +295,7 @@ A screen is a JSON tree of nodes that DroidDeck draws with its own components, s
 | `Divider` | none |
 | `Dialog` | `visible`, `title`, `text`, `confirm`, `dismiss` (`{ "text", "onClick" }`), `onDismiss`, `children` |
 | `ProgressIndicator` | `progress`, `style` |
+| `Qr` | `value`, `size` (default 200), `description`: a QR code of `value`, dark on white, for another device's camera |
 
 Every node also takes:
 

@@ -30,6 +30,10 @@ class App internal constructor() {
     val downloads = Downloads()
     val folders = Folders()
     val library = Library()
+    val launcher = Launcher()
+    val process = Processes()
+    val service = BackgroundService()
+    val web = Web()
 }
 
 class AddonInfo internal constructor() {
@@ -128,7 +132,8 @@ class Files internal constructor() {
 class EventBus internal constructor() {
     /**
      * Calls [listener] for [name]: a host event (`app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`,
-     * `settings.changed`, `storage.changed`, `downloads.changed`) or another add-on's `<id>:<event>`.
+     * `settings.changed`, `storage.changed`, `downloads.changed`, `launcher.network`, `process.output`, `process.exit`,
+     * `service.action`) or another add-on's `<id>:<event>`.
      */
     fun on(name: String, listener: (payload: dynamic, name: String, sender: String?) -> Unit): Int = host.events.on(name, listener)
 
@@ -165,6 +170,14 @@ class Ui internal constructor() {
 
     /** Opens an https URL in the browser; only while one of the add-on's screens is open. */
     fun browse(url: String) { host.ui.browse(url) }
+
+    /**
+     * Offers [text], or a copy of [file] in the add-on's files as [type], to another app through Android's share
+     * sheet, titled [title]; only while one of the add-on's screens is open.
+     */
+    fun share(text: String? = null, file: String? = null, type: String? = null, title: String? = null) {
+        host.ui.share(options("text" to text, "file" to file, "type" to type, "title" to title))
+    }
 
     /**
      * Resolves with `confirm` or `dismiss`. Text may be `@locale:key`; [confirm] is "OK" when left out, and without
@@ -317,8 +330,20 @@ class Folders internal constructor() {
     /**
      * Asks the user for a folder in a launcher dialog. A [suggested] folder on shared storage is offered first and need
      * not exist yet; the user may choose another. Resolves with the folder, kept granted, or null when they cancel.
+     *
+     * With [launcher], which needs `process.native`, the folder lies in the launcher's own storage instead, as
+     * [ProcessPaths.storage] lists it, but never in [ProcessPaths.addons]; the picker opens in [start] and offers [name]
+     * for a new folder.
      */
-    fun pick(title: String? = null, suggested: String? = null): Promise<String?> = host.folders.pick(options("title" to title, "suggested" to suggested))
+    fun pick(
+        title: String? = null,
+        suggested: String? = null,
+        launcher: Boolean = false,
+        start: String? = null,
+        name: String? = null,
+    ): Promise<String?> = host.folders.pick(
+        options("title" to title, "suggested" to suggested, "scope" to if (launcher) "launcher" else null, "start" to start, "name" to name),
+    )
 
     /** Gives up a granted folder; false when it was not granted. */
     fun release(path: String): Boolean = host.folders.release(path)
@@ -412,4 +437,149 @@ class Library internal constructor() {
 
     /** Uninstalls an installed game as its store does. Resolves when the store is done. */
     fun uninstall(store: String, id: String): Promise<Any?> = host.library.uninstall(store, id)
+}
+
+/** The launcher's state now; the `app.foreground` and `app.session` events report its changes. */
+class Launcher internal constructor() {
+    /** Whether one of the launcher's screens is in front. */
+    fun foreground(): Boolean = host.launcher.foreground()
+
+    /** Whether a game session runs. */
+    fun session(): Boolean = host.launcher.session()
+
+    /** Whether the device is on Wi-Fi or Ethernet. From the first call on, `launcher.network` reports each change with `{ wifi }`. */
+    fun wifi(): Boolean = host.launcher.wifi()
+}
+
+/**
+ * Programs the package ships as `bin/<abi>/<name>` for the names the manifest lists under `programs`. Needs
+ * `process.native`, which only a package signed by a privileged key gets. A program started with `lines` sends each
+ * output line as `process.output` with `{ handle, line }`; each one's end arrives as `process.exit` with
+ * `{ handle, code, last }`, its last line. Every program ends when the add-on stops or the app crashes.
+ */
+class Processes internal constructor() {
+    fun paths(): ProcessPaths = host.process.paths()
+
+    /** [path] with links and `..` resolved, as the launcher checks paths. */
+    fun canonical(path: String): String = host.process.canonical(path)
+
+    /**
+     * Starts [program] with [args] in [cwd] (an absolute path in [ProcessPaths.files] or [ProcessPaths.home], the home
+     * when left out) and resolves with its handle. [env] adds to the launcher's environment, with `HOME` set to the
+     * home; `LD_` variables are refused. [stdin] is written and closed. Output goes to [log] in the add-on's files, up
+     * to [logLimit] bytes (4 MiB when left out); with [rotate] an earlier log moves to `<log>.old` first.
+     */
+    fun start(
+        program: String,
+        args: List<String> = emptyList(),
+        env: Map<String, String>? = null,
+        cwd: String? = null,
+        stdin: String? = null,
+        log: String? = null,
+        logLimit: Int? = null,
+        rotate: Boolean = false,
+        lines: Boolean = false,
+    ): Promise<String> = host.process.start(
+        program,
+        options("args" to args, "env" to env, "cwd" to cwd, "stdin" to stdin, "log" to log, "logLimit" to logLimit, "rotate" to rotate, "lines" to lines),
+    )
+
+    /** Runs [program] to its end, for at most [timeout] ms (up to 300,000), and resolves with its code and the last 64 KiB it wrote. */
+    fun run(
+        program: String,
+        args: List<String> = emptyList(),
+        env: Map<String, String>? = null,
+        cwd: String? = null,
+        stdin: String? = null,
+        timeout: Int? = null,
+    ): Promise<ProcessResult> = host.process.run(program, options("args" to args, "env" to env, "cwd" to cwd, "stdin" to stdin, "timeout" to timeout))
+
+    /** Resolves with the exit code once the program ends, or null after [timeout] ms (up to 30,000) or for an unknown handle. */
+    fun wait(handle: String, timeout: Int = 10_000): Promise<Int?> = host.process.wait(handle, timeout)
+
+    /** Asks the program to end, ends it after [grace] ms (up to 30,000), and resolves with its exit code, or null if it still runs. */
+    fun stop(handle: String, grace: Int = 3_000): Promise<Int?> = host.process.stop(handle, grace)
+
+    /** Ends the program at once. */
+    fun kill(handle: String) { host.process.kill(handle) }
+
+    fun running(): Array<String> = host.process.running()
+
+    /**
+     * Sends an HTTP/1.1 request to the program listening on the Unix [socket], an absolute path in [ProcessPaths.files]
+     * or [ProcessPaths.home] of at most 107 bytes, and resolves with the answer, error statuses included. [timeout] is
+     * up to 120,000 ms, 10,000 when left out.
+     */
+    fun request(
+        socket: String,
+        path: String = "/",
+        method: String = "GET",
+        headers: Map<String, String>? = null,
+        body: String? = null,
+        timeout: Int? = null,
+    ): Promise<LocalResponse> = host.process.request(
+        socket, options("path" to path, "method" to method, "headers" to headers, "body" to body, "timeout" to timeout),
+    )
+
+    /** The first of [count] ports from [from] that neither another program nor [skip] holds, or null. */
+    fun freePort(from: Int, count: Int = 50, tcp: Boolean = true, udp: Boolean = false, skip: List<Int> = emptyList()): Promise<Int?> =
+        host.process.freePort(options("from" to from, "count" to count, "tcp" to tcp, "udp" to udp, "skip" to skip))
+}
+
+/**
+ * Keeps the launcher running in the background with a notification the add-on describes; needs `background.service`.
+ * A tap opens [route], one of the add-on's navigation entries (the first when left out); each of up to three [actions],
+ * `id to label`, arrives as `service.action` with `{ id }`. It ends when the add-on stops.
+ */
+class BackgroundService internal constructor() {
+    /** False when Android does not let the launcher start it now, as from the background. */
+    fun start(
+        title: String,
+        text: String? = null,
+        progress: Double? = null,
+        busy: Boolean = false,
+        actions: List<Pair<String, String>> = emptyList(),
+        route: String? = null,
+    ): Boolean = host.service.start(spec(title, text, progress, busy, actions, route))
+
+    /** Changes the notification of a running service; false when none runs. */
+    fun update(
+        title: String,
+        text: String? = null,
+        progress: Double? = null,
+        busy: Boolean = false,
+        actions: List<Pair<String, String>> = emptyList(),
+        route: String? = null,
+    ): Boolean = host.service.update(spec(title, text, progress, busy, actions, route))
+
+    fun stop() { host.service.stop() }
+
+    fun running(): Boolean = host.service.running()
+
+    private fun spec(title: String, text: String?, progress: Double?, busy: Boolean, actions: List<Pair<String, String>>, route: String?): dynamic =
+        options(
+            "title" to title, "text" to text, "progress" to (progress ?: if (busy) true else null),
+            "actions" to actions.map { (id, label) -> mapOf("id" to id, "label" to label) }, "route" to route,
+        )
+}
+
+/**
+ * Pages in the launcher's web view; needs `web.view`. [script] runs after each page loads. The page closes when the
+ * add-on stops.
+ */
+class Web internal constructor() {
+    /** An https page of a host under `network.hosts`; links to other hosts stay closed. */
+    fun open(url: String, title: String? = null, script: String? = null) {
+        host.web.open(options("url" to url, "title" to title, "script" to script))
+    }
+
+    /**
+     * The page the add-on's program serves on the Unix [socket], with [headers] added to every request; needs
+     * `process.native` too. Only the web view reaches it; other apps on the device cannot.
+     */
+    fun openLocal(socket: String, headers: Map<String, String>? = null, title: String? = null, script: String? = null) {
+        host.web.open(options("socket" to socket, "headers" to headers, "title" to title, "script" to script))
+    }
+
+    fun close() { host.web.close() }
 }

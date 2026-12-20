@@ -36,6 +36,8 @@ class Manifest(
     val settingsScreen: String?,
     /** An export the game page calls with the game it shows; it answers with buttons (see `docs/addons`). */
     val gameActions: String? = null,
+    /** Native programs the package ships as `bin/<abi>/<name>`, which `app.process` starts. */
+    val programs: List<String> = emptyList(),
 ) {
     class Dependency(val id: String, val range: VersionRange, val optional: Boolean)
 
@@ -65,6 +67,10 @@ class Manifest(
     companion object {
         const val FILE = "manifest.json"
 
+        /** The Android ABIs a package may ship programs for, under `bin/<abi>/`. */
+        val ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+        val PROGRAM = Regex("[a-z][a-z0-9_-]{0,31}")
+
         val ID = Regex("[a-z][a-z0-9]*([._-][a-z0-9]+)*")
         private val KEY = Regex("[a-z][A-Za-z0-9_]{0,63}")
         private val EXPORT_NAME = Regex("[A-Za-z_][A-Za-z0-9_]{0,63}")
@@ -76,7 +82,7 @@ class Manifest(
         private val TOP = setOf(
             "\$schema", "id", "name", "description", "version", "author", "apiVersion", "minAppVersion", "entryPoint",
             "icon", "permissions", "dependencies", "enabledByDefault", "network", "exports", "events", "settings",
-            "navigation", "defaultLocale", "storage", "settingsScreen", "gameActions",
+            "navigation", "defaultLocale", "storage", "settingsScreen", "gameActions", "programs",
         )
 
         fun parse(text: String): Manifest {
@@ -145,10 +151,15 @@ class Manifest(
                 }
             }
 
+            val programs = names(json["programs"], "programs", PROGRAM, ::problem)
+            if (programs.size != programs.toSet().size) problem("programs are listed twice")
+            if (programs.isNotEmpty() && "process.native" !in permissions) problem("programs needs the process.native permission")
+
             if (problems.isNotEmpty()) throw ManifestException(problems)
             return Manifest(
                 id!!, name!!, description.orEmpty(), version!!, author.orEmpty(), apiVersion!!, minApp, entry!!, icon,
                 permissions, dependencies, enabled, hosts, exports, events, settings, navigation, locale, storage, settingsScreen, gameActions,
+                programs,
             )
         }
 

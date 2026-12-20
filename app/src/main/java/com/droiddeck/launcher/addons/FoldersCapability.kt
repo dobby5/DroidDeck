@@ -52,12 +52,19 @@ internal class FoldersCapability(
                 addon.require("folders")
                 val options = args.getOrNull(0) as? Map<*, *> ?: emptyMap<String, Any?>()
                 val title = (options["title"] as? String)?.trim()?.take(200)?.ifEmpty { null }
-                val suggested = (options["suggested"] as? String)?.let { suggestion(it) }
+                val launcher = when (options["scope"]) {
+                    null, "shared" -> false
+                    "launcher" -> true.also { addon.require("process.native") }
+                    else -> throw ScriptError("folders.pick: scope is 'shared' or 'launcher'")
+                }
+                val suggested = (options["suggested"] as? String)?.let { if (launcher) launcherFolder(it, "suggested") else suggestion(it) }
+                val start = (options["start"] as? String)?.takeIf { launcher }?.let { launcherFolder(it, "start") }
+                val folderName = (options["name"] as? String)?.trim()?.take(120)?.ifEmpty { null }
                 val name = (addon as? AddonInstance)?.resolve(addon.manifest.name) ?: addon.manifest.name
                 lateinit var request: AddonPrompts.Folder
-                request = AddonPrompts.Folder(name, title, suggested) { dir ->
+                request = AddonPrompts.Folder(name, title, suggested, launcher, start, folderName) { dir ->
                     if (dir == null || !addon.active) return@Folder result(Result.success(null))
-                    val picked = runCatching { pickable(dir) }
+                    val picked = runCatching { if (launcher) launcherFolder(dir.path, "chosen") else pickable(dir) }
                     picked.getOrNull()?.let { grants.allow(it, keep = true) }
                     result(picked.map { it.path })
                 }
@@ -191,6 +198,14 @@ internal class FoldersCapability(
         val root = File(FolderGrants.canonical(storageRoot()))
         if (dir == root || !FolderCopy.inside(dir, root)) throw ScriptError("folders.pick: suggest a folder on shared storage below ${root.path}")
         if (own(dir)) throw ScriptError("folders.pick: DroidDeck's own folders cannot be suggested")
+        return dir
+    }
+
+    /** A folder in the launcher's own storage, as only an add-on with native programs may be given. */
+    private fun launcherFolder(raw: String, what: String): File {
+        if (!File(raw).isAbsolute) throw ScriptError("folders.pick: the $what folder must be an absolute path")
+        val dir = File(FolderGrants.canonical(File(raw)))
+        if (!LauncherFolders.allows(context, dir)) throw ScriptError("folders.pick: the $what folder is not in the launcher's storage an add-on may use")
         return dir
     }
 

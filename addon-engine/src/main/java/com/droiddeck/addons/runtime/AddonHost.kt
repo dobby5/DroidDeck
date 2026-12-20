@@ -20,6 +20,9 @@ interface AddonHost {
     /** Puts [text] on the clipboard. */
     fun copy(addon: String, text: String) {}
 
+    /** Offers [text], or a copy of [file] as [type], to the apps of Android's share sheet. */
+    fun share(addon: String, text: String?, file: File?, type: String?, title: String?) {}
+
     /** Opens an https [url] in the browser. */
     fun browse(addon: String, url: String) {}
 
@@ -95,6 +98,9 @@ interface AddonContext {
 
     /** Runs when the add-on stops, newest first. */
     fun onStop(cleanup: () -> Unit)
+
+    /** A file of the installed package once its digest matched, or null. */
+    fun packageFile(path: String): File? = null
 }
 
 /** Argument [i] as an object with names, or [ScriptError] naming [call]. */

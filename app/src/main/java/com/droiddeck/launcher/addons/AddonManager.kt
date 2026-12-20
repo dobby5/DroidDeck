@@ -1,6 +1,8 @@
 package com.droiddeck.launcher.addons
 
+import android.content.ClipData
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +11,7 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
 import com.droiddeck.addons.events.EventBus
 import com.droiddeck.addons.format.Archive
 import com.droiddeck.addons.format.Json
@@ -86,7 +89,10 @@ internal object AddonManager {
 
     val ready: Boolean get() = ::installation.isInitialized
 
-    val capabilities: List<Capability> by lazy { listOf(NetCapability(), NotifyCapability(app), PackagesCapability(app), DownloadsCapability(app), FoldersCapability(app), LibraryCapability(app)) }
+    val capabilities: List<Capability> by lazy { listOf(
+        NetCapability(), NotifyCapability(app), PackagesCapability(app), DownloadsCapability(app), FoldersCapability(app), LibraryCapability(app),
+        LauncherCapability(app), ProcessCapability(app), ServiceCapability(app), WebCapability(app),
+    ) }
 
     fun log(id: String): AddonLog = logs.getOrPut(id) { AddonLog() }
 
@@ -364,6 +370,23 @@ internal object AppAddonHost : AddonHost {
 
     override fun toast(addon: String, text: String) {
         main.post { Toast.makeText(AddonManager.context, text, Toast.LENGTH_SHORT).show() }
+    }
+
+    override fun share(addon: String, text: String?, file: File?, type: String?, title: String?) {
+        val context = AddonManager.context
+        val send = Intent(Intent.ACTION_SEND).setType(type ?: "text/plain")
+        if (file != null) {
+            val shared = File(File(context.cacheDir, "share").apply { mkdirs() }, "$addon-${file.name}")
+            runCatching { file.copyTo(shared, overwrite = true) }.onFailure { return }
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".logs", shared)
+            send.putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = ClipData.newRawUri(shared.name, uri)
+        } else send.putExtra(Intent.EXTRA_TEXT, text)
+        main.post {
+            runCatching {
+                context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }
+        }
     }
 
     override fun copy(addon: String, text: String) {

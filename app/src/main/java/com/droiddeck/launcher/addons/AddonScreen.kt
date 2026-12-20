@@ -101,6 +101,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -554,6 +555,15 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                     { TextButton({ btn.action?.let { inst.perform(it, scope, from = route) } }, Modifier.focusGlide(CircleShape)) { Text(text(btn.text, scope)) } }
                 },
             )
+            "Qr" -> {
+                val value = text(n.props["value"], scope).take(MAX_QR_TEXT)
+                val size = (num(n, "size") ?: 200.0).coerceIn(80.0, 480.0).dp
+                val bitmap = remember(value) { qr(value) }
+                if (bitmap != null) Image(
+                    bitmap, n.props["description"]?.let { text(it, scope) }, filterQuality = FilterQuality.None,
+                    modifier = m.size(size).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp),
+                )
+            }
             "ProgressIndicator" -> {
                 val progress = Values.number(eval(n.props["progress"] as? Prop.Value, scope))?.toFloat()?.coerceIn(0f, 1f)
                 if (choice(n, "style") == "circular") {
@@ -777,8 +787,17 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
         BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
     }.getOrNull()
 
+    fun qr(value: String): ImageBitmap? = runCatching {
+        val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(value, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0)
+        val pixels = IntArray(matrix.width * matrix.height) { i ->
+            if (matrix[i % matrix.width, i / matrix.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+        android.graphics.Bitmap.createBitmap(pixels, matrix.width, matrix.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+    }.getOrNull()
+
     companion object {
         const val MAX_EAGER_ITEMS = 500
+        const val MAX_QR_TEXT = 1000
         const val MAX_IMAGE_PX = 1024
         const val MAX_IMAGE_BYTES = 16L shl 20
     }

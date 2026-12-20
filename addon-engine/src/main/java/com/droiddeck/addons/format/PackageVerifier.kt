@@ -57,12 +57,20 @@ object PackageVerifier {
         val manifest = try { Manifest.parse(manifestText) } catch (e: ManifestException) { throw PackageException(e.message ?: "invalid manifest") }
         val needed = listOfNotNull(manifest.entryPoint, manifest.icon, manifest.storage, manifest.settingsScreen) + manifest.navigation.map { it.screen }
         needed.firstOrNull { it !in files }?.let { throw PackageException("manifest.json names '$it', which is not in the package") }
+        files.keys.firstOrNull { it.startsWith("bin/") && !program(it, manifest) }?.let {
+            throw PackageException("'$it' is not bin/<abi>/<program> for a program manifest.json lists")
+        }
         if (!result.privileged) {
             manifest.permissions.firstOrNull { Permissions.get(it)?.level == Permissions.Level.PRIVILEGED }?.let {
                 throw PackageException("the permission '$it' needs a package signed by a privileged key")
             }
         }
         return VerifiedPackage(contents, manifest, result)
+    }
+
+    private fun program(path: String, manifest: Manifest): Boolean {
+        val parts = path.split('/')
+        return parts.size == 3 && parts[1] in Manifest.ABIS && parts[2] in manifest.programs
     }
 
     /**

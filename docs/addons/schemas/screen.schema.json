@@ -88,6 +88,9 @@
         },
         {
           "$ref": "#/$defs/ProgressIndicator"
+        },
+        {
+          "$ref": "#/$defs/Qr"
         }
       ]
     },
@@ -3261,6 +3264,110 @@
       },
       "required": [
         "type"
+      ],
+      "additionalProperties": false
+    },
+    "Qr": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "Qr"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "size": {
+          "type": "number"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "value"
       ],
       "additionalProperties": false
     }

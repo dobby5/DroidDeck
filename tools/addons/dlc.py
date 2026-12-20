@@ -91,8 +91,11 @@ PLACEMENTS = {"bar", "more", "hidden"}
 TOP = {
     "$schema", "id", "name", "description", "version", "author", "apiVersion", "minAppVersion", "entryPoint", "icon",
     "permissions", "dependencies", "enabledByDefault", "network", "exports", "events", "settings", "navigation",
-    "defaultLocale", "storage", "settingsScreen", "gameActions",
+    "defaultLocale", "storage", "settingsScreen", "gameActions", "programs",
 }
+# Android ABIs a package may ship programs for, as bin/<abi>/<name>; Manifest.ABIS.
+ABIS = {"arm64-v8a", "armeabi-v7a", "x86_64", "x86"}
+PROGRAM = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 
 # Screen nodes: (container, required properties, {property: kind}), as ui/Screen.kt's SPECS.
 SPECS = {
@@ -136,6 +139,7 @@ SPECS = {
     "Divider": (False, set(), {}),
     "Dialog": (True, {"visible"}, {"title": "text", "text": "text", "confirm": "button", "dismiss": "button", "onDismiss": "action"}),
     "ProgressIndicator": (False, set(), {"progress": "value", "style": "style"}),
+    "Qr": (False, {"value"}, {"value": "text", "size": "number", "description": "text"}),
 }
 COMMON = {"visible": "value", "padding": "padding", "width": "size", "height": "size", "weight": "number", "align": "align"}
 STRUCTURE = {"type", "children", "item", "empty", "id"}
@@ -545,7 +549,7 @@ def check_manifest(m) -> list[str]:
             problems.append(f"dependency has an invalid id '{dep_id}'")
         elif dep_id == m.get("id"):
             problems.append("an add-on cannot depend on itself")
-    for name, pattern in (("exports", NAME), ("events", EVENT)):
+    for name, pattern in (("exports", NAME), ("events", EVENT), ("programs", PROGRAM)):
         value = m.get(name, [])
         if not isinstance(value, list):
             problems.append(f"{name} must be a list")
@@ -580,6 +584,11 @@ def check_manifest(m) -> list[str]:
             problems.append("gameActions must name a function listed under exports")
         elif "library.read" not in perms:
             problems.append("gameActions needs the library.read permission")
+    programs = m.get("programs") if isinstance(m.get("programs"), list) else []
+    if len(programs) != len(set(map(str, programs))):
+        problems.append("programs are listed twice")
+    if programs and "process.native" not in perms:
+        problems.append("programs needs the process.native permission")
     return problems
 
 
@@ -894,6 +903,14 @@ def validate(pkg: Package, trust: dict[str, dict] | None = None) -> tuple[list[s
         if path and path not in files:
             hint = "; run dlc.py build first" if path == manifest["entryPoint"] and pkg.source.is_dir() else ""
             errors.append(f"manifest.json names '{path}', which is not in the package{hint}")
+    programs = set(manifest.get("programs") or [])
+    for path in sorted(files):
+        parts = path.split("/")
+        if parts[0] == "bin" and not (len(parts) == 3 and parts[1] in ABIS and parts[2] in programs):
+            errors.append(f"'{path}' is not bin/<abi>/<program> for a program manifest.json lists")
+    for program in sorted(programs):
+        if not any(f"bin/{abi}/{program}" in files for abi in ABIS):
+            warnings.append(f"the program '{program}' is in no bin/<abi>/ folder: app.process.start fails for it")
     tables, locale_problems = locales(pkg)
     errors += locale_problems
     default = manifest.get("defaultLocale", "en")
@@ -1255,6 +1272,8 @@ def schemas() -> dict[str, dict]:
         "storage": json_path,
         "settingsScreen": json_path,
         "gameActions": name,
+        "programs": {"type": "array", "uniqueItems": True, "items": {"type": "string", "pattern": _anchored(PROGRAM)},
+                     "description": "Native programs shipped as bin/<abi>/<name>; needs process.native"},
     }
     assert set(manifest_props) == TOP
     manifest = {"$schema": SCHEMA_DRAFT, "title": "DroidDeck add-on manifest", "type": "object", "properties": manifest_props,

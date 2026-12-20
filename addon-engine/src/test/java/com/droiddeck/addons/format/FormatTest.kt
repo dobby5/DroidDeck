@@ -118,6 +118,18 @@ class FormatTest {
         assertTrue("privileged" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, files, key), dev = true) })
     }
 
+    @Test fun programsAreDeclaredAndShippedPerAbi() {
+        assertTrue(problems(TestPackages.manifest(extra = """, "programs": ["tool"]""")).any { "process.native" in it })
+        val manifest = TestPackages.manifest(extra = """, "permissions": ["process.native"], "programs": ["tool"]""")
+        assertEquals(listOf("tool"), Manifest.parse(manifest).programs)
+        val shipped = TestPackages.files(manifest) + ("bin/arm64-v8a/tool" to "ELF")
+        assertEquals(setOf("bin/arm64-v8a/tool"), verify(TestPackages.dlc(tmp.root, shipped), origin = Origin.BUNDLED).contents.digests.keys.filter { it.startsWith("bin/") }.toSet())
+        for (stray in listOf("bin/arm64-v8a/other", "bin/mips/tool", "bin/tool")) {
+            val files = TestPackages.files(manifest) + (stray to "ELF")
+            assertTrue(stray, stray in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, files), origin = Origin.BUNDLED) })
+        }
+    }
+
     @Test fun filesTheManifestNamesMustExist() {
         val files = TestPackages.files(TestPackages.manifest(extra = """, "icon": "assets/icon.png""""))
         assertTrue("assets/icon.png" in rejects<PackageException> { verify(TestPackages.dlc(tmp.root, files), origin = Origin.BUNDLED) })

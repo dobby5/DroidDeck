@@ -342,10 +342,12 @@ class AddonInstance(
         return b
     }
 
-    /** An asset of the package after its digest was checked once, for images the host draws. */
     /** Puts [text] on the clipboard for a screen's copy button. */
     fun copyText(text: String) = host.copy(id, text.take(4096))
 
+    override fun packageFile(path: String): File? = asset(path)
+
+    /** An asset of the package after its digest was checked once, for images the host draws. */
     fun asset(path: String): File? {
         val f = pkg.contents.file(path) ?: return null
         if (path !in checked) {
@@ -523,6 +525,18 @@ class AddonInstance(
                 "back" to f("ui.back") { host.back(id) },
                 "toast" to f("ui.toast") { a -> host.toast(id, a.stringArg(0, "ui.toast").take(200)) },
                 "copy" to f("ui.copy") { a -> host.copy(id, a.stringArg(0, "ui.copy").take(4096)) },
+                "share" to f("ui.share") { a ->
+                    val spec = a.objectArg(0, "ui.share")
+                    val text = spec.text("text")?.take(MAX_SHARED_TEXT)
+                    val file = spec.text("file")?.let { p ->
+                        val f = runCatching { files.resolve(p) }.getOrElse { throw ScriptError("ui.share: ${it.message}") }
+                        f.takeIf { it.isFile } ?: throw ScriptError("ui.share: '$p' is not a file")
+                    }
+                    if ((text == null) == (file == null)) throw ScriptError("ui.share takes either text or a file")
+                    val type = spec.text("type")?.takeIf { MIME.matches(it) } ?: if (file != null) "application/octet-stream" else "text/plain"
+                    if (current == null) throw ScriptError("ui.share works only while one of the add-on's screens is open")
+                    host.share(id, text, file, type, spec.text("title")?.let(::resolve)?.take(80))
+                },
                 "browse" to f("ui.browse") { a ->
                     val url = a.stringArg(0, "ui.browse")
                     if (!url.startsWith("https://") || url.length > 2048) throw ScriptError("ui.browse takes an https URL")
@@ -679,6 +693,8 @@ class AddonInstance(
         const val MIN_INTERVAL_MS = 100L
         const val MAX_DELAY_MS = 86_400_000L
         const val PEER_TIMEOUT_MS = 30_000L
+        const val MAX_SHARED_TEXT = 64 shl 10
+        private val MIME = Regex("[a-z]+/[a-z0-9.+-]{1,64}")
         const val ROUTE = ":"
         const val SETTINGS_CHANGED = EventBus.SETTINGS
         const val STORAGE_CHANGED = EventBus.STORAGE

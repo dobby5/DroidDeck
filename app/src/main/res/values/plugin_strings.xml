@@ -90,6 +90,8 @@
     <string name="addons_folder_use">Use this folder</string>
     <string name="addons_folder_other">Choose another</string>
     <string name="addons_folder_pick">Choose a folder for %1$s</string>
+    <string name="addons_service_channel">%1$s in the background</string>
+    <string name="addons_web_reload">Reload</string>
     <string name="downloads_open_origin">Open in %1$s</string>
     <string name="addons_copy_path">Copy path</string>
     <string name="addons_folder_busy">Another job is writing to this folder or one inside it. Start this again when it has finished.</string>

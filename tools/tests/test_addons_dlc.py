@@ -237,6 +237,28 @@ class ToolTest(unittest.TestCase):
         self.assertIn("gameActions needs the library.read permission", dlc.check_manifest({**base, "exports": ["actions"], "gameActions": "actions"}))
         self.assertEqual([], dlc.check_manifest({**base, "exports": ["actions"], "permissions": ["library.read"], "gameActions": "actions"}))
 
+    def test_programs_need_process_native_and_live_under_bin(self):
+        base = {"id": "com.example.a", "name": "A", "version": "1.0.0", "apiVersion": 1, "entryPoint": "scripts/main.js"}
+        self.assertIn("programs needs the process.native permission", dlc.check_manifest({**base, "programs": ["tool"]}))
+        self.assertIn("programs has an invalid name 'Tool'", dlc.check_manifest({**base, "permissions": ["process.native"], "programs": ["Tool"]}))
+        self.assertEqual([], dlc.check_manifest({**base, "permissions": ["process.native"], "programs": ["tool"]}))
+
+        folder = self.new()
+        manifest = folder / "manifest.json"
+        m = json.loads(manifest.read_text(encoding="utf-8"))
+        manifest.write_text(json.dumps({**m, "permissions": ["process.native"], "programs": ["tool", "helper"]}), encoding="utf-8")
+        (folder / "scripts").mkdir(exist_ok=True)
+        (folder / "scripts/main.js").write_text("", encoding="utf-8")
+        for rel in ("bin/arm64-v8a/tool", "bin/arm64-v8a/other", "bin/mips/tool"):
+            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (folder / rel).write_bytes(b"\x7fELF")
+        errors, warnings, _ = dlc.validate(dlc.read_folder(folder))
+        self.assertEqual(sorted(e for e in errors if "bin/" in e), [
+            "'bin/arm64-v8a/other' is not bin/<abi>/<program> for a program manifest.json lists",
+            "'bin/mips/tool' is not bin/<abi>/<program> for a program manifest.json lists",
+        ])
+        self.assertIn("the program 'helper' is in no bin/<abi>/ folder: app.process.start fails for it", warnings)
+
     def test_screen_and_manifest_problems_are_reported(self):
         folder = self.new()
         screen = folder / "ui/main.json"
@@ -378,6 +400,9 @@ class EngineDriftTest(unittest.TestCase):
         self.assertEqual(strings(call(text, "TOP = setOf(")), dlc.TOP)
         self.assertEqual(strings(call(text, "SETTING_TYPES = setOf(")), dlc.SETTING_TYPES)
         self.assertEqual(strings(call(text, "PLACEMENTS = setOf(")), dlc.PLACEMENTS)
+        self.assertEqual(strings(call(text, "ABIS = setOf(")), dlc.ABIS)
+        self.assertEqual(regex(text, "PROGRAM"), dlc.PROGRAM.pattern)
+        self.assertIn("parts[1] in Manifest.ABIS && parts[2] in manifest.programs", kotlin("format/PackageVerifier.kt"))
         for name in ("ID", "KEY", "EVENT", "HOST", "LOCALE", "SEGMENT"):
             self.assertEqual(regex(text, name), getattr(dlc, name).pattern, name)
         self.assertEqual(regex(text, "EXPORT_NAME"), dlc.NAME.pattern)

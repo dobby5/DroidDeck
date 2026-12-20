@@ -289,6 +289,12 @@
             android:theme="@style/AppTheme" />
 
         <activity
+            android:name=".addons.AddonWebActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density"
+            android:theme="@style/AppTheme" />
+
+        <activity
             android:name=".files.FileManagerActivity"
             android:exported="false"
             android:screenOrientation="fullUser"
@@ -444,6 +450,10 @@
             android:foregroundServiceType="dataSync" />
         <service
             android:name=".sync.SyncthingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".addons.AddonService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service

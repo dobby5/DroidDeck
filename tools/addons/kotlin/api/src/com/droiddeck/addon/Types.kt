@@ -166,3 +166,33 @@ external interface ActionEvent {
     val value: dynamic
     val valid: Boolean?
 }
+
+/** Absolute folders for [Processes]: the add-on's files, its programs' home outside the files quota, and the launcher's. */
+external interface ProcessPaths {
+    /** Where `app.files` reads and writes. */
+    val files: String
+    /** For what programs keep and the files quota should not count, such as a database. */
+    val home: String
+    val cache: String
+    /** The launcher's folder on shared storage. */
+    val external: String
+    /** The launcher's own storage: its private folder, then its folder on each storage volume. */
+    val storage: Array<String>
+    /** The add-ons' own folder, which [Folders.pick] never offers. */
+    val addons: String
+}
+
+external interface ProcessResult {
+    /** Null when the program ran past its timeout. */
+    val code: Int?
+    val output: String
+    val timedOut: Boolean
+}
+
+/** An answer of [Processes.request]. */
+external interface LocalResponse {
+    val status: Int
+    /** Header names in lower case. */
+    val headers: dynamic
+    val body: String
+}

@@ -26,13 +26,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.files.InAppFilePicker
+import com.droiddeck.launcher.ui.FolderPicker
 import com.droiddeck.launcher.ui.focusGlide
 import java.io.File
 
 /** Questions an add-on puts to the user through the launcher's own dialogs, so their answer is the user's alone. */
 internal object AddonPrompts {
-    /** [suggested] is offered first; the picker opens straight away without one. [answer] gets the folder, or null. */
-    class Folder(val addon: String, val title: String?, val suggested: File?, val answer: (File?) -> Unit)
+    /**
+     * [suggested] is offered first; the picker opens straight away without one. With [launcher] the picker shows the
+     * launcher's own storage, opens in [start] and offers [name] for a new folder. [answer] gets the folder, or null.
+     */
+    class Folder(
+        val addon: String, val title: String?, val suggested: File?, val launcher: Boolean = false, val start: File? = null,
+        val name: String? = null, val answer: (File?) -> Unit,
+    )
 
     val folders = mutableStateListOf<Folder>()
     private val main = Handler(Looper.getMainLooper())
@@ -55,8 +62,15 @@ internal fun AddonPromptsHost() {
         val dir = if (r.resultCode == Activity.RESULT_OK) InAppFilePicker.pickedFile(r.data) else null
         if (dir != null || request.suggested == null) AddonPrompts.answer(request, dir) else picking = false
     }
+    if (request.launcher && picking) {
+        val rules = remember(request) { LauncherFolders.rules(ctx, request.start) }
+        val title = request.title ?: ctx.getString(R.string.addons_folder_pick, request.addon)
+        FolderPicker(title, request.name, rules, onDismiss = { if (request.suggested == null) AddonPrompts.answer(request, null) else picking = false },
+            tag = "addonFolderPicker", viewKey = "addon-folders") { dir -> AddonPrompts.answer(request, dir) }
+        return
+    }
     LaunchedEffect(request, picking) {
-        if (!picking) return@LaunchedEffect
+        if (!picking || request.launcher) return@LaunchedEffect
         val start = generateSequence(request.suggested) { it.parentFile }.firstOrNull { it.isDirectory }
         val title = request.title ?: ctx.getString(R.string.addons_folder_pick, request.addon)
         picker.launch(InAppFilePicker.buildDirIntent(ctx, title, start?.path))
