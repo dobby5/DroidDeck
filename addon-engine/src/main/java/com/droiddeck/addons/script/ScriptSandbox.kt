@@ -107,8 +107,8 @@ class ScriptError(message: String) : RuntimeException(message)
 
 /**
  * One add-on's JavaScript scope on Rhino's interpreter. Scripts get the safe standard objects of ES2015 as Rhino
- * implements them, `console`, a `require` that loads CommonJS modules from the package's `scripts/` folder, and what
- * the host defines. There is no Java access, no `eval` and no `Function` constructor.
+ * implements them, `console`, `crypto.getRandomValues`, a `require` that loads CommonJS modules from the package's
+ * `scripts/` folder, and what the host defines. There is no Java access, no `eval` and no `Function` constructor.
  *
  * Not thread-safe: every call must come from the add-on's own thread. Script runs only inside [run], which also runs
  * the Promise jobs the entry queued and reports rejections nothing handled.
@@ -140,6 +140,7 @@ class ScriptSandbox(private val source: (path: String) -> String?, private val l
             harden(scope)
             StableSort.install(scope)
             Intrinsics.install(scope, cx)
+            WebCrypto.install(scope, cx)
             promiseConstructor = ScriptableObject.getProperty(scope, "Promise") as Function
             promiseResolve = ScriptableObject.getProperty(promiseConstructor, "resolve") as Function
             promiseThen = ScriptableObject.getProperty(ScriptableObject.getProperty(promiseConstructor, "prototype") as Scriptable, "then") as Function

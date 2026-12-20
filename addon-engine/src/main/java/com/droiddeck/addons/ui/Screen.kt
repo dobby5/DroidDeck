@@ -247,7 +247,7 @@ class ScreenParser(
         )
 
         val CHOICES: Map<Kind, Set<String>> = mapOf(
-            Kind.STYLE to setOf("title", "headline", "body", "label", "caption", "primary", "secondary", "compact", "text", "linear", "circular", "muted", "error", "accent"),
+            Kind.STYLE to setOf("title", "headline", "body", "label", "caption", "primary", "secondary", "compact", "text", "linear", "circular", "muted", "error", "accent", "ok", "warn"),
             Kind.ALIGN to setOf("start", "center", "end"),
             Kind.ARRANGE to setOf("start", "center", "end", "spaceBetween", "spaceAround"),
             Kind.SIZE to setOf("fill", "wrap"),

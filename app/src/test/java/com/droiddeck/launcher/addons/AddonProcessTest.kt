@@ -56,7 +56,7 @@ class AddonProcessTest {
     private val pages = mutableListOf<AddonWebPage>()
     private val web = WebCapability(ctx, open = { _, p -> pages += p }, close = {})
     private var wifiChanged: ((Boolean) -> Unit)? = null
-    private val launcher = LauncherCapability(ctx, foreground = { true }, session = { false }, watch = { _, fn -> wifiChanged = fn; {} })
+    private val launcher = LauncherCapability(ctx, foreground = { true }, session = { false }, runtime = { true }, watch = { _, fn -> wifiChanged = fn; {} })
     private val asked = mutableListOf<AddonPrompts.Folder>()
     private val folders = FoldersCapability(ctx, storageRoot = { tmp.root }, ask = { r -> asked += r; r.answer(r.suggested) })
 
@@ -157,7 +157,11 @@ class AddonProcessTest {
                     .then(function () { return fails("helper", app.process.start("helper")); })
                     .then(function () { return fails("ld", app.process.start("tool", { env: { LD_PRELOAD: "x" } })); })
                     .then(function () { return fails("cwd", app.process.start("tool", { cwd: "${js(tmp.root)}" })); })
-                    .then(function () { app.state.update(r); });
+                    .then(function () {
+                        r.has = [app.process.has("tool"), app.process.has("helper")];
+                        try { app.process.has("other"); } catch (e) { r.hasOther = e.message; }
+                        app.state.update(r);
+                    });
             };
             """,
             listOf("process.native"),
@@ -167,6 +171,8 @@ class AddonProcessTest {
         assertTrue(a.state.root["helper"].toString(), "has no 'helper'" in a.state.root["helper"].toString())
         assertTrue(a.state.root["ld"].toString(), "may not set 'LD_PRELOAD'" in a.state.root["ld"].toString())
         assertTrue(a.state.root["cwd"].toString(), "outside the add-on's files and home" in a.state.root["cwd"].toString())
+        assertEquals(listOf(true, false), a.state.root["has"])
+        assertTrue(a.state.root["hasOther"].toString(), "not listed under programs" in a.state.root["hasOther"].toString())
         a.unload()
 
         val denied = instance(
@@ -259,7 +265,7 @@ class AddonProcessTest {
             """
             exports.onLoad = function () {
                 app.events.on("launcher.network", function (e) { app.state.update({ changed: e.wifi }); });
-                app.state.update({ foreground: app.launcher.foreground(), session: app.launcher.session(), wifi: app.launcher.wifi() });
+                app.state.update({ foreground: app.launcher.foreground(), session: app.launcher.session(), runtime: app.launcher.runtime(), wifi: app.launcher.wifi() });
             };
             """,
             emptyList(), programs = emptyList(),
@@ -267,6 +273,7 @@ class AddonProcessTest {
         a.load()
         assertEquals(true, a.state.root["foreground"])
         assertEquals(false, a.state.root["session"])
+        assertEquals(true, a.state.root["runtime"])
         val now = a.state.root["wifi"] as Boolean
         wifiChanged!!(!now)
         until("the change") { a.state.root["changed"] == !now }

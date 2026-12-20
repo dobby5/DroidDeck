@@ -168,6 +168,9 @@ class Ui internal constructor() {
     /** Puts text on the clipboard, such as a path for the user to paste into another app's picker. */
     fun copy(text: String) { host.ui.copy(text) }
 
+    /** Whether one of the add-on's screens is open. */
+    fun showing(): Boolean = host.ui.showing()
+
     /** Opens an https URL in the browser; only while one of the add-on's screens is open. */
     fun browse(url: String) { host.ui.browse(url) }
 
@@ -332,8 +335,8 @@ class Folders internal constructor() {
      * not exist yet; the user may choose another. Resolves with the folder, kept granted, or null when they cancel.
      *
      * With [launcher], which needs `process.native`, the folder lies in the launcher's own storage instead, as
-     * [ProcessPaths.storage] lists it, but never in [ProcessPaths.addons]; the picker opens in [start] and offers [name]
-     * for a new folder.
+     * [ProcessPaths.storage] lists it, but never in [ProcessPaths.addons]. The picker opens in [start], else in the
+     * container's home, else in [place], lists [place] among its places, and offers [name] for a new folder.
      */
     fun pick(
         title: String? = null,
@@ -341,8 +344,12 @@ class Folders internal constructor() {
         launcher: Boolean = false,
         start: String? = null,
         name: String? = null,
+        place: String? = null,
     ): Promise<String?> = host.folders.pick(
-        options("title" to title, "suggested" to suggested, "scope" to if (launcher) "launcher" else null, "start" to start, "name" to name),
+        options(
+            "title" to title, "suggested" to suggested, "scope" to if (launcher) "launcher" else null, "start" to start,
+            "name" to name, "place" to place,
+        ),
     )
 
     /** Gives up a granted folder; false when it was not granted. */
@@ -447,6 +454,9 @@ class Launcher internal constructor() {
     /** Whether a game session runs. */
     fun session(): Boolean = host.launcher.session()
 
+    /** Whether the Linux runtime is set up. */
+    fun runtime(): Boolean = host.launcher.runtime()
+
     /** Whether the device is on Wi-Fi or Ethernet. From the first call on, `launcher.network` reports each change with `{ wifi }`. */
     fun wifi(): Boolean = host.launcher.wifi()
 }
@@ -462,6 +472,12 @@ class Processes internal constructor() {
 
     /** [path] with links and `..` resolved, as the launcher checks paths. */
     fun canonical(path: String): String = host.process.canonical(path)
+
+    /** Whether the package ships [program] for one of the device's ABIs. */
+    fun has(program: String): Boolean = host.process.has(program)
+
+    /** Deletes a file or folder in [ProcessPaths.files] or [ProcessPaths.home], not either itself; resolves with whether it existed. */
+    fun remove(path: String): Promise<Boolean> = host.process.remove(path)
 
     /**
      * Starts [program] with [args] in [cwd] (an absolute path in [ProcessPaths.files] or [ProcessPaths.home], the home

@@ -61,6 +61,7 @@ def packAddons = tasks.register('packAddons', PackAddons) {
     dlc = addonTools.file('dlc.py')
     python = project.ext.addonPython.toString()
     output = layout.buildDirectory.dir('addonAssets')
+    usesService(gradle.sharedServices.registrations.getByName('addonTools').service)
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('addonAssets'))
 tasks.named('preBuild').configure { dependsOn(packAddons) }

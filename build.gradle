@@ -12,3 +12,7 @@ buildscript {
         }
     }
 }
+
+// Add-on builds include tools/addons/kotlin as their own Gradle build: two at once would compile it over each other.
+abstract class AddonToolsLock implements org.gradle.api.services.BuildService<org.gradle.api.services.BuildServiceParameters.None> {}
+gradle.sharedServices.registerIfAbsent('addonTools', AddonToolsLock) { maxParallelUsages = 1 }

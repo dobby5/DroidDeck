@@ -16,6 +16,7 @@ def buildScriptFixture = tasks.register('buildScriptFixture', Exec) {
     inputs.files(rootProject.fileTree('tools/addons') { include 'dlc.py', 'kotlin/**'; exclude 'kotlin/build/**', 'kotlin/.gradle/**', 'kotlin/.kotlin/**' })
         .withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(scriptFixture.dir('scripts'))
+    usesService(gradle.sharedServices.registrations.getByName('addonTools').service)
     commandLine(providers.gradleProperty('pythonExecutable').getOrElse('python3'), rootProject.file('tools/addons/dlc.py').path, 'build', scriptFixture.asFile.path)
 }
 tasks.withType(Test).configureEach {

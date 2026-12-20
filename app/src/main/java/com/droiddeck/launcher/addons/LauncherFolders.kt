@@ -23,11 +23,12 @@ internal object LauncherFolders {
 
     fun allows(context: Context, dir: File): Boolean = browsable(context, dir) && !FolderCopy.inside(forbidden(context), dir)
 
-    fun rules(context: Context, start: File?): FolderRules {
-        val place = start?.also { it.mkdirs() }?.let { FolderLocation(it, it.name, Icons.Outlined.FolderSpecial) }
+    /** Opens in [start], else the container home, else [place], which the picker lists among its places. */
+    fun rules(context: Context, start: File?, place: File? = null): FolderRules {
+        val extra = place?.also { it.mkdirs() }?.let { FolderLocation(it, it.name, Icons.Outlined.FolderSpecial) }
         return FolderRules(
-            start = { c -> start ?: containerHome(c).takeIf { it.isDirectory } },
-            locations = { c -> folderLocations(c, listOfNotNull(place)) },
+            start = { c -> start?.also { it.mkdirs() } ?: containerHome(c).takeIf { it.isDirectory } ?: place },
+            locations = { c -> folderLocations(c, listOfNotNull(extra)) },
             browsable = { browsable(context, it) },
             allows = { allows(context, it) },
         )

@@ -108,6 +108,35 @@ class ScriptSandboxTest {
         ), box.eval("probe"))
     }
 
+    @Test fun cryptoFillsIntegerArraysOnly() {
+        val box = sandbox("""
+            exports.fill = function () {
+                function message(f) { try { f(); return "ran"; } catch (e) { return e.name + ": " + e.message; } }
+                var a = new Uint8Array(64), b = new Uint8Array(64);
+                var same = crypto.getRandomValues(a) === a;
+                crypto.getRandomValues(b);
+                var differ = false;
+                for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) differ = true;
+                var part = new Uint8Array(new ArrayBuffer(8), 4, 2);
+                crypto.getRandomValues(part);
+                return {
+                    same: same, differ: differ, words: crypto.getRandomValues(new Uint32Array(4)).length,
+                    float: message(function () { crypto.getRandomValues(new Float64Array(2)); }),
+                    plain: message(function () { crypto.getRandomValues([1, 2]); }),
+                    large: message(function () { crypto.getRandomValues(new Uint8Array(65537)); }),
+                    fixed: message(function () { crypto.getRandomValues = null; return crypto.getRandomValues(a); })
+                };
+            };
+        """)
+        assertEquals(mapOf(
+            "same" to true, "differ" to true, "words" to 4L,
+            "float" to "TypeError: crypto.getRandomValues takes an integer typed array",
+            "plain" to "TypeError: crypto.getRandomValues takes an integer typed array",
+            "large" to "RangeError: crypto.getRandomValues fills at most 65536 bytes",
+            "fixed" to "ran",
+        ), box.eval("fill"))
+    }
+
     @Test fun compiledKotlinRunsOnTheEngine() {
         val module = File(System.getProperty("droiddeck.scriptFixture")!!).readText()
         assertTrue("the build gave the string hash a native path", "return __droiddeck.stringHash(" in module)

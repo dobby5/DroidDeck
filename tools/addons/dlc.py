@@ -144,7 +144,7 @@ SPECS = {
 COMMON = {"visible": "value", "padding": "padding", "width": "size", "height": "size", "weight": "number", "align": "align"}
 STRUCTURE = {"type", "children", "item", "empty", "id"}
 CHOICES = {
-    "style": {"title", "headline", "body", "label", "caption", "primary", "secondary", "compact", "text", "linear", "circular", "muted", "error", "accent"},
+    "style": {"title", "headline", "body", "label", "caption", "primary", "secondary", "compact", "text", "linear", "circular", "muted", "error", "accent", "ok", "warn"},
     "align": {"start", "center", "end"},
     "arrange": {"start", "center", "end", "spaceBetween", "spaceAround"},
     "size": {"fill", "wrap"},

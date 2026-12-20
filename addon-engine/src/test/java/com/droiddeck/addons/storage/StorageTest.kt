@@ -36,6 +36,8 @@ class StorageTest {
         box.write("notes/a.txt", "hello")
         box.append("notes/a.txt", " world")
         assertEquals("hello world", box.read("notes/a.txt"))
+        box.write("notes/a.txt", "replaced")
+        assertEquals("replaced", box.read("notes/a.txt"))
         assertEquals(listOf("a.txt"), box.list("notes").map { it["name"] })
         for (bad in listOf("../escape.txt", "/etc/passwd", "a/../../b")) {
             try { box.write(bad, "x"); fail("wrote $bad") } catch (e: IOException) { }

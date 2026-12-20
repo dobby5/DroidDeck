@@ -41,6 +41,7 @@ my-counter/
 ├── locales/en.json      translations, one file per language
 ├── storage/schema.json  database tables (optional)
 ├── assets/              icons and images
+├── bin/<abi>/<name>     native programs the manifest lists under programs (optional)
 └── .droiddeck/          generated declarations, schemas, and Gradle's output (not packed, not committed)
 ```
 
@@ -85,6 +86,7 @@ my-counter/
 | `settings` | Settings that DroidDeck draws under Settings › Plugins. |
 | `navigation` | Tabs. `placement` is `bar`, `more` (default), or `hidden`; `after` names the route the tab follows. `icon` is a Material icon name. |
 | `settingsScreen` | A screen that replaces the settings rows with a section of its own. |
+| `programs` | Names of the native programs the package ships as `bin/<abi>/<name>`, which `app.process` may run. Needs `process.native`. |
 | `gameActions` | A function under `exports` that a game's page calls with `{ store, id, title, steamAppId }` (each may be null). It returns, or resolves with, up to three `{ label, screen, params }`, and each becomes a button that opens that screen. It needs `library.read` and must answer within 3 seconds. |
 | `storage` | The database schema. |
 | `enabledByDefault` | Whether a bundled add-on starts on. |
@@ -149,7 +151,7 @@ The API library's KDoc documents every function. In short:
 | `app.files` | `read`, `write`, `append`, `list`, `exists`, `delete`, `size` in the add-on's own folder |
 | `app.events` | `on(name, fn)`, `off(handle)`, `emit(name, payload)` |
 | `app.tasks` | `after(ms, fn)`, `every(ms, fn)`, `cancel(handle)` |
-| `app.ui` | `open(screen, params)`, `back()`, `toast(text)`, `dialog(title, text, confirm, dismiss)`, `copy(text)`, `browse(url)` |
+| `app.ui` | `open(screen, params)`, `back()`, `toast(text)`, `dialog(title, text, confirm, dismiss)`, `copy(text)`, `browse(url)`, `share(text, file, type, title)`, `showing()` |
 | `app.navigation` | `open(route)`, `badge(id, value)` |
 | `app.permissions` | `has(name)`, `list()` |
 | `app.addons` | `installed(id)`, `call(id, fn, vararg args)` |
@@ -157,18 +159,40 @@ The API library's KDoc documents every function. In short:
 | `app.net` | `request(url, method, headers, body, timeout, json)` |
 | `app.packages` | `info(names)`, `digest(name)`, `abis()`, `sdk()`, `launch(name)`, `openSettings(name, page)`, `canInstall()`, `allowInstalls()`, `uninstall(name)` |
 | `app.downloads` | `installApk(job)`, `fetch(job)`, `status(key)`, `list()`, `cancel(key)`: rows in the Downloads tab |
-| `app.folders` | `granted()`, `storageRoot()`, `pick(title, suggested)`, `release(path)`, `stat`, `writable`, `locate(folder, name)`, `holds(folder, names)`, `list`, `size`, `zipEntries`, `remove`, `copy(job)`, `access()`, `askAccess()` |
+| `app.folders` | `granted()`, `storageRoot()`, `pick(title, suggested, launcher, start, name, place)`, `release(path)`, `stat`, `writable`, `locate(folder, name)`, `holds(folder, names)`, `list`, `size`, `zipEntries`, `remove`, `copy(job)`, `access()`, `askAccess()` |
 | `app.library` | `games()`, `refresh()`, `steamPlan(appId, os, branch)`, `export(job)`, `install(store, id)`, `uninstall(store, id)` |
+| `app.launcher` | `foreground()`, `session()`, `runtime()`, `wifi()` |
+| `app.process` | `paths()`, `canonical(path)`, `has(program)`, `remove(path)`, `start(program, …)`, `run(program, …)`, `wait(handle)`, `stop(handle)`, `kill(handle)`, `running()`, `request(socket, …)`, `freePort(from, …)` |
+| `app.service` | `start(title, text, progress, busy, actions, route)`, `update(…)`, `stop()`, `running()` |
+| `app.web` | `open(url, title, script)`, `openLocal(socket, headers, title, script)`, `close()` |
 
 Where the host takes an object of options, the Kotlin function takes named arguments and builds the object: `app.net.request(url = "…", timeout = 5000)`. Arguments left out are not sent. Values cross as JSON: lists, sets, and arrays become arrays, maps become objects, `Long` becomes a number, and an enum becomes its name. An instance of any other Kotlin class, a data class included, cannot cross, and the call throws. Give screens maps, objects built with `jso { }`, or external interfaces.
 
 `app.ui.dialog`, `app.net.request`, `app.addons.call`, `app.packages.info` and `digest`, the `app.downloads` jobs, `app.folders` calls that read folders, and `app.library` calls that reach a store return Promises. They reject rather than throw, for a bad call as well as a failed one, so a `try` around `await()` catches both. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`. For a feed too large to parse whole, pass a `json` shape: DroidDeck streams an answer of up to 64 MiB and puts only the parts the shape names in `json`. `true` keeps a value. An object keeps the keys it lists, and `"*"` keeps every other key. `"$if": { "console": ["PC"] }` keeps an object only when that kept field holds one of the values. `[shape]` shapes each element of an array. In tests, `testing.shape(fixture, shape)` gives the same result.
 
-Host events are `app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`, `settings.changed`, `storage.changed`, and `downloads.changed`, which delivers a row's status each time it changes.
+Host events are `app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`, `settings.changed`, `storage.changed`, and `downloads.changed`, which delivers a row's status each time it changes. `launcher.network` reports `{ wifi }` on each change once `app.launcher.wifi()` has been called. `process.output` (`{ handle, line }`, for a program started with `lines`), `process.exit` (`{ handle, code, last }`) and `service.action` (`{ id }`, a button of the service's notification) come from the capabilities below.
 
 A download job's Promise settles when its row ends: installed, failed, or cancelled. A paused row keeps the Promise open, and the job starts over when the user resumes it. Its URL must be https on a host under `network.hosts`, so downloads also need `network`. `installApk` refuses an APK that is not the expected package, is not signed by a listed key, or has no code for the device, before Android shows its install prompt.
 
 `app.folders` takes absolute paths, and each must lie in a granted folder. The user grants one in a launcher dialog that `pick` opens: a `suggested` folder on shared storage is offered first, and the user may choose another. DroidDeck keeps that grant until the add-on calls `release` or is uninstalled with its data. Installed games' folders that `app.library.games()` reports are granted while the add-on runs. A copy or move is a row of the Downloads tab and resumes after a stop. A move removes each source file only once its copy is in place. `app.library.export` takes a Steam or GOG game's files straight into a granted folder, without installing the game.
+
+`app.ui.share` and `app.ui.browse` work only while one of the add-on's screens is open, so a background task cannot open another app. `share` offers text, or a copy of a file from the add-on's files, through Android's share sheet.
+
+#### Native programs, the background service, and web pages
+
+`app.process` runs the programs a package ships under `bin/<abi>/<name>` and lists under `programs`. It needs `process.native`, a privileged permission (see [Signing and trust](#signing-and-trust)); bundled add-ons get it through the APK's signature. `paths()` gives the folders a program may use: `files` is where `app.files` reads and writes, `home` holds what the files quota should not count, such as a database, and `cache`, `external` (the launcher's folder on shared storage) and `storage` (the launcher's own storage on each volume) complete it. Every path an add-on passes, as a working folder, a socket, or to `remove`, must lie in `files` or `home`.
+
+- `start` resolves with a handle. A program's output goes to a log in the add-on's files, rotated with `rotate`; with `lines`, each line also arrives as `process.output`. Its end arrives as `process.exit`. `HOME` is the `home` folder, and `LD_` variables are refused.
+- `run` waits for a program's end and resolves with its code and the last 64 KiB it wrote.
+- `request` speaks HTTP/1.1 to a program listening on a Unix socket, so its API is reachable by the add-on and by no other app.
+- `freePort` finds ports for a program to listen on.
+- Every program ends when the add-on stops, is turned off, or the app crashes.
+
+`app.service` (`background.service`) keeps the launcher running while it is in the background, with a notification the add-on describes: a title, a text, progress, and up to three buttons that arrive as `service.action`. A tap opens one of the add-on's tabs. `start` returns false when Android does not allow a start, as from the background. The service ends with the add-on.
+
+`app.web` (`web.view`) opens a page in the launcher's web view: an https page of a host under `network.hosts`, or, with `openLocal` and `process.native`, the page a program serves on a Unix socket, with headers such as credentials added to every request. A `script` runs after each page loads.
+
+`app.folders.pick` with `launcher = true` (needs `process.native`) picks a folder in the launcher's own storage, never in the add-ons' folder, for a program that works there. The picker opens in `start`, lists `place` among its places, and offers `name` for a new folder.
 
 A host function that has no value returns `null`.
 
@@ -190,6 +214,8 @@ The code runs on Rhino 1.7.15. The Kotlin/JS compiler emits ES5, so classes, lam
 - **Missing in the engine:** `Proxy`, `Reflect`, lookbehind (`(?<=`, `(?<!`) and named groups in regular expressions, `matchAll`, `Promise.any`, `WeakRef`, `findLast`, and `Intl`.
 - Rhino has no `u` flag for regular expressions, and Kotlin's `Regex` adds it to every pattern. The engine leaves the flag out wherever the pattern means the same without it, so `Regex` works. It throws a `SyntaxError` for a pattern that needs the flag: Unicode property escapes (`\p{…}`), code point escapes (`\u{…}`), and emoji or other characters outside the Basic Multilingual Plane inside a character class or before a quantifier.
 - Tests run under the same rules: the test runner refuses the patterns the engine refuses, although Node could run them. `dlc.py build` also refuses a compiled module whose regular expressions use lookbehind, named groups or either escape, and names the Kotlin file and line.
+
+- **Added:** `crypto.getRandomValues` fills an integer typed array of up to 65,536 bytes from the device's secure random source. The API library's `randomBytes(count)` and `randomToken(length, alphabet)` use it for passwords and keys; `kotlin.random.Random` is not secure.
 
 An add-on depends only on the Kotlin standard library and the API library. Other libraries, such as `kotlinx.coroutines` and `kotlinx.serialization`, are not bundled.
 
@@ -272,7 +298,7 @@ A screen is a JSON tree of nodes that DroidDeck draws with its own components, s
 | `Row` | `spacing`, `arrangement`, `scroll` (sideways), `children` |
 | `Box` | `contentAlign`, `children` |
 | `Card` | `onClick`, `spacing`, `children` |
-| `Text` | `text`, `style`, `color`, `maxLines` |
+| `Text` | `text`, `style` (`headline`, `title`, `body`, `label`, `caption`), `color` (`accent`, `muted`, `ok`, `warn`, `error`), `maxLines` |
 | `Button` | `text`, `onClick`, `enabled`, `style` (`primary`, `secondary`, `compact`, `text`), `icon` |
 | `Chip` | `text`, `selected`, `tone` (`ok`, `busy`, `warn`), `onClick`, `enabled`: a filter tab with `onClick`, an info chip without |
 | `Icon` | `name`, `size`, `color`, `description` |
@@ -385,7 +411,7 @@ The user grants permissions at install and can revoke them in the manager. Every
 | `web.view` | normal | web pages from the add-on or its hosts |
 | `process.native` | privileged | native programs shipped in the package |
 
-Capabilities beyond `app.notify`, `app.net`, `app.packages`, `app.downloads`, `app.folders`, and `app.library` arrive with the add-ons that need them. Their permissions are reserved now so manifests stay valid. A privileged permission also needs a package signed by a key that DroidDeck trusts as privileged.
+Capabilities beyond `app.notify`, `app.net`, `app.packages`, `app.downloads`, `app.folders`, `app.library`, `app.launcher`, `app.process`, `app.service`, and `app.web` arrive with the add-ons that need them. Their permissions are reserved now so manifests stay valid. A privileged permission also needs a package signed by a key that DroidDeck trusts as privileged.
 
 ## Signing and trust
 

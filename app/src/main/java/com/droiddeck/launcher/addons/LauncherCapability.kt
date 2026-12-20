@@ -8,16 +8,19 @@ import com.droiddeck.addons.runtime.AddonContext
 import com.droiddeck.addons.runtime.Capability
 import com.droiddeck.addons.runtime.HostCall
 import com.droiddeck.launcher.plugins.HostEvents
+import com.droiddeck.launcher.runtime.LinuxRuntime
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * `app.launcher`: what the `app.foreground` and `app.session` events report, read now, and whether the device is on
- * Wi-Fi or Ethernet. Once an add-on asked for `wifi()`, each change arrives as `launcher.network` with `{ wifi }`.
+ * `app.launcher`: what the `app.foreground` and `app.session` events report, read now, whether the Linux runtime is
+ * set up, and whether the device is on Wi-Fi or Ethernet. Once an add-on asked for `wifi()`, each change arrives as
+ * `launcher.network` with `{ wifi }`.
  */
 internal class LauncherCapability(
     private val context: Context,
     private val foreground: () -> Boolean = { HostEvents.foreground.value },
     private val session: () -> Boolean = { HostEvents.session.value },
+    private val runtime: () -> Boolean = { LinuxRuntime.isInstalled(context) },
     private val watch: (Context, (Boolean) -> Unit) -> (() -> Unit) = ::watchWifi,
 ) : Capability {
     override val name = "launcher"
@@ -30,6 +33,7 @@ internal class LauncherCapability(
         return mapOf(
             "foreground" to HostCall.Now { foreground() },
             "session" to HostCall.Now { session() },
+            "runtime" to HostCall.Now { runtime() },
             "wifi" to HostCall.Now {
                 if (unwatch.get() == null) {
                     wifi.set(onWifi(context))

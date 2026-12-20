@@ -54,11 +54,13 @@ internal class ProcessCapability(
 
         fun need() = addon.require("process.native")
 
-        fun program(name: String): File {
+        fun shipped(name: String): File? {
             if (name !in addon.manifest.programs) throw ScriptError("process: '$name' is not listed under programs in manifest.json")
-            for (abi in abis()) addon.packageFile("bin/$abi/$name")?.let { return it }
-            throw ScriptError("process: the package has no '$name' for ${abis().joinToString()}")
+            return abis().firstNotNullOfOrNull { abi -> addon.packageFile("bin/$abi/$name") }
         }
+
+        fun program(name: String): File =
+            shipped(name) ?: throw ScriptError("process: the package has no '$name' for ${abis().joinToString()}")
 
         /** An absolute path inside the add-on's files or its programs' home. */
         fun inside(raw: String, call: String): File {
@@ -148,6 +150,17 @@ internal class ProcessCapability(
                     "storage" to appStorageRoots(context).map { it.path },
                     "addons" to File(context.filesDir, "addons").path,
                 )
+            },
+            "has" to HostCall.Now { args ->
+                need()
+                shipped(args.stringArg(0, "process.has")) != null
+            },
+            "remove" to HostCall.Later { args, result ->
+                need()
+                val raw = args.stringArg(0, "process.remove")
+                val target = inside(raw, "process.remove")
+                if (target.path in roots()) throw ScriptError("process.remove: $raw is the add-on's files or home itself")
+                io.execute { result(runCatching { target.exists() && target.deleteRecursively() }) }
             },
             "canonical" to HostCall.Now { args ->
                 need()

@@ -525,6 +525,7 @@ class AddonInstance(
                 "back" to f("ui.back") { host.back(id) },
                 "toast" to f("ui.toast") { a -> host.toast(id, a.stringArg(0, "ui.toast").take(200)) },
                 "copy" to f("ui.copy") { a -> host.copy(id, a.stringArg(0, "ui.copy").take(4096)) },
+                "showing" to f("ui.showing") { current != null },
                 "share" to f("ui.share") { a ->
                     val spec = a.objectArg(0, "ui.share")
                     val text = spec.text("text")?.take(MAX_SHARED_TEXT)

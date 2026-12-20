@@ -34,11 +34,12 @@ import java.io.File
 internal object AddonPrompts {
     /**
      * [suggested] is offered first; the picker opens straight away without one. With [launcher] the picker shows the
-     * launcher's own storage, opens in [start] and offers [name] for a new folder. [answer] gets the folder, or null.
+     * launcher's own storage, opens in [start], lists [place] among its places and offers [name] for a new folder.
+     * [answer] gets the folder, or null.
      */
     class Folder(
         val addon: String, val title: String?, val suggested: File?, val launcher: Boolean = false, val start: File? = null,
-        val name: String? = null, val answer: (File?) -> Unit,
+        val name: String? = null, val place: File? = null, val answer: (File?) -> Unit,
     )
 
     val folders = mutableStateListOf<Folder>()
@@ -63,7 +64,7 @@ internal fun AddonPromptsHost() {
         if (dir != null || request.suggested == null) AddonPrompts.answer(request, dir) else picking = false
     }
     if (request.launcher && picking) {
-        val rules = remember(request) { LauncherFolders.rules(ctx, request.start) }
+        val rules = remember(request) { LauncherFolders.rules(ctx, request.start, request.place) }
         val title = request.title ?: ctx.getString(R.string.addons_folder_pick, request.addon)
         FolderPicker(title, request.name, rules, onDismiss = { if (request.suggested == null) AddonPrompts.answer(request, null) else picking = false },
             tag = "addonFolderPicker", viewKey = "addon-folders") { dir -> AddonPrompts.answer(request, dir) }

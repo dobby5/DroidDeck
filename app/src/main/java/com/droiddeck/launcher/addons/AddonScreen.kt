@@ -277,6 +277,8 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
             "primary", "accent" -> pal.signal
             "muted", "secondary" -> colors.onSurfaceVariant
             "error" -> pal.error
+            "ok" -> pal.good
+            "warn" -> pal.warning
             else -> default
         }
         when (n.type) {

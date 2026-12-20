@@ -3,6 +3,8 @@ package com.droiddeck.addons.storage
 import com.droiddeck.addons.format.PackagePaths
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * An add-on's own folder. Paths are relative and pass [PackagePaths], so nothing outside [root] is reachable; all files
@@ -54,6 +56,17 @@ class FileSandbox(val root: File, private val quotaBytes: Long = 64L shl 20) {
         val grown = usage() - (if (append) 0 else old) + bytes.size
         if (grown > quotaBytes) throw QuotaException("the add-on's files would exceed $quotaBytes bytes")
         f.parentFile?.mkdirs()
-        if (append) f.appendBytes(bytes) else f.writeBytes(bytes)
+        if (append) {
+            f.appendBytes(bytes)
+            return
+        }
+        // A program the add-on runs may read the file at any moment, so it never sees half of it.
+        val staged = File(f.parentFile, ".${f.name}.${System.nanoTime()}.tmp")
+        try {
+            staged.writeBytes(bytes)
+            Files.move(staged.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            staged.delete()
+        }
     }
 }

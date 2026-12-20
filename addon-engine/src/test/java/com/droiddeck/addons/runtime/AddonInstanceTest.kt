@@ -33,6 +33,7 @@ class AddonInstanceTest {
     private val failed = mutableListOf<String>()
     private val opened = mutableListOf<String>()
     private val peers = mutableMapOf<String, AddonInstance>()
+    private val shared = mutableListOf<String>()
 
     private val host = object : AddonHost {
         override val appVersion = "1.0.0"
@@ -41,6 +42,9 @@ class AddonInstanceTest {
         override fun failed(addon: String, reason: String) { failed += "$addon: $reason" }
         override fun peer(id: String) = peers[id]
         override fun installedVersion(id: String) = peers[id]?.manifest?.version?.toString()
+        override fun share(addon: String, text: String?, file: File?, type: String?, title: String?) {
+            shared += "$type ${text ?: file?.readText()}"
+        }
     }
 
     private fun manifest(id: String, extra: String = "") =
@@ -346,6 +350,40 @@ class AddonInstanceTest {
         assertEquals(mapOf("n" to 1L), entry.params)
         assertEquals(true, Expr.parse("!screen.narrow").eval(scope))
         assertEquals(true, Expr.parse("screen.narrow && screen.width < 640").eval(a.scope(screen = mapOf("narrow" to true, "width" to 400L))))
+    }
+
+    @Test fun sharingWorksOnlyWhileAScreenIsOpen() = runBlocking {
+        val a = instance(
+            """
+            exports.share = function () {
+                var r = { showing: app.ui.showing() };
+                app.files.write("logs/out.log", "line");
+                try { app.ui.share({ text: "id" }); r.text = "ok"; } catch (e) { r.text = e.message; }
+                try { app.ui.share({ file: "logs/out.log", type: "text/plain" }); } catch (e) { r.file = e.message; }
+                try { app.ui.share({ text: "a", file: "logs/out.log" }); } catch (e) { r.both = e.message; }
+                try { app.ui.share({ file: "../x" }); } catch (e) { r.outside = e.message; }
+                app.state.set("r", r);
+            };
+            """.trimIndent(),
+        )
+        a.load()
+        a.perform(Action.Call("share", emptyMap()), a.scope())
+        a.settle()
+        val closed = a.state.root["r"] as Map<*, *>
+        assertEquals(false, closed["showing"])
+        assertTrue(closed["text"].toString(), "only while one of the add-on's screens is open" in closed["text"].toString())
+        assertTrue(shared.isEmpty())
+
+        a.current = "main"
+        a.perform(Action.Call("share", emptyMap()), a.scope())
+        a.settle()
+        val open = a.state.root["r"] as Map<*, *>
+        assertEquals(true, open["showing"])
+        assertEquals("ok", open["text"])
+        assertEquals(null, open["file"])
+        assertTrue(open["both"].toString(), "either text or a file" in open["both"].toString())
+        assertTrue(open["outside"].toString(), "ui.share" in open["outside"].toString())
+        assertEquals(listOf("text/plain id", "text/plain line"), shared)
     }
 
     @Test fun addonsTalkThroughDeclaredEventsAndExports() = runBlocking {

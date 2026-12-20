@@ -59,10 +59,11 @@ internal class FoldersCapability(
                 }
                 val suggested = (options["suggested"] as? String)?.let { if (launcher) launcherFolder(it, "suggested") else suggestion(it) }
                 val start = (options["start"] as? String)?.takeIf { launcher }?.let { launcherFolder(it, "start") }
+                val place = (options["place"] as? String)?.takeIf { launcher }?.let { launcherFolder(it, "place") }
                 val folderName = (options["name"] as? String)?.trim()?.take(120)?.ifEmpty { null }
                 val name = (addon as? AddonInstance)?.resolve(addon.manifest.name) ?: addon.manifest.name
                 lateinit var request: AddonPrompts.Folder
-                request = AddonPrompts.Folder(name, title, suggested, launcher, start, folderName) { dir ->
+                request = AddonPrompts.Folder(name, title, suggested, launcher, start, folderName, place) { dir ->
                     if (dir == null || !addon.active) return@Folder result(Result.success(null))
                     val picked = runCatching { if (launcher) launcherFolder(dir.path, "chosen") else pickable(dir) }
                     picked.getOrNull()?.let { grants.allow(it, keep = true) }

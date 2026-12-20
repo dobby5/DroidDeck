@@ -50,6 +50,7 @@ function EngineRegExp(pattern, flags) {
 }
 EngineRegExp.prototype = NativeRegExp.prototype;
 global.RegExp = EngineRegExp;
+if (!globalThis.crypto) globalThis.crypto = require("crypto").webcrypto;
 for (const name of ["Proxy", "Reflect", "WeakRef"]) delete global[name];
 
 const DROP = Symbol("drop");
@@ -91,7 +92,7 @@ const ASYNC = new Set([
   "ui.dialog", "net.request", "addons.call", "packages.info", "packages.digest", "downloads.installApk", "downloads.fetch",
   "folders.pick", "folders.locate", "folders.holds", "folders.list", "folders.zipEntries", "folders.size", "folders.remove",
   "folders.copy", "library.games", "library.steamPlan", "library.export", "library.uninstall",
-  "process.start", "process.run", "process.wait", "process.stop", "process.request", "process.freePort",
+  "process.start", "process.run", "process.wait", "process.stop", "process.request", "process.freePort", "process.remove",
 ]);
 
 function makeApp() {
@@ -187,7 +188,11 @@ function makeApp() {
       append(p, text) { files.set(p, (files.get(p) || "") + String(text)); },
       list: (folder) => [...files.keys()].filter((p) => !folder || p.startsWith(folder + "/")).map((p) => ({ name: p, size: files.get(p).length, folder: false })),
       exists: (p) => files.has(p),
-      delete: (p) => files.delete(p),
+      delete(p) {
+        let found = files.delete(p);
+        for (const k of [...files.keys()]) if (k.startsWith(p + "/")) found = files.delete(k) || found;
+        return found;
+      },
       size: (p) => (files.has(p) ? Buffer.byteLength(files.get(p)) : 0),
     },
     events,
@@ -198,7 +203,7 @@ function makeApp() {
     },
     ui: {
       open: notMocked("ui.open"), back: notMocked("ui.back"), toast: () => {}, dialog: notMocked("ui.dialog"), copy: () => {},
-      browse: notMocked("ui.browse"), share: notMocked("ui.share"),
+      browse: notMocked("ui.browse"), share: notMocked("ui.share"), showing: () => true,
     },
     navigation: { open: notMocked("navigation.open"), badge: () => {} },
     permissions: { has: (p) => (manifest.permissions || []).includes(p), list: () => [...(manifest.permissions || [])] },
@@ -224,15 +229,17 @@ function makeApp() {
       games: notMocked("library.games"), refresh: () => {}, steamPlan: notMocked("library.steamPlan"),
       export: notMocked("library.export"), install: notMocked("library.install"), uninstall: notMocked("library.uninstall"),
     },
-    launcher: { foreground: () => true, session: () => false, wifi: () => true },
+    launcher: { foreground: () => true, session: () => false, runtime: () => true, wifi: () => true },
     process: {
       paths: () => ({
-        files: "/data/addon/files", home: "/data/addon/process", cache: "/data/cache/addon", external: "/storage/emulated/0/Android/data/launcher/files",
+        files: "/data/launcher/files/addons/data/addon/files", home: "/data/launcher/files/addons/data/addon/process",
+        cache: "/data/launcher/cache/addons/addon", external: "/storage/emulated/0/Android/data/launcher/files",
         storage: ["/data/launcher", "/storage/emulated/0/Android/data/launcher"], addons: "/data/launcher/files/addons",
       }),
-      canonical: (p) => p.replace(/\/+$/, "") || "/",
+      canonical: (p) => p.replace(/\/+$/, "") || "/", has: () => true,
       start: notMocked("process.start"), run: notMocked("process.run"), wait: notMocked("process.wait"), stop: notMocked("process.stop"),
       kill: () => {}, running: () => [], request: notMocked("process.request"), freePort: notMocked("process.freePort"),
+      remove: notMocked("process.remove"),
     },
     service: { start: () => true, update: () => true, stop: () => {}, running: () => false },
     web: { open: notMocked("web.open"), close: () => {} },
