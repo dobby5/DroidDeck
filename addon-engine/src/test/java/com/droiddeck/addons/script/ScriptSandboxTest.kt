@@ -73,6 +73,12 @@ class ScriptSandboxTest {
         assertEquals(1L, box.eval("fine"))
     }
 
+    @Test fun theTimeBudgetCountsWorkNotWaiting() {
+        val start = ThreadClock.now()
+        Thread.sleep(300)
+        assertTrue(ThreadClock.now() - start < 150_000_000)
+    }
+
     @Test fun deepRecursionFailsCleanly() {
         val box = sandbox("exports.down = function down(n) { return down((n || 0) + 1) + 1; };")
         val e = box.fails("down", Budget(Long.MAX_VALUE, 10_000))

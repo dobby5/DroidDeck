@@ -16,7 +16,30 @@ import org.mozilla.javascript.Undefined
 /** Thrown from the instruction observer when a call into script runs out of its budget. Scripts cannot catch an [Error]. */
 class BudgetExceeded(message: String) : Error(message)
 
-/** What one entry into script may use: a number of interpreter instructions and a wall-clock time. */
+/** The calling thread's CPU time in nanoseconds: Android's on a device, the JVM's in tests, and elapsed time where neither is measured. */
+internal object ThreadClock {
+    private val read: () -> Long = android() ?: jvm() ?: System::nanoTime
+
+    fun now(): Long = read()
+
+    private fun android(): (() -> Long)? =
+        runCatching { android.os.Debug.threadCpuTimeNanos() }.getOrNull()?.takeIf { it > 0 }?.let { { android.os.Debug.threadCpuTimeNanos() } }
+
+    // java.lang.management is not part of Android, so the JVM's clock is reached by name.
+    private fun jvm(): (() -> Long)? = runCatching {
+        val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
+        val type = Class.forName("java.lang.management.ThreadMXBean")
+        if (type.getMethod("isCurrentThreadCpuTimeSupported").invoke(bean) != true) return null
+        val time = type.getMethod("getCurrentThreadCpuTime")
+        val clock = { time.invoke(bean) as Long }
+        clock.takeIf { it() > 0 }
+    }.getOrNull()
+}
+
+/**
+ * What one entry into script may use: a number of interpreter instructions and a time on the add-on's thread. The time
+ * is CPU time where the platform measures it, so a process Android throttles in the background is not stopped for waiting.
+ */
 class Budget(val instructions: Long, val millis: Long) {
     companion object {
         val LIFECYCLE = Budget(200_000_000, 10_000)
@@ -84,7 +107,7 @@ class ScriptSandbox(private val source: (path: String) -> String?, private val l
         enter()
         active = true
         remaining = budget.instructions
-        deadline = System.nanoTime() + budget.millis * 1_000_000
+        deadline = ThreadClock.now() + budget.millis * 1_000_000
         try {
             val result = block()
             cx.processMicrotasks()
@@ -330,7 +353,7 @@ class ScriptSandbox(private val source: (path: String) -> String?, private val l
         if (!active) throw BudgetExceeded("script ran outside a host call")
         remaining -= count
         if (remaining <= 0) throw BudgetExceeded("the add-on ran too many instructions")
-        if (System.nanoTime() > deadline) throw BudgetExceeded("the add-on ran for too long")
+        if (ThreadClock.now() > deadline) throw BudgetExceeded("the add-on ran for too long")
         val rt = Runtime.getRuntime()
         if (rt.totalMemory() - rt.freeMemory() > rt.maxMemory() / 10 * 9) throw BudgetExceeded("the add-on used too much memory")
     }
