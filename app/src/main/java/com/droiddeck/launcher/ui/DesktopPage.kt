@@ -107,7 +107,7 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
     val colors = MaterialTheme.colorScheme
     LaunchedEffect(Unit) { UserAppsState.refresh(ctx) }
     LaunchedEffect(s.ready) { com.droiddeck.launcher.store.StoreState.refresh(ctx) }
-    val installed = s.emulators.filter { it.anyInstalled }
+    val installed = s.emulators.filter { it.installed }
     val apps = UserAppsState.items
     var adding by rememberSaveable { mutableStateOf(false) }
     val mode = SessionService.MODE_DESKTOP
@@ -176,7 +176,7 @@ private fun DesktopDock(
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val narrow = LocalNarrowPane.current
-    val available = s.emulators.filter { !it.anyInstalled }
+    val available = s.emulators.filter { !it.installed }
     val flatpaks = com.droiddeck.launcher.store.StoreState.installed.filter { f -> apps.none { it.key == "flatpak:${f.id}" } }
     val keys = installed.map { "emu:${it.id}" } + apps.map { "user:${it.key}" } + flatpaks.map { "flatpak:${it.id}" }
     var lastAt by remember { mutableStateOf<Rect?>(null) }
@@ -206,24 +206,12 @@ private fun DesktopDock(
                             val flatpak = flatpaks.firstOrNull { "flatpak:${it.id}" == k }
                             val app = apps.firstOrNull { "user:${it.key}" == k }
                             if (e != null) {
-                                val system = emulatorSystems(e)
-                                val art = emulatorArt(e)
-                                val pkg = Library.packageId(e.id)?.let { id -> s.packages?.firstOrNull { it.id == id } }
-                                val apk = com.droiddeck.launcher.emulators.AndroidEmulatorInstaller.active(e.id)
-                                val progress = when {
-                                    pkg != null && s.packageBusyId == pkg.id -> s.packagePercent
-                                    apk != null -> if (apk.bytesTotal > 0) (apk.bytesDone * 100 / apk.bytesTotal).toInt() else -1
-                                    else -> null
-                                }
-                                val badge = listOfNotNull(
-                                    stringResource(R.string.emu_badge_update).takeIf { e.containerUpdate != null || e.androidUpdate != null },
-                                    stringResource(R.string.emu_badge_android).takeIf { e.androidInstalled != null },
-                                ).joinToString(" · ").ifEmpty { null }
+                                val system = if (e.systemRes != 0) stringResource(e.systemRes) else e.system.replaceFirstChar { c -> c.uppercase() }
                                 DesktopCard(
                                     k, e.name,
-                                    if (e.games.isEmpty() && e.systemRes != 0) system else "$system · " + pluralStringResource(R.plurals.mode_added_count, e.games.size, e.games.size),
-                                    art = art, first = i == 0, badge = badge, progress = progress,
-                                ) { at -> openFrom(at, art, k) }
+                                    if (e.id == "retroarch") system else "$system · " + pluralStringResource(R.plurals.mode_added_count, e.games.size, e.games.size),
+                                    art = e.iconRes, first = i == 0,
+                                ) { at -> openFrom(at, e.iconRes, k) }
                             } else if (flatpak != null) DesktopCard(
                                 k, flatpak.name, flatpak.summary ?: stringResource(R.string.flathub_name),
                                 art = flatpak.icon ?: com.droiddeck.launcher.store.FlathubApi.iconUrl(flatpak.id), first = i == 0,
@@ -241,16 +229,13 @@ private fun DesktopDock(
             available.forEach { e ->
                 key(e.id) {
                     val pkg = Library.packageId(e.id)?.let { id -> s.packages?.firstOrNull { it.id == id } }
-                    val apk = com.droiddeck.launcher.emulators.AndroidEmulatorInstaller.active(e.id)
                     val busyHere = pkg != null && s.packageBusyId == pkg.id
-                    val canGet = e.hasContainer && pkg != null && !s.busy && s.packageBusyId == null && s.ready && !s.packageCatalogLoading && !s.sessionRunning
-                    val system = emulatorSystems(e)
-                    val art = emulatorArt(e)
+                    val canGet = pkg != null && !s.busy && s.packageBusyId == null && s.ready && !s.packageCatalogLoading && !s.sessionRunning
+                    val system = if (e.systemRes != 0) stringResource(e.systemRes) else e.system.replaceFirstChar { c -> c.uppercase() }
                     DesktopCard(
                         "emu:${e.id}", e.name, if (busyHere) (s.packageStage ?: stringResource(R.string.store_installing)) else system,
-                        art = art, badge = if (busyHere || apk != null) null else stringResource(R.string.comp_get),
-                        progress = if (busyHere) s.packagePercent else apk?.let { if (it.bytesTotal > 0) (it.bytesDone * 100 / it.bytesTotal).toInt() else -1 },
-                        first = keys.isEmpty() && e == available.first(),
+                        art = e.iconRes, badge = if (busyHere) null else stringResource(R.string.comp_get),
+                        progress = if (busyHere) s.packagePercent else null, first = keys.isEmpty() && e == available.first(),
                     ) { at ->
                         if (canGet && pkg != null && at != null) {
                             a.onInstallPackage(pkg.id)
@@ -260,7 +245,7 @@ private fun DesktopDock(
                                 val r = row ?: return@Flight null
                                 Offset((end?.right ?: r.left) + 70.dp.toPx(), r.center.y)
                             }))
-                        } else openFrom(at, art, "emu:${e.id}")
+                        } else openFrom(at, e.iconRes, "emu:${e.id}")
                     }
                 }
             }
@@ -381,12 +366,8 @@ private fun DesktopFiles(s: FrontEndState, a: FrontEndActions) {
         SettingsRow(stringResource(R.string.setup_tool_files), stringResource(R.string.setup_tool_files_hint)) {
             SecondaryButton(stringResource(R.string.store_open), compact = true, onClick = a.onFiles)
         }
-        SettingsRow(
-            stringResource(com.droiddeck.plugins.emulators.R.string.emu_roms_title),
-            if (s.emu.folders.isEmpty()) stringResource(R.string.setup_tool_roms_hint)
-            else s.emu.folders.joinToString(" · ") { it.path },
-        ) {
-            SecondaryButton(stringResource(R.string.store_open), compact = true, onClick = a.onRoms)
+        SettingsRow(stringResource(R.string.setup_tool_roms), s.romsDir ?: stringResource(R.string.setup_tool_roms_hint)) {
+            SecondaryButton(stringResource(R.string.setup_choose), compact = true, onClick = a.onRoms)
         }
     }
     if (s.desktopPresent) SettingsGroup(stringResource(R.string.content_linux_desktop)) {

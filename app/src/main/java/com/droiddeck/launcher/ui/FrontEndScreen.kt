@@ -212,7 +212,6 @@ class FrontEndState(
     val storesView: String = SessionPrefs.DEFAULT_STORES_VIEW,
     val storeDownloadsActive: Int = 0,
     val updates: UpdatesState = UpdatesState(),
-    val emu: EmulatorsState = EmulatorsState(),
 )
 
 class FrontEndActions(
@@ -349,7 +348,6 @@ class FrontEndActions(
     val onEnsureNotifications: ((Boolean) -> Unit) -> Unit = { it(true) },
     val controller: ControllerActions? = null,
     val updates: UpdatesActions = UpdatesActions(),
-    val emuActions: EmulatorsActions = EmulatorsActions(),
 )
 
 internal object Motion {
@@ -697,9 +695,10 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     remember(density) { Hops.density = density; true }
     BackHandler(
-        enabled = !processSettingsPageVisible && (s.pageKey == null || page == null) && (selected.startsWith("user:") || selected == "store"),
+        enabled = !processSettingsPageVisible && (s.pageKey == null || page == null) &&
+            (selected.startsWith("emu:") || selected.startsWith("rom:") || selected.startsWith("user:") || selected == "store"),
     ) {
-        selected = "desktop"
+        selected = if (selected.startsWith("rom:")) "emu:" + selected.removePrefix("rom:").substringBefore(':') else "desktop"
     }
     val backToMore = s.pageKey == null && Hops.origin == null && selected in NavTabs.more(s)
     BackHandler(enabled = !processSettingsPageVisible && backToMore) {
@@ -732,7 +731,7 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
         s.pageKey == "controller-mapping" -> "setup"
         selected.startsWith("app:") -> "games"
         selected.startsWith("sound:") -> "soundtracks"
-        selected.startsWith("user:") || selected == "store" -> "desktop"
+        selected.startsWith("emu:") || selected.startsWith("rom:") || selected.startsWith("user:") || selected == "store" -> "desktop"
         else -> s.pageKey ?: selected
     }
     val railSelection = if (openTab in NavTabs.more(s)) NavTabs.MORE else openTab
@@ -1057,7 +1056,8 @@ private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Com
     }
     val hasBackTarget = backToMore || (s.pageKey != null && page != null) ||
         (s.pageKey == null && Hops.origin?.page == selected) ||
-        ((s.pageKey == null || page == null) && (pluginDetail != null || selected.startsWith("user:") || selected == "store"))
+        ((s.pageKey == null || page == null) &&
+            (pluginDetail != null || selected.startsWith("emu:") || selected.startsWith("rom:") || selected.startsWith("user:") || selected == "store"))
     val exitArmed = !processSettingsPageVisible && !hasBackTarget
     LaunchedEffect(exitArmed, selected) { ExitGesture.reset() }
     BackHandler(enabled = exitArmed && DevPreview.drawer == null) {

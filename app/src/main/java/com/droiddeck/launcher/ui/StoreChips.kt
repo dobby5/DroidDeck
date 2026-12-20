@@ -43,7 +43,6 @@ internal fun sourceColours(source: String): SourceColours = when (source) {
     Library.SOURCE_STEAM, Store.STEAM.id -> SourceColours(Color(0xFF16293D), Color(0xFF7CC4FF), Color(0xFF1A9FFF))
     Library.SOURCE_COLLECTION -> SourceColours(Color(0xFF2B1A3D), Color(0xFFD2A8FF), Color(0xFFA25BFF))
     FLATHUB -> SourceColours(Color(0xFF0B2E2B), Color(0xFF9FE3DD), FlathubTeal)
-    LIBRARY_EMULATORS -> SourceColours(Color(0xFF3A230E), Color(0xFFFFC999), Color(0xFFFF8A3D))
     else -> SourceColours(Color(0xFF1A1D22), Color(0xFF9AA3AF), Color(0xFF9AA3AF))
 }
 
@@ -62,7 +61,6 @@ internal fun sourceLabel(source: String): String = when (source) {
     Store.UBISOFT.id -> Store.UBISOFT.shortLabel
     Store.EA.id -> Store.EA.label
     Store.ROCKSTAR.id -> Store.ROCKSTAR.shortLabel
-    LIBRARY_EMULATORS -> stringResource(R.string.library_emulators)
     else -> stringResource(R.string.source_added)
 }
 

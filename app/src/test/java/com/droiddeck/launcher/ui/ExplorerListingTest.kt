@@ -68,7 +68,7 @@ class ExplorerListingTest {
     @Test fun folderStatsCountFoldersFilesAndPossibleGames() {
         val dir = tmp.newFolder("Games")
         for (d in listOf("Witcher", "saves", ".cache")) File(dir, d).mkdirs()
-        for (f in listOf("Setup.exe", "Zelda.nsp", "Mario.sfc", "track.bin", "disc.cue", "readme.txt", "archive.zip", ".hidden.exe")) File(dir, f).writeText("x")
+        for (f in listOf("Setup.exe", "Zelda.nsp", "Mario.nds", "track.bin", "disc.cue", "readme.txt", "archive.zip", ".hidden.exe")) File(dir, f).writeText("x")
         val stats = folderStats(dir)
         assertEquals(2, stats.folders)
         assertEquals(7, stats.files)
@@ -82,7 +82,7 @@ class ExplorerListingTest {
         assertTrue(possibleGame(file("Game.EXE")))
         assertTrue(possibleGame(file("Tool.AppImage")))
         assertTrue(possibleGame(file("Game.xci")))
-        assertTrue(possibleGame(file("Game.gba")))
+        assertTrue(possibleGame(file("Game.nds")))
         assertTrue(possibleGame(file("Game.iso")))
         assertFalse(possibleGame(file("Game.bin")))
         assertFalse(possibleGame(file("Game.7z")))

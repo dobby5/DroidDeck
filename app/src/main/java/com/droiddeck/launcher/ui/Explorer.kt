@@ -73,8 +73,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.R
-import com.droiddeck.launcher.emulators.RomFolders
-import com.droiddeck.launcher.emulators.RomPlatforms
 import com.droiddeck.launcher.files.FavoritesStore
 import com.droiddeck.launcher.files.PeIconExtractor
 import com.droiddeck.launcher.stores.formatBytes
@@ -113,8 +111,8 @@ internal fun explorerStorage(context: Context): List<ExplorerPlace> =
 
 internal fun explorerQuick(context: Context): List<ExplorerPlace> = buildList {
     File("/storage/emulated/0/Download").takeIf { it.isDirectory }?.let { add(ExplorerPlace(it, context.getString(R.string.fm_rail_downloads), Icons.Outlined.Download)) }
-    val roms = if (EmulatorsBridge.active) RomFolders.list(context).filter { it.reachable } else emptyList()
-    roms.forEach { add(ExplorerPlace(it.file, if (roms.size == 1) context.getString(R.string.fm_rail_roms) else it.name, Icons.Outlined.SportsEsports)) }
+    com.droiddeck.launcher.session.SessionPrefs.romsDir(context).takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
+        ?.let { add(ExplorerPlace(it, context.getString(R.string.fm_rail_roms), Icons.Outlined.SportsEsports)) }
     File("/storage/emulated/0/Pictures").takeIf { it.isDirectory }?.let { add(ExplorerPlace(it, context.getString(R.string.fm_rail_pictures), Icons.Outlined.Image)) }
 }
 
@@ -139,7 +137,7 @@ private val GAME_EXTS = setOf("exe", "appimage", "nsp", "xci", "nsz")
 internal fun possibleGame(file: File): Boolean {
     if (file.isDirectory) return file.name == "PS3_GAME"
     val ext = file.extension.lowercase()
-    return ext in GAME_EXTS || (ext.isNotEmpty() && ext !in setOf("bin", "img", "zip", "7z", "gz") && RomPlatforms.knownExt(ext))
+    return ext in GAME_EXTS || (ext.isNotEmpty() && ext !in setOf("bin", "img", "zip", "7z", "gz") && ext in com.droiddeck.launcher.frontend.Library.romExtensions)
 }
 
 internal fun folderStats(dir: File, showHidden: Boolean = false): FolderStats {

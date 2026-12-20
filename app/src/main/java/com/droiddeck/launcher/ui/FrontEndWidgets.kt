@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
@@ -38,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,7 +61,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalConfiguration
@@ -266,86 +263,6 @@ internal fun PrimaryButton(
         ))
         if (fill) FittedLabel(text, style, Modifier.weight(1f, fill = false))
         else Text(text, style = style, maxLines = 1)
-    }
-}
-
-/** A primary button whose end is an arrow that opens [onMenu]: one shape, with a focus stop for each part. */
-@Composable
-internal fun SplitPrimaryButton(
-    text: String,
-    menuDescription: String,
-    onMenu: () -> Unit,
-    enabled: Boolean = true,
-    main: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val pal = LocalPalette.current
-    val pillMode = LocalPillButtons.current
-    val btnShape = if (pillMode) CircleShape else Shape12
-    val outlined = LocalGradientOutline.current
-    val frontFocus = if (main) LocalFrontFocus.current else null
-    if (frontFocus != null) DisposableEffect(Unit) {
-        frontFocus.primaryAttached++
-        onDispose { frontFocus.primaryAttached-- }
-    }
-    val mainSrc = remember { MutableInteractionSource() }
-    val menuSrc = remember { MutableInteractionSource() }
-    val mainHot = rememberHot(mainSrc) && enabled
-    val menuHot = rememberHot(menuSrc)
-    val hot = mainHot || menuHot
-    val pressed = mainSrc.collectIsPressedAsState().value || menuSrc.collectIsPressedAsState().value
-    val scale by animateFloatAsState(if (pressed) 0.955f else if (hot) 1.02f else 1f, Motion.sp(0.5f, Spring.StiffnessMedium), label = "splitScale")
-    val lift by animateFloatAsState(if (hot) 14f else 6f, Motion.tw(300), label = "splitLift")
-    val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-    val fg = colors.onPrimary
-    val vertical = if (pillMode) 8.dp else 11.dp
-    // The focused part shifts away from the label colour, so its contrast never drops below the button's own.
-    val partHot = if (fg.luminance() > 0.5f) Color.Black.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.14f)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .onGloballyPositioned { placed[0] = it }
-            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-            .heightIn(min = if (pillMode) 40.dp else 48.dp)
-            .graphicsLayer { alpha = if (LaunchOrigin.flooding === placed) 0f else 1f; scaleX = scale; scaleY = scale; shadowElevation = lift.dp.toPx(); shape = btnShape; clip = false; ambientShadowColor = pal.signal; spotShadowColor = pal.signal }
-            .clip(btnShape)
-            .background(Brush.linearGradient(listOf(colors.primary, pal.primary2)))
-            .then(if (outlined) Modifier.border(2.dp, Brush.linearGradient(listOf(pal.primary2, colors.primary)), btnShape) else Modifier)
-            .glideBorder(hot, btnShape, pal.signal, hotFillAlpha = 0f),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxHeight()
-                .then(if (frontFocus != null) Modifier.liveFocus(frontFocus, frontFocus.primary).onFocusChanged { if (it.isFocused) frontFocus.last = FrontFocus.PRIMARY }
-                    else Modifier.paneItem("btn:$text"))
-                .downToFirstTile()
-                .background(if (mainHot) partHot else Color.Transparent)
-                .hoverable(mainSrc)
-                .clickable(role = Role.Button, interactionSource = mainSrc, indication = null, enabled = enabled) {
-                    placed[0]?.takeIf { it.isAttached }?.let { LaunchOrigin.mark(it.boundsInRoot(), placed) }
-                    onClick()
-                }
-                .padding(start = 18.dp, end = 14.dp, top = vertical, bottom = vertical),
-        ) {
-            Text(text, maxLines = 1, style = LocalTextStyle.current.merge(TextStyle(
-                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, color = if (enabled) fg else fg.copy(alpha = 0.5f),
-            )))
-        }
-        Box(Modifier.padding(vertical = 10.dp).width(1.dp).fillMaxHeight().background(fg.copy(alpha = 0.35f)))
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxHeight()
-                .paneItem("btn:$menuDescription")
-                .downToFirstTile()
-                .background(if (menuHot) partHot else Color.Transparent)
-                .hoverable(menuSrc)
-                .clickable(role = Role.Button, interactionSource = menuSrc, indication = null, onClickLabel = menuDescription, onClick = onMenu)
-                .padding(horizontal = 12.dp),
-        ) {
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = menuDescription, tint = fg, modifier = Modifier.size(24.dp))
-        }
     }
 }
 

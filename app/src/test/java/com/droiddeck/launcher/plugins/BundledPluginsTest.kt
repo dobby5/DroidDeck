@@ -2,20 +2,12 @@ package com.droiddeck.launcher.plugins
 
 import android.content.Context
 import android.os.Looper
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.test.core.app.ApplicationProvider
-import com.droiddeck.launcher.ui.SettingsSection
 import com.droiddeck.plugin.PluginGate
 import com.droiddeck.plugin.PluginPhase
-import com.droiddeck.plugins.emulators.EMULATORS_ID
-import com.droiddeck.plugins.emulators.EmulatorsFeature
-import com.droiddeck.plugins.emulators.emulatorsDescriptor
-import com.droiddeck.plugins.emulators.emulatorsEnabled
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -30,16 +22,6 @@ import org.robolectric.annotation.Config
 class BundledPluginsTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
 
-    private class Emulators : EmulatorsFeature {
-        val calls = mutableListOf<String>()
-        override fun started(context: Context) { calls += "started" }
-        override fun stopped(context: Context) { calls += "stopped" }
-        override fun route(origin: String) = "emu:" + origin.substringAfter(':')
-        @Composable override fun Emulator(route: String, modifier: Modifier) {}
-        @Composable override fun Rom(route: String, modifier: Modifier) {}
-        @Composable override fun Settings() {}
-    }
-
     private class Music : com.droiddeck.plugins.music.MusicFeature {
         val calls = mutableListOf<String>()
         override fun started(context: Context) { calls += "started" }
@@ -47,13 +29,12 @@ class BundledPluginsTest {
     }
 
     private val music = Music()
-    private val emulators = Emulators()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     @Before fun install() {
         ctx.getSharedPreferences(PluginGate.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        PluginRegistry.install(ctx, listOf(emulatorsDescriptor { emulators }, com.droiddeck.plugins.music.musicDescriptor { music }))
+        PluginRegistry.install(ctx, listOf(com.droiddeck.plugins.music.musicDescriptor { music }))
         idle()
     }
 
@@ -63,34 +44,8 @@ class BundledPluginsTest {
         PluginRegistry.uninstall()
         installBundledPlugins(ctx)
         assertTrue(PluginRegistry.slots.all { it.rejected == null })
-        assertEquals(listOf(EMULATORS_ID, "music", "example", "recomps", "syncthing"), PluginRegistry.slots.map { it.descriptor.id })
+        assertEquals(listOf("music", "example", "recomps", "syncthing"), PluginRegistry.slots.map { it.descriptor.id })
         assertEquals(listOf("soundtracks", "hello", "recomps", "sync"), PluginRegistry.tabs.map { it.route })
-    }
-
-    @Test fun emulatorsOwnTheirRoutesSettingsAndDownloads() {
-        assertTrue(PluginRegistry.isActive(EMULATORS_ID))
-        assertEquals(listOf("started"), emulators.calls)
-        assertEquals("desktop", PluginRegistry.detail("emu:dolphin")?.parent)
-        assertEquals("emu:dolphin", PluginRegistry.detail("rom:dolphin:abc")?.back?.invoke("rom:dolphin:abc"))
-        assertNull(PluginRegistry.detail("app:rom:abc"))
-        assertEquals(EMULATORS_ID, PluginRegistry.owner("app:rom:abc")?.id)
-        assertNull(PluginRegistry.owner("app:620"))
-        assertEquals("emu:dolphin", PluginRegistry.provider("emulators:dolphin")?.route("emulators:dolphin"))
-        assertTrue(SettingsSection.entries.any { it.key == EMULATORS_ID })
-        assertEquals(1, PluginRegistry.content(EMULATORS_ID).size)
-
-        PluginRegistry.setEnabled(EMULATORS_ID, false)
-        idle()
-        assertEquals(PluginPhase.OFF, PluginRegistry.status(EMULATORS_ID).phase)
-        assertEquals(listOf("started", "stopped"), emulators.calls)
-        assertFalse(emulatorsEnabled(ctx))
-        assertNull(PluginRegistry.detail("emu:dolphin"))
-        assertFalse(PluginRegistry.routeLive("app:rom:abc"))
-        assertFalse(PluginRegistry.downloadAllowed("emulators:dolphin"))
-        assertFalse(SettingsSection.entries.any { it.key == EMULATORS_ID })
-        assertNotNull(SettingsSection.known(EMULATORS_ID))
-        assertEquals("settings:$EMULATORS_ID", PluginRoutes.entry(PluginRegistry.descriptor(EMULATORS_ID)!!))
-        assertTrue(PluginRegistry.isActive("music"))
     }
 
     @Test fun musicOwnsItsTabAndSoundtrackRoutesButLeavesTheirDrawingToTheLibrary() {

@@ -396,7 +396,7 @@ private fun GameStatusLine(source: String, game: Library.SteamGame?, item: Catal
 }
 
 @Composable
-internal fun StatusChip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, tint: Color? = null) {
+private fun StatusChip(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, tint: Color? = null) {
     val colors = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -541,7 +541,7 @@ private fun TabBarBumper(label: String, description: String, leading: Boolean, o
 }
 
 @Composable
-internal fun GameTitle(title: String, logo: Any?, titleSize: TextUnit) {
+private fun GameTitle(title: String, logo: Any?, titleSize: TextUnit) {
     var failed by remember(logo) { mutableStateOf(false) }
     if (logo != null && !failed) AsyncImage(
         model = logo, contentDescription = title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,

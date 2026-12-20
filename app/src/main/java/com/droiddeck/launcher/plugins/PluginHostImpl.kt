@@ -35,7 +35,7 @@ internal class PageReg(
 )
 
 internal class DetailReg(
-    val plugin: String, val prefix: String, val parent: String, val back: (String) -> String, val padded: Boolean,
+    val plugin: String, val prefix: String, val parent: String, val back: (String) -> String,
     val content: @Composable (String, Modifier) -> Unit,
 )
 
@@ -181,8 +181,8 @@ internal class PluginHostImpl(
         override fun page(route: String, badge: () -> Boolean, count: () -> Int, padded: Boolean, content: @Composable (Modifier) -> Unit) =
             add("page $route") { pages += PageReg(id, route, badge, count, padded, content) }
 
-        override fun detail(prefix: String, parent: String, back: (String) -> String, padded: Boolean, content: @Composable (String, Modifier) -> Unit) =
-            add("detail $prefix") { details += DetailReg(id, prefix, parent, back, padded, content) }
+        override fun detail(prefix: String, parent: String, back: (String) -> String, content: @Composable (String, Modifier) -> Unit) =
+            add("detail $prefix") { details += DetailReg(id, prefix, parent, back, content) }
 
         override fun intercept(route: String, handler: (String) -> Boolean) =
             add("intercept $route") { intercepts += route to handler }

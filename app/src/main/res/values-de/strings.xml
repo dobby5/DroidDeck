@@ -4594,7 +4594,7 @@
     <string name="library_accounts">Store-Konten</string>
     <string name="library_account_sign_in">Anmelden</string>
     <string name="library_account_sign_out">Abmelden</string>
-    <string name="library_manage_stores">Bibliothek verwalten</string>
+    <string name="library_manage_stores">Stores verwalten</string>
     <string name="library_all_games">Alle Spiele</string>
     <string name="library_custom_games">Eigene Spiele</string>
     <string name="store_account_signed_out">Nicht angemeldet</string>

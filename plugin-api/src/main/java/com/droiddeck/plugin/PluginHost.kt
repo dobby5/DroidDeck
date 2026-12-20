@@ -75,13 +75,12 @@ interface PluginNavigation {
 
     /**
      * Draws every route under [prefix] (for example `rom:`) while the rail highlights [parent]. Back from a route
-     * opens what [back] returns for it. With [padded] false, [content] gets the page's unpadded modifier.
+     * opens what [back] returns for it.
      */
     fun detail(
         prefix: String,
         parent: String,
         back: (route: String) -> String = { parent },
-        padded: Boolean = true,
         content: @Composable (route: String, modifier: Modifier) -> Unit,
     )
 

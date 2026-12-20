@@ -5,7 +5,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.droiddeck.plugin.PluginGate
-import com.droiddeck.plugins.emulators.EMULATORS_ID
 
 private const val EXAMPLE_ID = "example"
 private const val HELLO_ROUTE = "hello"
@@ -30,10 +29,8 @@ private fun WithPlugins(route: String) {
 
 @DroidDeckPreviews @Composable private fun PluginManagerPreview() = WithPlugins("settings:${SettingsSection.PLUGINS.key}")
 @DroidDeckPreviews @Composable private fun ExamplePluginPreview() = WithPlugins(HELLO_ROUTE)
-@DroidDeckPreviews @Composable private fun EmulatorsSettingsPreview() = PreviewHost { FrontEndScreen(sampleState(navigate = "settings:$EMULATORS_ID"), sampleActions) }
 
 internal val pluginsPreviewCases: List<PreviewCase> = listOf(
     PreviewCase("plugin-manager") { WithPlugins("settings:${SettingsSection.PLUGINS.key}") },
     PreviewCase("plugin-example", ready = { com.droiddeck.launcher.addons.AddonManager.running[EXAMPLE_ID]?.state?.get(listOf("count")) != null }) { WithPlugins(HELLO_ROUTE) },
-    PreviewCase("plugin-emulators-settings") { PreviewHost { FrontEndScreen(sampleState(navigate = "settings:$EMULATORS_ID"), sampleActions) } },
 )

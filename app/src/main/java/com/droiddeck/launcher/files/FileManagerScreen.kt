@@ -1137,10 +1137,8 @@ fun FileManagerScreen(
         }
         val quickItems = buildList {
             File("/storage/emulated/0/Download").takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_downloads), Icons.Filled.Download, it, stringResource(R.string.fm_rail_downloads_short))) }
-            val romFolders = if (com.droiddeck.launcher.ui.EmulatorsBridge.active) com.droiddeck.launcher.emulators.RomFolders.list(context).filter { it.reachable } else emptyList()
-            romFolders.forEach { f ->
-                add(locItem(if (romFolders.size == 1) stringResource(R.string.fm_rail_roms) else f.name, Icons.Filled.SportsEsports, f.file))
-            }
+            SessionPrefs.romsDir(context).takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
+                ?.let { add(locItem(stringResource(R.string.fm_rail_roms), Icons.Filled.SportsEsports, it)) }
             com.droiddeck.launcher.runtime.LinuxRuntime.logDir(context).takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_session_logs), Icons.Filled.Description, it)) }
             File("/storage/emulated/0/Pictures").takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_pictures), Icons.Filled.Image, it)) }
         }

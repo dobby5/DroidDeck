@@ -51,17 +51,12 @@ internal fun PluginsSettings(host: MenuHost) {
 
 /** A plugin's own Settings tab: the rows the host draws, then what the plugin draws. */
 @Composable
-internal fun PluginSection(id: String, host: MenuHost, front: PluginFrontEnd) {
+internal fun PluginSection(id: String, host: MenuHost) {
     if (PluginRegistry.rows(id).isNotEmpty()) {
         SettingsGroup(PluginRegistry.descriptor(id)?.title?.text() ?: stringResource(R.string.setup_tab_plugins)) { PluginSettingsRows(id, host) }
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalPluginFrontEnd provides front, LocalPluginMenuHost provides host) {
-        PluginRegistry.content(id).forEach { it() }
-    }
+    PluginRegistry.content(id).forEach { it() }
 }
-
-/** The settings page a plugin's own settings content is drawn in, for bridges that reuse the launcher's rows. */
-internal val LocalPluginMenuHost = androidx.compose.runtime.staticCompositionLocalOf<MenuHost?> { null }
 
 @Composable
 private fun PluginOfferBanner() {

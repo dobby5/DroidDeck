@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<paths>
-    <root-path name="storage" path="storage" />
-    <root-path name="mnt" path="mnt" />
-    <external-path name="external" path="." />
-</paths>

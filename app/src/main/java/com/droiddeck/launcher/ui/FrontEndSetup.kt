@@ -842,7 +842,7 @@ internal fun SetupPanel(
                         }
                     }
                     GLASSES_TAB -> GlassesSetupPanel()
-                    else -> sections.getOrNull(tab)?.plugin?.let { PluginSection(it, host, PluginFrontEnd(s, a) {}) }
+                    else -> sections.getOrNull(tab)?.plugin?.let { PluginSection(it, host) }
                 }
             }
         }
