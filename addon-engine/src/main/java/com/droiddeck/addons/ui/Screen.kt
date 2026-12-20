@@ -304,7 +304,7 @@ class ScreenParser(
             "LazyGrid" to spec(false, setOf("items"), "items" to Kind.VALUE, "key" to Kind.TEXT, "spacing" to Kind.NUMBER, "minWidth" to Kind.NUMBER, "resetOn" to Kind.VALUE),
             "Spacer" to spec(false, emptySet(), "size" to Kind.NUMBER),
             "Divider" to spec(false),
-            "Dialog" to spec(true, setOf("visible"), "title" to Kind.TEXT, "text" to Kind.TEXT, "confirm" to Kind.BUTTON, "dismiss" to Kind.BUTTON, "onDismiss" to Kind.ACTION),
+            "Dialog" to spec(true, setOf("visible"), "title" to Kind.TEXT, "text" to Kind.TEXT, "confirm" to Kind.BUTTON, "dismiss" to Kind.BUTTON, "onDismiss" to Kind.ACTION, "wide" to Kind.VALUE),
             "ProgressIndicator" to spec(false, emptySet(), "progress" to Kind.VALUE, "style" to Kind.STYLE),
             "Qr" to spec(false, setOf("value"), "value" to Kind.TEXT, "size" to Kind.NUMBER, "description" to Kind.TEXT),
         )

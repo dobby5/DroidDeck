@@ -41,7 +41,7 @@ class ScreenTest {
     }
 
     @Test fun badExpressionsAreRejected() {
-        for (bad in listOf("state.", "1 +", "foo(1)", "state[0", "'open")) {
+        for (bad in listOf("state.", "1 +", "foo(1)", "state[0", "'open", "background", "state.run == open")) {
             try { Expr.parse(bad); fail("accepted '$bad'") } catch (e: ExprException) { }
         }
     }
@@ -81,7 +81,7 @@ class ScreenTest {
                 {"type": "Button", "text": "@locale:run", "style": "compact", "onClick": "run"}
               ]},
               {"type": "Row", "scroll": true, "children": [
-                {"type": "Chip", "text": "All", "selected": "state.count == 3", "onClick": {"set": "state.filter", "value": "all"}},
+                {"type": "Chip", "text": "All", "selected": "state.count == 3", "onClick": {"set": "state.filter", "value": "'all'"}},
                 {"type": "Chip", "text": "Ready", "tone": "'ok'"}
               ]},
               {"type": "LazyGrid", "items": "state.items", "key": "name", "minWidth": 120,

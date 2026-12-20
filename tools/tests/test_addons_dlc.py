@@ -269,6 +269,17 @@ class ToolTest(unittest.TestCase):
         self.assertIn("unknown node type 'Marquee'", errors)
         self.assertIn("Text: missing 'text'", errors)
 
+        doc["children"] = [
+            {"type": "Button", "text": "Hi ${count}", "onClick": {"set": "state.mode", "value": "open"}},
+            {"type": "Button", "text": "${len(state.items)} ok", "enabled": "blink(1)", "onClick": {"set": "state.mode", "value": "'open'"}},
+        ]
+        screen.write_text(json.dumps(doc), encoding="utf-8")
+        errors = dlc.validate(dlc.read_folder(folder))[0]
+        self.assertEqual(sorted(e.split(": ", 1)[1].split(":")[0] for e in errors),
+                         ["unknown function 'blink'", "unknown name 'count'", "unknown name 'open'"])
+        doc["children"] = []
+        screen.write_text(json.dumps(doc), encoding="utf-8")
+
         manifest = folder / "manifest.json"
         m = json.loads(manifest.read_text(encoding="utf-8"))
         m["permissions"] = ["root"]
@@ -462,6 +473,9 @@ class EngineDriftTest(unittest.TestCase):
         self.assertEqual(int(re.search(r"const val MAX_DEPTH = (\d+)", text)[1]), dlc.MAX_DEPTH)
         self.assertEqual(regex(text, "ID"), dlc.NODE_ID.pattern)
         self.assertEqual(regex(text, "NAME"), dlc.NAME.pattern)
+        expr = kotlin("ui/Expr.kt")
+        self.assertEqual(strings(call(expr, "FUNCTIONS = setOf(")), dlc.EXPR_FUNCTIONS)
+        self.assertEqual(strings(call(expr, "ROOTS = setOf(")), dlc.EXPR_ROOTS)
 
     def test_storage_rules(self):
         text = kotlin("storage/SchemaDatabase.kt")

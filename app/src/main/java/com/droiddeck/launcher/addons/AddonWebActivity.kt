@@ -119,7 +119,7 @@ class AddonWebActivity : ComponentActivity() {
                 BackLink(stringResource(R.string.mode_back), compact = true) { finish() }
                 Text(page.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = colors.onBackground, maxLines = 1)
                 Box(Modifier.weight(1f))
-                url?.let { Text(Uri.parse(it).authority.orEmpty(), fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant, maxLines = 1) }
+                (page.target as? AddonWebPage.Target.Url)?.url?.let { Text(Uri.parse(it).authority.orEmpty(), fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant, maxLines = 1) }
                 SecondaryButton(stringResource(R.string.addons_web_reload), compact = true) { web?.reload() }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))

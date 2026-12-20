@@ -80,6 +80,11 @@ PERMISSIONS = {
 ID = re.compile(r"[a-z][a-z0-9]*([._-][a-z0-9]+)*")
 KEY = re.compile(r"[a-z][A-Za-z0-9_]{0,63}")
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+EXPR_FUNCTIONS = {"len", "empty", "str", "num", "contains", "lower", "upper", "round", "join", "min", "max", "t", "asset"}
+EXPR_ROOTS = {"state", "settings", "params", "item", "index", "addon", "screen"}
+EXPR_STRING = re.compile(r"'(?:[^'\\]|\\.)*'")
+EXPR_WORD = re.compile(r"(?<![\w.])([A-Za-z_]\w*)(\s*\()?")
+TEMPLATE_PART = re.compile(r"\$\{(.*?)\}")
 EVENT = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 HOST = re.compile(r"(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 LOCALE = re.compile(r"[a-z]{2,3}([-_][A-Za-z0-9]{2,8})?")
@@ -137,7 +142,7 @@ SPECS = {
     "LazyGrid": (False, {"items"}, {"items": "value", "key": "text", "spacing": "number", "minWidth": "number", "resetOn": "value"}),
     "Spacer": (False, set(), {"size": "number"}),
     "Divider": (False, set(), {}),
-    "Dialog": (True, {"visible"}, {"title": "text", "text": "text", "confirm": "button", "dismiss": "button", "onDismiss": "action"}),
+    "Dialog": (True, {"visible"}, {"title": "text", "text": "text", "confirm": "button", "dismiss": "button", "onDismiss": "action", "wide": "value"}),
     "ProgressIndicator": (False, set(), {"progress": "value", "style": "style"}),
     "Qr": (False, {"value"}, {"value": "text", "size": "number", "description": "text"}),
 }
@@ -709,6 +714,8 @@ class ScreenCheck:
     def prop(self, kind: str, raw, at: str):
         if kind == "text":
             self.text(raw, at)
+        elif kind == "value":
+            self.expression(raw, at)
         elif kind == "binding":
             self.binding(raw, at)
         elif kind == "action":
@@ -755,6 +762,20 @@ class ScreenCheck:
             return self.problem(f"{at} must be text")
         if raw.startswith("@locale:") and raw[len("@locale:"):] not in self.locale_keys:
             self.problem(f"{at} uses missing locale key '{raw[len('@locale:'):]}'")
+        elif not raw.startswith(("@locale:", "@asset:")):
+            for part in TEMPLATE_PART.findall(raw.replace("$$", "")):
+                self.expression(part, at)
+
+    def expression(self, raw, at: str):
+        """The names an expression reads, as the engine's parser checks them; the engine reports the rest on load."""
+        if not isinstance(raw, str) or raw.startswith(("@locale:", "@asset:")):
+            return
+        for name, call in EXPR_WORD.findall(EXPR_STRING.sub("''", raw)):
+            if call:
+                if name not in EXPR_FUNCTIONS:
+                    self.problem(f"{at}: unknown function '{name}'")
+            elif name not in EXPR_ROOTS | {"true", "false", "null"}:
+                self.problem(f"{at}: unknown name '{name}': paths start at {', '.join(sorted(EXPR_ROOTS))}, and text is quoted, as in '{name}'")
 
     def binding(self, raw, at: str):
         parts = raw.split(".") if isinstance(raw, str) else []
@@ -784,6 +805,7 @@ class ScreenCheck:
                 pass
             elif "set" in raw:
                 self.binding(raw["set"], f"{at}.set")
+                self.expression(raw.get("value"), f"{at}.value")
             elif "toggle" in raw:
                 self.binding(raw["toggle"], f"{at}.toggle")
             elif "open" in raw:
@@ -799,9 +821,10 @@ class ScreenCheck:
             return
         if not isinstance(raw, dict):
             return self.problem(f"{at}: arguments must be an object")
-        for k in raw:
+        for k, v in raw.items():
             if not NAME.fullmatch(str(k)):
                 self.problem(f"{at}: invalid argument name '{k}'")
+            self.expression(v, f"{at}.{k}")
 
 
 def check_storage(text: str, path: str) -> list[str]:

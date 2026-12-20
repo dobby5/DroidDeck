@@ -110,7 +110,7 @@
                   "selected": "settings.run == 'open'",
                   "onClick": {
                     "set": "settings.run",
-                    "value": "open"
+                    "value": "'open'"
                   }
                 },
                 {
@@ -120,7 +120,7 @@
                   "selected": "settings.run == 'background'",
                   "onClick": {
                     "set": "settings.run",
-                    "value": "background"
+                    "value": "'background'"
                   }
                 },
                 {
@@ -231,7 +231,7 @@
               "selected": "settings.run == 'open'",
               "onClick": {
                 "set": "settings.run",
-                "value": "open"
+                "value": "'open'"
               }
             },
             {
@@ -241,7 +241,7 @@
               "selected": "settings.run == 'background'",
               "onClick": {
                 "set": "settings.run",
-                "value": "background"
+                "value": "'background'"
               }
             },
             {
@@ -305,7 +305,7 @@
               "style": "compact",
               "onClick": {
                 "set": "state.dialog",
-                "value": "reset"
+                "value": "'reset'"
               },
               "id": "reset"
             }

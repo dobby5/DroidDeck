@@ -3169,6 +3169,9 @@
         "onDismiss": {
           "$ref": "#/$defs/action"
         },
+        "wide": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
         "children": {
           "type": "array",
           "items": {

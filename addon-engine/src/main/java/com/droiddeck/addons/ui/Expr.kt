@@ -2,7 +2,7 @@ package com.droiddeck.addons.ui
 
 class ExprException(message: String) : IllegalArgumentException(message)
 
-/** Names and functions an expression can reach; screens provide `state`, `params`, `item`, `settings`, `valid`. */
+/** Names and functions an expression can reach: the [Expr.ROOTS] and the host's functions. */
 interface Scope {
     fun root(name: String): Any?
 
@@ -63,6 +63,7 @@ sealed class Expr {
     companion object {
         const val MAX_LENGTH = 2000
         val FUNCTIONS = setOf("len", "empty", "str", "num", "contains", "lower", "upper", "round", "join", "min", "max", "t", "asset")
+        val ROOTS = setOf("state", "settings", "params", "item", "index", "addon", "screen")
 
         fun parse(text: String): Expr = Parser(text).parse()
     }
@@ -336,7 +337,8 @@ private class Parser(private val text: String) {
                     if (!eat(")")) fail("expected ')'")
                 }
                 Expr.Call(name, args)
-            } else Expr.Root(name)
+            } else if (name in Expr.ROOTS) Expr.Root(name)
+            else fail("unknown name '$name': paths start at ${Expr.ROOTS.joinToString()}, and text is quoted, as in '$name'")
         }
     }
 

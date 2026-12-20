@@ -319,7 +319,7 @@ A screen is a JSON tree of nodes that DroidDeck draws with its own components, s
 | `Choice` | `label`, `status`, `selected`, `enabled`, `onClick`, `copy` (text a copy button puts on the clipboard) |
 | `Spacer` | `size` |
 | `Divider` | none |
-| `Dialog` | `visible`, `title`, `text`, `confirm`, `dismiss` (`{ "text", "onClick" }`), `onDismiss`, `children` |
+| `Dialog` | `visible`, `title`, `text`, `confirm`, `dismiss` (`{ "text", "onClick" }`), `onDismiss`, `wide` (up to 640 dp instead of Android's dialog width, for content side by side), `children`; content taller than the screen scrolls |
 | `ProgressIndicator` | `progress`, `style` |
 | `Qr` | `value`, `size` (default 200), `description`: a QR code of `value`, dark on white, for another device's camera |
 
@@ -335,7 +335,7 @@ An image source (`Image.src`, `Tile.image`, `Tile.wide`) is `@asset:path`, or an
 ### Values
 
 - **Text properties** take plain text, `@locale:key`, or text with `${expression}` parts.
-- **Other values** take a JSON literal, or a string that is an expression, such as `"state.count > 0"`.
+- **Other values** take a JSON literal, or a string that is an expression, such as `"state.count > 0"`. Text in an expression is quoted, so `{ "set": "state.mode", "value": "'open'" }` stores the text `open`; a bare word would be a path, and a path that does not start at one of the roots below is refused.
 - **Bindings** are paths under `state.` or `settings.` that the input reads and writes.
 - **Expressions** are a small language, not JavaScript:
   - paths (`state.items[0].name`), literals, `+ - * / %`, comparisons, `&& || !`, and `a ? b : c`;
