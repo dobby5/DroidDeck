@@ -1,13 +1,15 @@
 {
   "type": "Screen",
-  "title": "${state.port.name}",
+  "spacing": 0,
   "onOpen": { "call": "showPort", "args": { "id": "params.id" } },
   "children": [
     {
-      "type": "Row", "spacing": 16, "visible": "state.port != null", "children": [
-        { "type": "Box", "weight": 1, "align": "start", "children": [{ "type": "Tile", "title": "${state.port.name}", "image": "state.port.cover" }] },
+      "type": "Row", "spacing": 22, "padding": { "top": 8 }, "visible": "state.port != null", "children": [
+        { "type": "Image", "src": "state.port.cover", "shape": "capsule", "size": 132, "align": "start", "description": "${state.port.name}", "visible": "!screen.narrow" },
+        { "type": "Image", "src": "state.port.cover", "shape": "capsule", "size": 84, "align": "start", "description": "${state.port.name}", "visible": "screen.narrow" },
         {
-          "type": "Column", "weight": 3, "spacing": 8, "align": "start", "children": [
+          "type": "Column", "weight": 1, "spacing": 6, "align": "start", "children": [
+            { "type": "Text", "id": "name", "text": "${state.port.name}", "style": "headline" },
             { "type": "Text", "text": "${state.port.kind}", "color": "muted" },
             {
               "type": "Row", "scroll": true, "spacing": 6, "children": [
@@ -18,7 +20,7 @@
               ]
             },
             {
-              "type": "Row", "scroll": true, "spacing": 8, "children": [
+              "type": "Row", "scroll": true, "spacing": 8, "padding": { "top": 4 }, "visible": "!screen.narrow", "children": [
                 { "type": "Button", "id": "cancel", "text": "${state.port.actions.cancel.text}", "visible": "state.port.actions.cancel.has",
                   "enabled": "state.port.actions.cancel.enabled", "onClick": { "call": "act", "args": { "id": "state.port.actions.cancel.id" } } },
                 { "type": "Button", "id": "install", "style": "primary", "text": "${state.port.actions.install.text}", "visible": "state.port.actions.install.has",
@@ -33,6 +35,20 @@
             }
           ]
         }
+      ]
+    },
+    {
+      "type": "Row", "scroll": true, "spacing": 8, "padding": { "top": 12 }, "visible": "state.port != null && screen.narrow", "children": [
+        { "type": "Button", "id": "cancel", "text": "${state.port.actions.cancel.text}", "visible": "state.port.actions.cancel.has",
+          "enabled": "state.port.actions.cancel.enabled", "onClick": { "call": "act", "args": { "id": "state.port.actions.cancel.id" } } },
+        { "type": "Button", "id": "install", "style": "primary", "text": "${state.port.actions.install.text}", "visible": "state.port.actions.install.has",
+          "enabled": "state.port.actions.install.enabled", "onClick": { "call": "act", "args": { "id": "state.port.actions.install.id" } } },
+        { "type": "Button", "id": "play", "style": "primary", "text": "${state.port.actions.play.text}", "visible": "state.port.actions.play.has",
+          "onClick": { "call": "act", "args": { "id": "state.port.actions.play.id" } } },
+        { "type": "Button", "id": "open-installed", "text": "${state.port.actions.openInstalled.text}", "visible": "state.port.actions.openInstalled.has",
+          "onClick": { "call": "act", "args": { "id": "state.port.actions.openInstalled.id" } } },
+        { "type": "Button", "id": "update", "text": "${state.port.actions.update.text}", "visible": "state.port.actions.update.has",
+          "onClick": { "call": "act", "args": { "id": "state.port.actions.update.id" } } }
       ]
     },
     {
@@ -56,7 +72,7 @@
       ]
     },
     {
-      "type": "LazyColumn", "items": "state.port.files", "spacing": 12,
+      "type": "LazyColumn", "items": "state.port.files", "spacing": 0,
       "item": {
         "type": "Group", "id": "files", "title": "${item.title}", "children": [
           { "type": "Setting", "title": "${item.aboutTitle}", "summary": "${item.about}", "stacked": true, "visible": "item.about != ''" },

@@ -106,3 +106,18 @@ test("the detail page lists what the port still needs", async () => {
   assert.equal(d.actions.install.has, true);
   assert.deepEqual(d.files[0].rows.map((r) => r.label), ["from", "how", "to"]);
 });
+
+test("a page reads every job from one list of the queue", () => {
+  const running = { key: st.jobKey("apk", "sonic-cd"), state: "running" } as DroidDeckAddon.DownloadStatus;
+  let lists = 0;
+  app.downloads.list = () => {
+    lists++;
+    return [running];
+  };
+  app.downloads.status = () => {
+    throw new Error("asked for one job");
+  };
+  const seen = st.withJobs(() => [st.active("apk", "sonic-cd"), st.active("data", "sonic-cd"), st.withJobs(() => st.job("apk", "sonic-cd"))]);
+  assert.deepEqual(seen, [running, null, running]);
+  assert.equal(lists, 1);
+});

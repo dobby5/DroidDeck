@@ -35,6 +35,7 @@ const local = (r: Row) => r.found.find(isInstalled) ?? null;
 
 export function matchesQuery(r: Row, query: string): boolean {
   const words = query.trim().split(/\s+/).filter((w) => w !== "").map((w) => w.toLowerCase());
+  if (words.length === 0) return true;
   const hay = catalog.titles(r.port).concat(catalog.repos(r.port)).map((s) => s.toLowerCase());
   return words.every((w) => hay.some((h) => h.indexOf(w) >= 0));
 }
@@ -71,18 +72,28 @@ const STATUS_TEXT: { [s in Status]: DroidDeckAddon.LocaleKey } = {
 };
 const STATUS_TONE: { [s in Status]: string } = { update: "warn", ready: "ok", installed: "ok", found: "busy", owned: "plain" };
 
+interface Keyed {
+  row: Row;
+  name: string;
+  rank: number;
+  updated: string;
+}
+
 export function visible(list: Row[], query: string, filter: Filter, sort: Sort): Row[] {
-  const byName = (a: Row, b: Row) => (a.port.name.toLowerCase() < b.port.name.toLowerCase() ? -1 : a.port.name.toLowerCase() > b.port.name.toLowerCase() ? 1 : 0);
-  const desc = (f: (r: Row) => number | string) => (a: Row, b: Row) => (f(a) < f(b) ? 1 : f(a) > f(b) ? -1 : 0);
-  const order: (a: Row, b: Row) => number = {
-    suggested: (a: Row, b: Row) => rank(a) - rank(b) || b.port.downloads - a.port.downloads || byName(a, b),
-    popular: (a: Row, b: Row) => b.port.downloads - a.port.downloads || byName(a, b),
-    updated: (a: Row, b: Row) => desc((r) => catalog.updated(r.port))(a, b) || byName(a, b),
-    added: (a: Row, b: Row) => desc((r) => r.port.added)(a, b) || byName(a, b),
+  const byName = (a: Keyed, b: Keyed) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  const desc = (f: (k: Keyed) => number | string) => (a: Keyed, b: Keyed) => (f(a) < f(b) ? 1 : f(a) > f(b) ? -1 : 0);
+  const order: (a: Keyed, b: Keyed) => number = {
+    suggested: (a: Keyed, b: Keyed) => a.rank - b.rank || b.row.port.downloads - a.row.port.downloads || byName(a, b),
+    popular: (a: Keyed, b: Keyed) => b.row.port.downloads - a.row.port.downloads || byName(a, b),
+    updated: (a: Keyed, b: Keyed) => desc((k) => k.updated)(a, b) || byName(a, b),
+    added: (a: Keyed, b: Keyed) => desc((k) => k.row.port.added)(a, b) || byName(a, b),
     title_asc: byName,
-    title_desc: (a: Row, b: Row) => byName(b, a),
+    title_desc: (a: Keyed, b: Keyed) => byName(b, a),
   }[sort];
-  return sortBy(list.filter((r) => matchesQuery(r, query) && matchesFilter(r, filter)), order);
+  // Each row's keys are worked out once: a sort of 500 rows compares several thousand pairs.
+  const keyed = list.filter((r) => matchesQuery(r, query) && matchesFilter(r, filter))
+    .map((r): Keyed => ({ row: r, name: r.port.name.toLowerCase(), rank: rank(r), updated: catalog.updated(r.port) }));
+  return sortBy(keyed, order).map((k) => k.row);
 }
 
 const working = (id: string) => (["apk", "data", "store"] as st.JobKind[]).some((k) => st.active(k, id) !== null);

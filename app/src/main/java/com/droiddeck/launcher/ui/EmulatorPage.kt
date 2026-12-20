@@ -312,7 +312,7 @@ private fun DownloadProgress(d: DownloadEntry, onCancel: () -> Unit) {
                 Text(d.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when {
-                        d.state == DownloadState.FAILED -> d.error?.let { stringResource(R.string.stores_dl_failed_reason, it) } ?: stringResource(R.string.ports_download_failed)
+                        d.state == DownloadState.FAILED -> d.error?.let { stringResource(R.string.stores_dl_failed_reason, it) } ?: stringResource(R.string.apk_download_failed)
                         d.bytesTotal > 0 -> "${formatBytes(d.bytesDone)} / ${formatBytes(d.bytesTotal)}" + d.detail.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                         d.detail.isNotBlank() -> d.detail
                         else -> stringResource(R.string.store_starting)

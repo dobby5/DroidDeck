@@ -16,8 +16,10 @@ function draw() {
 }
 
 function render() {
-  app.state.set("list", view.list(list));
-  if (shown !== null) app.state.set("port", view.detail(shown));
+  st.withJobs(() => {
+    app.state.set("list", view.list(list));
+    if (shown !== null) app.state.set("port", view.detail(shown));
+  });
   app.navigation.badge("recomps", st.updates().length);
 }
 

@@ -228,7 +228,7 @@ private fun FinishedRow(d: DownloadEntry, s: FrontEndState, a: FrontEndActions, 
         StripLabel(d.name, d.origin?.substringBefore(':') ?: d.store.id, if (d.state == DownloadState.INSTALLED) doneLabel(d) else stringResource(R.string.stores_dl_cancelled),
             Color.White.copy(alpha = 0.72f), label = d.origin?.let { originLabel(it).text() })
         if (d.state == DownloadState.INSTALLED) Box(Modifier.bloomIn(bloom, GATHER_HOLD_MS + 150)) {
-            if (d.origin != null) RoundAction(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.ports_open_in_recomps), primary = true) { openOrigin(d, show) }
+            if (d.origin != null) RoundAction(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.downloads_open_origin, originLabel(d.origin).text()), primary = true) { openOrigin(d, show) }
             else RoundAction(Icons.Filled.PlayArrow, stringResource(R.string.stores_play), primary = true) { if (d.key == EpicClient.DOWNLOAD_KEY) a.onEpicLauncher() else if (d.key == com.droiddeck.launcher.stores.battlenet.BattleNetClient.DOWNLOAD_KEY) a.onBattleNet() else launchStoreGame(d.store, d.id, s, a) }
         }
     }
@@ -388,7 +388,7 @@ private fun DownloadCard(d: DownloadEntry, s: FrontEndState, a: FrontEndActions)
                         CancelAction { DownloadQueue.clear(ctx, d.key) }
                     }
                     DownloadState.INSTALLED -> Box(Modifier.bloomIn(true, 420)) {
-                        if (d.origin != null) RoundAction(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.ports_open_in_recomps), primary = true) { openOrigin(d, show) }
+                        if (d.origin != null) RoundAction(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.downloads_open_origin, originLabel(d.origin).text()), primary = true) { openOrigin(d, show) }
                         else RoundAction(Icons.Filled.PlayArrow, stringResource(R.string.stores_play), primary = true) { if (d.key == EpicClient.DOWNLOAD_KEY) a.onEpicLauncher() else if (d.key == com.droiddeck.launcher.stores.battlenet.BattleNetClient.DOWNLOAD_KEY) a.onBattleNet() else launchStoreGame(d.store, d.id, s, a) }
                     }
                     DownloadState.CANCELLED -> {}

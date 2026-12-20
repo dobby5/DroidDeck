@@ -71,15 +71,15 @@ object ApkSessions {
 
     fun failure(context: Context, status: Int, message: String?): String = when {
         message?.contains("NO_MATCHING_ABIS") == true || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-            context.getString(R.string.ports_apk_fail_cpu, Build.SUPPORTED_ABIS.joinToString(", "))
+            context.getString(R.string.apk_fail_cpu, Build.SUPPORTED_ABIS.joinToString(", "))
         message?.contains("UPDATE_INCOMPATIBLE") == true || status == PackageInstaller.STATUS_FAILURE_CONFLICT ->
-            context.getString(R.string.ports_apk_fail_conflict)
-        message?.contains("VERSION_DOWNGRADE") == true -> context.getString(R.string.ports_apk_fail_downgrade)
-        status == PackageInstaller.STATUS_FAILURE_STORAGE -> context.getString(R.string.ports_apk_fail_storage)
-        status == PackageInstaller.STATUS_FAILURE_ABORTED -> context.getString(R.string.ports_apk_fail_cancelled)
-        status == PackageInstaller.STATUS_FAILURE_BLOCKED -> context.getString(R.string.ports_apk_fail_blocked)
-        status == PackageInstaller.STATUS_FAILURE_INVALID -> context.getString(R.string.ports_apk_fail_invalid)
-        else -> context.getString(R.string.ports_apk_fail_other, message ?: status.toString())
+            context.getString(R.string.apk_fail_conflict)
+        message?.contains("VERSION_DOWNGRADE") == true -> context.getString(R.string.apk_fail_downgrade)
+        status == PackageInstaller.STATUS_FAILURE_STORAGE -> context.getString(R.string.apk_fail_storage)
+        status == PackageInstaller.STATUS_FAILURE_ABORTED -> context.getString(R.string.apk_fail_cancelled)
+        status == PackageInstaller.STATUS_FAILURE_BLOCKED -> context.getString(R.string.apk_fail_blocked)
+        status == PackageInstaller.STATUS_FAILURE_INVALID -> context.getString(R.string.apk_fail_invalid)
+        else -> context.getString(R.string.apk_fail_other, message ?: status.toString())
     }
 
     fun launch(context: Context, pkg: String): Boolean {

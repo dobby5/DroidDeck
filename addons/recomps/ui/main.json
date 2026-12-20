@@ -5,16 +5,14 @@
   "onOpen": { "call": "opened", "args": { "only": "params.only", "title": "params.title" } },
   "children": [
     {
-      "type": "Row", "spacing": 8, "children": [
-        { "type": "Text", "text": "@locale:title", "style": "headline", "maxLines": 1 },
-        { "type": "Text", "id": "count", "text": "${state.list.count}", "style": "caption", "maxLines": 1 },
-        { "type": "Spacer", "size": 0, "weight": 1 },
+      "type": "Header", "id": "header", "title": "@locale:title", "count": "${state.list.count}", "query": "state.query",
+      "placeholder": "@locale:search", "onQuery": "changed", "display": true, "children": [
         { "type": "Button", "id": "update-all", "style": "compact", "text": "${state.list.updateAll}", "visible": "state.list.updates > 0",
           "enabled": "!state.list.updating", "onClick": "updateAll" },
-        { "type": "Dropdown", "id": "sort", "selected": "state.sort", "options": "state.list.sorts", "onChange": "changed" }
+        { "type": "Dropdown", "id": "sort", "icon": "Sort", "label": "@locale:sort", "selected": "state.sort", "options": "state.list.sorts",
+          "onChange": "changed" }
       ]
     },
-    { "type": "TextField", "id": "search", "value": "state.query", "placeholder": "@locale:search", "onChange": "changed" },
     {
       "type": "Row", "scroll": true, "spacing": 8, "children": [
         { "type": "Chip", "id": "filter-all", "text": "${state.list.allLabel}", "selected": "state.filter == 'all'",
@@ -31,6 +29,7 @@
     { "type": "Text", "id": "note", "text": "${state.list.note}", "color": "muted", "visible": "state.list.note != ''" },
     {
       "type": "LazyGrid", "id": "list", "items": "state.list.shown", "key": "${item.id}", "minWidth": 116, "spacing": 12,
+      "resetOn": "state.sort + '|' + state.filter",
       "item": {
         "type": "Tile", "title": "${item.name}", "image": "item.cover", "wide": "item.shot", "badge": "${item.badge}", "badgeTone": "item.tone",
         "corner": "${item.store}", "subtitle": "${item.line}", "onClick": { "call": "openPort", "args": { "id": "item.id" } }

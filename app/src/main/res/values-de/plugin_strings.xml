@@ -90,6 +90,7 @@
     <string name="addons_folder_use">Diesen Ordner verwenden</string>
     <string name="addons_folder_other">Anderen wählen</string>
     <string name="addons_folder_pick">Ordner für %1$s wählen</string>
+    <string name="downloads_open_origin">In %1$s öffnen</string>
     <string name="addons_copy_path">Pfad kopieren</string>
     <string name="addons_folder_busy">Ein anderer Vorgang schreibt gerade in diesen Ordner oder einen darin. Starte dies erneut, wenn er fertig ist.</string>
     <string name="addons_move_close_steam">Schließe zuerst Steam: Das Spiel wird aus seiner Steam-Bibliothek entfernt.</string>

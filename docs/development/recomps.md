@@ -4,13 +4,20 @@ The Recomps tab (More → Recomps, key `recomps`) lists native Android apps made
 decompilation, static recompilation or a source port. It installs the app and copies the player's own copy of the
 PC game to where the app reads it: from a copy on the device, or downloaded from Steam or GOG when the player owns it there.
 
+It is the bundled `recomps` add-on (`addons/recomps`), written in Kotlin against the add-on API
+([docs/addons/README.md](../addons/README.md)); the launcher holds no Recomps code. The add-on's files: `Catalog.kt`
+(feeds), `Match.kt` (which games the player has), `Data.kt` (folders and partial copies), `Apk.kt` (installed builds and
+updates), `State.kt` (what it keeps and its jobs), `View.kt` (what the two screens in `ui/` show), `Text.kt` and
+`Util.kt` (shared helpers) and `Main.kt` (hooks and exports). Its tests: `python tools/addons/dlc.py test addons/recomps`.
+
 Only ports whose input is a PC game and whose output is an Android APK are listed. Console recomps need a dump that
 no store sells, and desktop builds of PC ports run through DroidDeck's other paths.
 
 ## Catalogs
 
-DroidDeck keeps no list of its own. `PortCatalog` reads the catalogs that two community apps publish, caches each
-in `files/ports/`, revalidates it with its ETag after 6 hours, and merges them by GitHub repo.
+DroidDeck keeps no list of its own. `Catalog.kt` reads the catalogs that two community apps publish, caches each in
+the add-on's storage (`feeds/<id>.json`), revalidates it with its ETag after 6 hours, and merges them by GitHub repo.
+The merged list is cached as `ports.json`, so the tab draws at once while the feeds are checked.
 
 1. **Recompa** (`https://recompa.app/index.json`, `kalasyan/recompa`): entries with `original_platform` `pc` or
    `dos` and at least one fork with a released APK. Each fork gives the APK URL, size, sha256, package and signing
@@ -27,8 +34,8 @@ storage, 15 of them another app's `Android/data` folder.
 
 ## Does the player have the game?
 
-`PortMatch.copies` collects store installs (`StoresState.installed`), the Steam client's libraries (internal and SD
-card) and every owned game in the signed-in stores (`StoresState.library`).
+`Match.kt` `copies` takes what `app.library.games()` lists: store installs, the Steam client's libraries (internal and
+SD card) and every owned game in the signed-in stores.
 
 - A Steam app ID the catalog mentions (a store link, or "Steam … app 10150" in the instructions) decides Steam
   matches alone.
@@ -65,7 +72,7 @@ name*), each placed at the top of the target. A bare `Download` is not counted a
 ## Which folders DroidDeck may create
 
 Android's storage rules decide this, not the catalog ([scoped storage](https://source.android.com/docs/core/storage/scoped),
-[all-files access](https://developer.android.com/training/data-storage/manage-all-files)). `PortData.kindOf` sorts a
+[all-files access](https://developer.android.com/training/data-storage/manage-all-files)). `Data.kt` `kindOf` sorts a
 folder into one of three kinds:
 
 | Folder | DroidDeck can write it | When it is created | The port reads it |
@@ -85,14 +92,15 @@ So the page:
 
 ## Downloads, progress and the queue
 
-Every Recomps job (an APK download and install, a copy, a store download into a folder) runs in the Downloads queue, so
-it gets the queue's progress, speed and time left, its notification (pause, cancel, done), and a row in Downloads. The
-rows borrow Steam as their store and carry `origin = "recomps:<port>"`: they show a Recomps chip, their Play opens the
-port's page, and the done notification opens the Recomps tab. They are not saved across restarts (a stopped copy or store
-download resumes when started again: copies from their record, store downloads from the engine's journal).
+Every Recomps job (an APK download and install, a copy, a store download into a folder) runs in the Downloads queue
+through `app.downloads`, `app.folders.copy` and `app.library.export`, so it gets the queue's progress, speed and time
+left, its notification (pause, cancel, done), and a row in Downloads. The rows carry `origin = "recomps:<key>"`: they
+show a Recomps chip, and their open button and the done notification open the Recomps tab. A store download into a
+folder is kept in the add-on's storage (`jobs`) and queued again when the add-on loads, resuming from the engine's
+journal; a stopped copy resumes from its record when it is started again.
 
-The port's page shows the same progress inline, with *Downloads ›*, which opens Downloads as a hop (`Hops.go`) so its
-*Back to Recomps* chip and the B button return to the same port. Sizes are shown before anything starts: the APK on
+The port's page shows the same progress inline, with *Downloads ›*, which opens Downloads
+(`app.navigation.open("downloads")`). Sizes are shown before anything starts: the APK on
 *Install app · 208 MB*, a store download's size and size on disk, and the copy's total once the folder is read.
 
 ## Downloading the game straight into the port's folder
@@ -100,7 +108,7 @@ The port's page shows the same progress inline, with *Downloads ›*, which open
 Instead of installing a game in a store library and copying it, an owned game can be downloaded straight into the folder
 the port reads:
 
-- **Steam**, any OS and branch (`steam/export.rs`, `SteamExportJob`). The planner takes an OS (`windows`, `macos`,
+- **Steam**, any OS and branch (`app.library.export`, which runs `steam/export.rs` through `SteamExportJob`). The planner takes an OS (`windows`, `macos`,
   `linux`) and an unencrypted branch; the manifest request code is asked for that branch. The export writes the depots
   into the folder and registers nothing with Steam (no app manifest, no library entry, no shared depots). Shared storage
   can't hold symlinks, which macOS `.app` bundles use for their frameworks, so they are written as copies of what they
@@ -121,7 +129,7 @@ Downloads marked it installed.
 ## Ports that need another build of the game
 
 Seven PC ports say they need the **macOS** (CyPort, for Cyberpunk 2077) or **Linux** build (RimWorld, Valheim, Silksong,
-Project Zomboid, Prison Architect, Factorio). `PortCatalog.osIn` reads that from the instructions ("for macOS", "the
+Project Zomboid, Prison Architect, Factorio). `Catalog.kt` `osIn` reads that from the instructions ("for macOS", "the
 Linux version"). DroidDeck's store installs are Windows builds, so for these the page offers no store copy and says
 which build to bring. Decomp Buddy's "Mac" plans are read too, which gives CyPort its folder (`cyport-android/game`).
 
@@ -149,13 +157,15 @@ For each thing the port needs, the page offers (see above for where folders come
 
 **Copy or move:** a copy leaves the installed game as it is. A move takes each file out of the source once its copy is
 in place (a rename when both folders are on one volume, so it is instant and the game never takes its size twice),
-removes the folders it emptied, and then uninstalls what is left of the store install the way the Library would
-(`StoresState.uninstall` for DroidDeck's store installs, whose `.droiddeck-store.json` stays for it; `SteamStore.uninstall`
-for the Steam library, which removes the app manifest). A move from a folder the player picked only empties that folder.
-A Steam move waits for Steam to be closed, and no move starts while the store is downloading or updating that game. A
-stopped move resumes from where it stopped; the files already moved are in the target.
+removes the folders it emptied. When it took the whole install (`origin.whole` in the copy's result), the add-on then
+uninstalls what is left with `app.library.uninstall`, the way the Library would (DroidDeck's store installs keep their
+`.droiddeck-store.json` for it; for the Steam library it removes the app manifest). A move from a folder the player
+picked only empties that folder. The host refuses a Steam move while Steam runs, and no move starts while the store is
+downloading or updating that game. A stopped move resumes from where it stopped; the files already moved are in the
+target.
 
-`PortData.copy` skips files already in the target with the same size, so a stopped copy picks up where it was. A ZIP is
+`app.folders.copy` skips files already in the target with the same size, so a stopped copy picks up where it was. Two
+jobs never write the same folder at once: the second fails and says so. A ZIP is
 written to `.part` and renamed when complete. Copying needs all-files access; the button asks for it.
 
 Android 11 and later let only the owning app write to `Android/data/<package>` and `Android/obb/<package>`. For those
@@ -163,7 +173,7 @@ ports the folder choice is disabled unless it is writable, and the page suggests
 
 ## Installing the app
 
-`PortApk.install` downloads the APK for this device's CPU (Recompa's `variants` and `abis`), checking the catalog's
+`State.kt` `installApk` downloads the APK for this device's CPU (Recompa's `variants` and `abis`), checking the catalog's
 sha256. A zipped APK is taken out of the zip at Recompa's `entry.path` and checked against `entry.sha256`. Then it
 checks:
 
@@ -171,8 +181,9 @@ checks:
   Android's `NO_MATCHING_ABIS`; the package is remembered as not for this device;
 - the package name and signer against the catalog when it gives them.
 
-It then installs through `PackageInstaller`; Android shows its own prompt. The result comes back to `PortInstallReceiver`,
-declared in the manifest and not exported, and the APK's Downloads row stays open ("Waiting for Android to install it…")
+It then installs through `app.packages.install`, which uses `PackageInstaller`; Android shows its own prompt. The
+result comes back to the add-on host's receiver, declared in the manifest and not exported, and the APK's Downloads row
+stays open ("Waiting for Android to install it…")
 until Android answers, so a cancelled prompt is reported as cancelled, never as installed. Failures are shown in words on
 the port's page.
 
@@ -181,11 +192,11 @@ the port's page.
 Nothing here is maintained by DroidDeck: updates come from the catalogs, the way Recompa finds them
 (`core/install/PortStatus.kt`, `InstalledRelease.kt`).
 
-- **Which release is installed:** the tag DroidDeck recorded when it installed the APK (`files/ports-apk/<package>`,
-  with the APK's `versionCode`, so a record stops counting once the app is replaced from elsewhere). Otherwise the
-  release whose sha256 matches the installed APK, from every release of the fork (current, `history`, `variants`, zip
-  `entry`, and `former_lines`). Otherwise the release whose tag reads as the app's version name. Hashes are cached by
-  path, size and modified time.
+- **Which release is installed:** the tag DroidDeck recorded when it installed the APK (storage key `records`, with
+  the APK's `versionCode` and update time, so a record stops counting once the app is replaced from elsewhere).
+  Otherwise the release whose sha256 matches the installed APK (`app.packages.digest`), from every release of the fork
+  (current, `history`, `variants`, zip `entry`, and `former_lines`). Otherwise the release whose tag reads as the app's
+  version name.
 - **Whether it may be updated:** the installed signer must be one the fork lists. One of the fork's `former_lines`
   means the author changed keys; the page says to uninstall first. Any other signer is never updated.
 - **When:** the tab loads the catalogs when opened, and DroidDeck revalidates them (ETags) on return to the app at most
@@ -196,8 +207,15 @@ Nothing here is maintained by DroidDeck: updates come from the catalogs, the way
 ## Library
 
 A game's page in the Library shows **Android port** when the saved catalog has a port of it (same matching as above,
-with the Steam app ID for Steam games). It opens that port in the Recomps tab. The button reads only the cached
+with the Steam app ID for Steam games): the manifest's `gameActions` names the export `gamePage`, which the game page
+asks for its buttons. It opens that port's page, or the list of them when there are several. The button reads only the cached
 catalogs, so opening a game never starts a download; it appears once the tab has loaded the catalogs.
+
+## Data from the compiled plugin
+
+Recomps was a compiled plugin before. On the first start of a build with the add-on, `PluginData` moves what the
+plugin kept (`files/ports/delivered.json`, `partial.json`, and the install records and incompatible list in
+`files/ports-apk/`) into the add-on's storage, then removes the plugin's files. The cached feeds are fetched again.
 
 ## Not done yet
 

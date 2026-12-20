@@ -416,7 +416,6 @@ dependencies {
     implementation project(':xr-core')
     implementation project(':plugin-api')
     implementation project(':addon-engine')
-    implementation project(':plugins:recomps')
     implementation project(':plugins:emulators')
     implementation project(':plugins:music')
     implementation project(':plugins:syncthing')

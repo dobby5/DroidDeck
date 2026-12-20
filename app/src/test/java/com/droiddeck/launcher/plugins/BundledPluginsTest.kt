@@ -12,9 +12,6 @@ import com.droiddeck.plugins.emulators.EMULATORS_ID
 import com.droiddeck.plugins.emulators.EmulatorsFeature
 import com.droiddeck.plugins.emulators.emulatorsDescriptor
 import com.droiddeck.plugins.emulators.emulatorsEnabled
-import com.droiddeck.plugins.recomps.RECOMPS_ID
-import com.droiddeck.plugins.recomps.RecompsFeature
-import com.droiddeck.plugins.recomps.recompsDescriptor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,16 +40,6 @@ class BundledPluginsTest {
         @Composable override fun Settings() {}
     }
 
-    private class Recomps : RecompsFeature {
-        val opened = mutableListOf<String>()
-        val resumed = mutableListOf<String>()
-        override val updates = 2
-        override fun check(context: Context) {}
-        override fun open(portId: String) { opened += portId }
-        override fun resume(context: Context, job: String): Boolean { resumed += job; return true }
-        @Composable override fun Page(modifier: Modifier) {}
-    }
-
     private class Music : com.droiddeck.plugins.music.MusicFeature {
         val calls = mutableListOf<String>()
         override fun started(context: Context) { calls += "started" }
@@ -75,7 +62,6 @@ class BundledPluginsTest {
     private val music = Music()
     private val sync = Sync()
     private val emulators = Emulators()
-    private val recomps = Recomps()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -90,7 +76,7 @@ class BundledPluginsTest {
 
     @Before fun install() {
         ctx.getSharedPreferences(PluginGate.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        PluginRegistry.install(ctx, listOf(emulatorsDescriptor { emulators }, recompsDescriptor { recomps }, com.droiddeck.plugins.music.musicDescriptor { music },
+        PluginRegistry.install(ctx, listOf(emulatorsDescriptor { emulators }, com.droiddeck.plugins.music.musicDescriptor { music },
             com.droiddeck.plugins.syncthing.syncthingDescriptor { sync }))
         idle()
     }
@@ -101,8 +87,8 @@ class BundledPluginsTest {
         PluginRegistry.uninstall()
         installBundledPlugins(ctx)
         assertTrue(PluginRegistry.slots.all { it.rejected == null })
-        assertEquals(listOf(EMULATORS_ID, RECOMPS_ID, "music", "syncthing", "example"), PluginRegistry.slots.map { it.descriptor.id })
-        assertEquals(listOf("recomps", "soundtracks", "sync", "hello"), PluginRegistry.tabs.map { it.route })
+        assertEquals(listOf(EMULATORS_ID, "music", "syncthing", "example", "recomps"), PluginRegistry.slots.map { it.descriptor.id })
+        assertEquals(listOf("soundtracks", "sync", "hello", "recomps"), PluginRegistry.tabs.map { it.route })
     }
 
     @Test fun emulatorsOwnTheirRoutesSettingsAndDownloads() {
@@ -128,7 +114,7 @@ class BundledPluginsTest {
         assertFalse(SettingsSection.entries.any { it.key == EMULATORS_ID })
         assertNotNull(SettingsSection.known(EMULATORS_ID))
         assertEquals("settings:$EMULATORS_ID", PluginRoutes.entry(PluginRegistry.descriptor(EMULATORS_ID)!!))
-        assertTrue(PluginRegistry.isActive(RECOMPS_ID))
+        assertTrue(PluginRegistry.isActive("music"))
     }
 
     @Test fun musicOwnsItsTabAndSoundtrackRoutesButLeavesTheirDrawingToTheLibrary() {
@@ -164,15 +150,5 @@ class BundledPluginsTest {
         PluginRegistry.setEnabled("syncthing", false)
         settle("syncthing")
         assertEquals(PluginPhase.ERROR, PluginRegistry.status("syncthing").phase)
-    }
-
-    @Test fun recompsRowsOpenTheirPortAndShowTheBadge() {
-        val provider = PluginRegistry.provider("recomps:pvz")!!
-        assertEquals("recomps", provider.route("recomps:pvz"))
-        assertEquals(listOf("pvz"), recomps.opened)
-        assertTrue(provider.resume("{}"))
-        assertEquals(listOf("{}"), recomps.resumed)
-        assertTrue(PluginRegistry.page("recomps")!!.badge())
-        assertEquals("stores", PluginRegistry.tabs.first { it.route == "recomps" }.after)
     }
 }

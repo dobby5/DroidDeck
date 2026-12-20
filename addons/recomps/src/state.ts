@@ -80,7 +80,24 @@ export function jobKey(kind: JobKind, portId: string): string {
   return `${kind}.${portId.replace(/[^A-Za-z0-9_.-]/g, "_")}`.substring(0, 64);
 }
 
-export const job = (kind: JobKind, portId: string) => app.downloads.status(jobKey(kind, portId));
+let jobs: { [key: string]: DroidDeckAddon.DownloadStatus } | null = null;
+
+/** Runs `fn` with every job read from one list of the queue, as a page of several hundred rows asks for each. */
+export function withJobs<T>(fn: () => T): T {
+  if (jobs !== null) return fn();
+  jobs = {};
+  for (const s of app.downloads.list()) jobs[s.key] = s;
+  try {
+    return fn();
+  } finally {
+    jobs = null;
+  }
+}
+
+export function job(kind: JobKind, portId: string): DroidDeckAddon.DownloadStatus | null {
+  const key = jobKey(kind, portId);
+  return jobs !== null ? jobs[key] ?? null : app.downloads.status(key);
+}
 
 export const isActive = (s: DroidDeckAddon.DownloadStatus | null) => s !== null && (s.state === "queued" || s.state === "running" || s.state === "paused");
 

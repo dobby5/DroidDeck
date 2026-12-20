@@ -140,7 +140,7 @@ internal class DownloadsCapability(
             handle.interruptible(false)
             var session = -1
             SelfInstaller.install(context, apk, name, AddonInstallReceiver.ACTION) { id -> session = id; AddonInstallReceiver.sessions[id] = name }
-            handle.stage(DownloadStage.INSTALL, context.getString(com.droiddeck.launcher.R.string.ports_waiting_android))
+            handle.stage(DownloadStage.INSTALL, context.getString(com.droiddeck.launcher.R.string.apk_waiting_android))
             val answer = ApkSessions.await(session, 15 * 60_000L) { stop.get() || handle.isCancelled }
             if (answer == null) {
                 AddonInstallReceiver.sessions.remove(session)

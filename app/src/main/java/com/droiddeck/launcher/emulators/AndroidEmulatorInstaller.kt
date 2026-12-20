@@ -66,9 +66,9 @@ object AndroidEmulatorInstaller {
     internal fun refusal(context: Context, app: AndroidEmulators.App, apk: File): String? {
         @Suppress("DEPRECATION")
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-        val info = context.packageManager.getPackageArchiveInfo(apk.path, flags) ?: return context.getString(R.string.ports_apk_unreadable)
-        if (info.packageName !in app.packages) return context.getString(R.string.ports_apk_mismatch, info.packageName)
-        if (SelfInstaller.archiveSignerDigests(info).none { it.lowercase() in app.signers }) return context.getString(R.string.ports_apk_signer)
+        val info = context.packageManager.getPackageArchiveInfo(apk.path, flags) ?: return context.getString(R.string.apk_unreadable)
+        if (info.packageName !in app.packages) return context.getString(R.string.apk_mismatch, info.packageName)
+        if (SelfInstaller.archiveSignerDigests(info).none { it.lowercase() in app.signers }) return context.getString(R.string.apk_signer)
         return null
     }
 
@@ -104,28 +104,28 @@ object AndroidEmulatorInstaller {
                         }
                     }
                     if (cancelled.asBoolean) return null
-                    if (!ok) throw IllegalStateException(app.getString(R.string.ports_download_failed))
+                    if (!ok) throw IllegalStateException(app.getString(R.string.apk_download_failed))
                     handle.stage(DownloadStage.VERIFY)
                     refusal(app, emulator, apk)?.let { throw IllegalStateException(it) }
                     @Suppress("DEPRECATION")
                     val pkg = app.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName
-                        ?: throw IllegalStateException(app.getString(R.string.ports_apk_unreadable))
+                        ?: throw IllegalStateException(app.getString(R.string.apk_unreadable))
                     if (cancelled.asBoolean) return null
-                    if (!SelfInstaller.canInstall(app)) throw IllegalStateException(app.getString(R.string.ports_allow_installs))
+                    if (!SelfInstaller.canInstall(app)) throw IllegalStateException(app.getString(R.string.apk_allow_installs))
                     handle.stage(DownloadStage.INSTALL)
                     handle.interruptible(false)
                     var session = -1
                     SelfInstaller.install(app, apk, pkg, ACTION_STATUS) { id -> sessions[id] = Pending(emulator.id, pkg, release, pin); session = id }
-                    handle.stage(DownloadStage.INSTALL, app.getString(R.string.ports_waiting_android))
+                    handle.stage(DownloadStage.INSTALL, app.getString(R.string.apk_waiting_android))
                     val result = ApkSessions.await(session, 15 * 60_000L) { stop.get() || handle.isCancelled }
                     if (result == null) {
                         sessions.remove(session)
                         ApkSessions.abandon(app, session)
                         if (stop.get() || handle.isCancelled) return null
-                        throw IllegalStateException(app.getString(R.string.ports_no_answer))
+                        throw IllegalStateException(app.getString(R.string.apk_no_answer))
                     }
                     if (result.status != PackageInstaller.STATUS_SUCCESS) {
-                        throw IllegalStateException(result.message ?: app.getString(R.string.ports_download_failed))
+                        throw IllegalStateException(result.message ?: app.getString(R.string.apk_download_failed))
                     }
                     return apk.path
                 } finally {

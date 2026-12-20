@@ -90,6 +90,7 @@
     <string name="addons_folder_use">Use this folder</string>
     <string name="addons_folder_other">Choose another</string>
     <string name="addons_folder_pick">Choose a folder for %1$s</string>
+    <string name="downloads_open_origin">Open in %1$s</string>
     <string name="addons_copy_path">Copy path</string>
     <string name="addons_folder_busy">Another job is writing to this folder or one inside it. Start this again when it has finished.</string>
     <string name="addons_move_close_steam">Close Steam first: the game is moved out of its Steam library.</string>
