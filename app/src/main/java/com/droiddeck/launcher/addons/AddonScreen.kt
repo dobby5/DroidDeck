@@ -9,8 +9,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -19,6 +21,14 @@ import com.droiddeck.addons.ui.ScreenParser
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import com.droiddeck.launcher.ui.ArtCard
+import com.droiddeck.launcher.ui.BackLink
+import com.droiddeck.launcher.ui.HeaderIconButton
+import com.droiddeck.launcher.ui.StepAsk
+import com.droiddeck.launcher.ui.StepChoice
+import com.droiddeck.launcher.ui.StepList
+import com.droiddeck.launcher.ui.StepSide
+import com.droiddeck.launcher.ui.StepTitle
+import com.droiddeck.launcher.ui.Steps
 import com.droiddeck.launcher.ui.CheckRow
 import com.droiddeck.launcher.ui.CheckState
 import com.droiddeck.launcher.ui.ReadinessCard
@@ -38,6 +48,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -51,6 +65,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -71,6 +86,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +95,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -132,17 +151,29 @@ internal fun AddonPage(inst: AddonInstance, screen: String, params: Map<String, 
         return
     }
     val r = remember(inst, route, params) { Renderer(inst, route, params) }
-    val scope = inst.scope(params)
     LaunchedEffect(inst, route) { r.act(s.root, "onOpen", inst.scope(params)) }
-    val root = s.root
-    val scroll = !embedded && root.prop<Prop.Value>("scroll")?.let { Values.truthy(r.eval(it, scope)) } != false
-    val spacing = root.prop<Prop.Num>("spacing")?.value?.dp ?: 12.dp
-    Column(
-        modifier.then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(spacing),
-    ) {
-        if (!embedded) root.prop<Prop.Text>("title")?.let { PageHeader(r.text(it, scope)) }
-        with(r) { ColumnChildren(root, scope, lazy = !scroll && !embedded) }
+    BoxWithConstraints(modifier) {
+        val page = remember(maxWidth) { mapOf("width" to maxWidth.value.toLong(), "narrow" to (maxWidth < NARROW_PAGE)) }
+        CompositionLocalProvider(LocalPage provides page) {
+            val scope = inst.scope(params, screen = page)
+            val root = s.root
+            val scroll = !embedded && root.prop<Prop.Value>("scroll")?.let { Values.truthy(r.eval(it, scope)) } != false
+            val spacing = root.prop<Prop.Num>("spacing")?.value?.dp ?: 12.dp
+            Column(
+                (if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                    .then(if (scroll) Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp) else Modifier),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                val entry = if (embedded) null else inst.entry(route)
+                if (entry != null) {
+                    val target = entry.parent ?: inst.manifest.navigation.firstOrNull()?.id
+                    val home = inst.manifest.navigation.firstOrNull { it.id == target }?.let { inst.resolve(it.title) }
+                    BackLink(home ?: stringResource(R.string.common_back)) { AddonManager.back(inst.id) }
+                }
+                if (!embedded) root.prop<Prop.Text>("title")?.let { PageHeader(r.text(it, scope)) }
+                with(r) { ColumnChildren(root, scope, lazy = !scroll && !embedded) }
+            }
+        }
     }
     inst.dialog?.let { d ->
         AlertDialog(
@@ -154,6 +185,12 @@ internal fun AddonPage(inst: AddonInstance, screen: String, params: Map<String, 
         )
     }
 }
+
+/** The `screen` root of the page being drawn: its width in dp and whether it is [NARROW_PAGE]. */
+private val LocalPage = staticCompositionLocalOf<Map<String, Any?>?> { null }
+
+/** Below this width the launcher's own pages stack their headers, as the game page does. */
+private val NARROW_PAGE = 640.dp
 
 /** Shown for a route of an add-on screen that is no longer remembered, as after a restart. */
 @Composable
@@ -255,9 +292,37 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                 if (n.prop<Prop.Act>("onClick") != null) {
                     val on = enabled(n, scope)
                     TabChip(label, Values.truthy(eval(n.props["selected"] as? Prop.Value, scope)), m) { if (on) act(n, "onClick", scope) }
-                } else Box(m) { StateChip(label, tone(Values.text(eval(n.props["tone"] as? Prop.Value, scope))), small = true) }
+                } else Box(m) {
+                    when (val t = tone(Values.text(eval(n.props["tone"] as? Prop.Value, scope)))) {
+                        ChipTone.OK, ChipTone.PLAIN -> com.droiddeck.launcher.ui.Chip(label, ok = t == ChipTone.OK)
+                        else -> StateChip(label, t, small = true)
+                    }
+                }
             }
             "Tile" -> Tile(n, scope, m)
+            "Header" -> Box(m) {
+                val b = n.prop<Prop.Binding>("query")!!
+                val title = text(n.props["title"], scope)
+                val count = text(n.props["count"], scope)
+                val colors = MaterialTheme.colorScheme
+                val narrow = com.droiddeck.launcher.ui.LocalNarrowPane.current
+                com.droiddeck.launcher.ui.ModeHeader(
+                    title, inst.read(b)?.let(Values::text).orEmpty(),
+                    { v -> inst.write(b, v); act(n, "onQuery", scope, mapOf("value" to v)) },
+                    placeholder = text(n.props["placeholder"], scope), inlineWhenStacked = true,
+                    lead = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(end = 4.dp)) {
+                            Text(title, fontSize = if (narrow) 20.sp else 24.sp, fontWeight = FontWeight.Bold, color = colors.onBackground, maxLines = 1)
+                            if (count.isNotEmpty()) Text(count, fontSize = 13.sp, color = colors.onSurfaceVariant, maxLines = 1)
+                        }
+                    },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RowChildren(n, scope)
+                        if (n.prop<Prop.Value>("display")?.let { Values.truthy(eval(it, scope)) } == true) com.droiddeck.launcher.ui.DisplayButton()
+                    }
+                }
+            }
             "Group" -> Box(m) {
                 SettingsGroup(text(n.props["title"], scope), detail = text(n.props["detail"], scope).ifEmpty { null }, tag = n.id?.let { "addon-${inst.id}-$it" }) {
                     ColumnChildren(n, scope, lazy = false)
@@ -332,22 +397,26 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
             )
             "Image" -> {
                 val src = Values.text(eval(n.props["src"] as? Prop.Value, scope))
+                val size = num(n, "size")
+                val framed = when (choice(n, "shape")) { "capsule" -> 5f / 7f; "wide" -> 16f / 9f; else -> null }
+                val box = when {
+                    framed != null -> (if (size != null) m.width(size.dp) else m.fillMaxWidth()).aspectRatio(framed).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant)
+                    size != null -> m.size(size.dp)
+                    else -> m.fillMaxWidth()
+                }
+                val fit = when (choice(n, "scale")) { "crop" -> ContentScale.Crop; "fill" -> ContentScale.FillBounds; else -> if (framed != null) ContentScale.Crop else ContentScale.Fit }
                 if (src.startsWith("https://")) {
                     if (AddonImages.allowed(inst, src)) AsyncImage(
                         model = src, contentDescription = text(n.props["description"], scope).ifEmpty { null },
-                        imageLoader = AddonImages.loader(LocalContext.current, inst),
-                        modifier = num(n, "size")?.let { s -> m.size(s.dp) } ?: m.fillMaxWidth(),
-                        contentScale = when (choice(n, "scale")) { "crop" -> ContentScale.Crop; "fill" -> ContentScale.FillBounds; else -> ContentScale.Fit },
+                        imageLoader = AddonImages.loader(LocalContext.current, inst), modifier = box, contentScale = fit,
                     )
+                    else if (framed != null) Box(box)
                     return
                 }
                 val bitmap by produceState<ImageBitmap?>(null, src) { value = withContext(Dispatchers.IO) { image(src) } }
-                bitmap?.let {
-                    Image(
-                        it, text(n.props["description"], scope).ifEmpty { null }, num(n, "size")?.let { s -> m.size(s.dp) } ?: m.fillMaxWidth(),
-                        contentScale = when (choice(n, "scale")) { "crop" -> ContentScale.Crop; "fill" -> ContentScale.FillBounds; else -> ContentScale.Fit },
-                    )
-                }
+                val shown = bitmap
+                if (shown != null) Image(shown, text(n.props["description"], scope).ifEmpty { null }, box, contentScale = fit)
+                else if (framed != null) Box(box)
             }
             "TextField" -> TextInput(n, scope, m)
             "Checkbox" -> {
@@ -397,6 +466,12 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                 val selected = inst.read(b)
                 val shown = options.firstOrNull { Values.equal(it.first, selected) }?.second ?: "—"
                 val on = enabled(n, scope)
+                val choose = { v: Any? -> inst.write(b, v); act(n, "onChange", scope, mapOf("value" to v)) }
+                val iconName = text(n.props["icon"], scope)
+                if (iconName.isNotEmpty()) {
+                    IconChoice(n, AddonIcons.resolve(iconName) { p -> inst.text(p) }, text(n.props["label"], scope).ifEmpty { shown }, options, selected, on, m, choose)
+                    return
+                }
                 Box(m) {
                     val label = text(n.props["label"], scope)
                     if (label.isEmpty()) SecondaryButton(shown, enabled = on, compact = true) { open = true }
@@ -405,8 +480,7 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                         options.forEach { (v, l) ->
                             DropdownMenuItem(text = { Text(l) }, onClick = {
                                 open = false
-                                inst.write(b, v)
-                                act(n, "onChange", scope, mapOf("value" to v))
+                                choose(v)
                             })
                         }
                     }
@@ -422,12 +496,14 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                 val unique = keys(n, items)
                 val gap = Arrangement.spacedBy((num(n, "spacing") ?: 8.0).dp)
                 if (lazy) {
-                    LazyColumn(m, verticalArrangement = gap) {
-                        itemsIndexed(items, key = { i, _ -> unique[i] }) { i, item -> Draw(template, inst.scope(params, item, i), Modifier, lazy = false) }
+                    val state = rememberLazyListState()
+                    KeepTop(unique, eval(n.props["resetOn"] as? Prop.Value, scope), { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }) { state.requestScrollToItem(0) }
+                    LazyColumn(m, state = state, verticalArrangement = gap) {
+                        itemsIndexed(items, key = { i, _ -> unique[i] }) { i, item -> Draw(template, itemScope(item, i), Modifier, lazy = false) }
                     }
                 } else {
                     Column(m, verticalArrangement = gap) {
-                        items.take(MAX_EAGER_ITEMS).forEachIndexed { i, item -> key(unique[i]) { Draw(template, inst.scope(params, item, i), Modifier, lazy = false) } }
+                        items.take(MAX_EAGER_ITEMS).forEachIndexed { i, item -> key(unique[i]) { Draw(template, itemScope(item, i), Modifier, lazy = false) } }
                     }
                 }
             }
@@ -443,16 +519,18 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                 val gap = (num(n, "spacing") ?: 12.0).dp
                 if (lazy) {
                     val level = LibraryDisplay.level
+                    val state = rememberLazyGridState()
+                    KeepTop(unique, eval(n.props["resetOn"] as? Prop.Value, scope), { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }) { state.requestScrollToItem(0) }
                     LazyVerticalGrid(
-                        columns = remember(width, level) { LevelCells(width, level) }, modifier = m,
+                        columns = remember(width, level) { LevelCells(width, level) }, modifier = m, state = state,
                         horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap),
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
-                        items(items.size, key = { unique[it] }) { i -> Draw(template, inst.scope(params, items[i], i), Modifier, lazy = false) }
+                        items(items.size, key = { unique[it] }) { i -> Draw(template, itemScope(items[i], i), Modifier, lazy = false) }
                     }
                 } else {
                     Flow(m, gap) {
-                        items.take(MAX_EAGER_ITEMS).forEachIndexed { i, item -> key(unique[i]) { Draw(template, inst.scope(params, item, i), Modifier.width(width), lazy = false) } }
+                        items.take(MAX_EAGER_ITEMS).forEachIndexed { i, item -> key(unique[i]) { Draw(template, itemScope(item, i), Modifier.width(width), lazy = false) } }
                     }
                 }
             }
@@ -487,10 +565,59 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
         }
     }
 
+    @Composable
+    fun itemScope(item: Any?, index: Int): Scope = inst.scope(params, item, index, LocalPage.current)
+
     fun keys(n: Node, items: List<*>): List<String> {
         val keyProp = n.prop<Prop.Text>("key")
         val keys = items.mapIndexed { i, item -> keyProp?.let { text(it, inst.scope(params, item, i)) } ?: "#$i" }
         return if (keys.toSet().size == keys.size) keys else keys.indices.map { "#$it" }
+    }
+
+    /** A header icon that opens the launcher's side list of [options], as the library's sort and display buttons do. */
+    @Composable
+    fun IconChoice(
+        n: Node, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, options: List<Pair<Any?, String>>, selected: Any?, on: Boolean,
+        m: Modifier, choose: (Any?) -> Unit,
+    ) {
+        val pal = LocalPalette.current
+        var at by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        Box(m.onGloballyPositioned { at = it.boundsInRoot() }) {
+            HeaderIconButton(title, icon, "addon-${inst.id}-${n.id ?: "choice"}-open", enabled = on) {
+                val from = at ?: return@HeaderIconButton
+                Steps.ask(StepAsk(
+                    anchor = from, side = StepSide.Left, accent = pal.signal, pillCorner = 8.dp, items = options.size,
+                    handle = { Icon(icon, null, tint = pal.signal, modifier = Modifier.size(18.dp)) },
+                ) {
+                    StepTitle(title)
+                    StepList {
+                        options.forEachIndexed { i, (v, l) ->
+                            val chosen = Values.equal(v, selected)
+                            StepChoice(
+                                l, selected = chosen, enabled = open,
+                                modifier = Modifier.fillMaxWidth().stepItem(i).then(if (chosen) Modifier.focusRequester(first) else Modifier),
+                            ) {
+                                choose(v)
+                                Steps.fold()
+                            }
+                        }
+                    }
+                })
+            }
+        }
+    }
+
+    /**
+     * A lazy list keeps the item that was first in view when its items change, so one at its top would follow that item
+     * down once others are sorted in above it. At the top it stays at the top, and a new [reset] value scrolls it up.
+     */
+    @Composable
+    fun KeepTop(keys: List<String>, reset: Any?, atTop: () -> Boolean, toTop: () -> Unit) {
+        val top by remember { derivedStateOf(atTop) }
+        val last = remember { arrayOf<Any?>(keys, reset) }
+        if (last[1] != reset || (last[0] != keys && top)) toTop()
+        last[0] = keys
+        last[1] = reset
     }
 
     fun tone(t: String?) = when (t) { "ok" -> ChipTone.OK; "busy" -> ChipTone.BUSY; "warn" -> ChipTone.WARN; else -> ChipTone.PLAIN }

@@ -103,7 +103,7 @@ SPECS = {
     "Text": (False, {"text"}, {"text": "text", "style": "style", "color": "style", "maxLines": "number"}),
     "Button": (False, {"text"}, {"text": "text", "onClick": "action", "enabled": "value", "style": "style", "icon": "text"}),
     "Icon": (False, {"name"}, {"name": "text", "size": "number", "color": "style", "description": "text"}),
-    "Image": (False, {"src"}, {"src": "asset", "size": "number", "scale": "scale", "description": "text"}),
+    "Image": (False, {"src"}, {"src": "asset", "size": "number", "scale": "scale", "shape": "shape", "description": "text"}),
     "Chip": (False, {"text"}, {"text": "text", "selected": "value", "tone": "value", "onClick": "action", "enabled": "value"}),
     "Tile": (False, {"title"}, {
         "title": "text", "image": "asset", "wide": "asset", "shape": "shape", "subtitle": "text", "badge": "text",
@@ -118,7 +118,8 @@ SPECS = {
     "Slider": (False, {"value"}, {
         "value": "binding", "label": "text", "min": "number", "max": "number", "steps": "number", "onChange": "action", "enabled": "value",
     }),
-    "Dropdown": (False, {"selected", "options"}, {"selected": "binding", "options": "value", "label": "text", "onChange": "action", "enabled": "value"}),
+    "Dropdown": (False, {"selected", "options"}, {"selected": "binding", "options": "value", "label": "text", "icon": "text", "onChange": "action", "enabled": "value"}),
+    "Header": (True, {"title", "query"}, {"title": "text", "count": "text", "query": "binding", "placeholder": "text", "onQuery": "action", "display": "value"}),
     "Group": (True, set(), {"title": "text", "detail": "text"}),
     "Setting": (True, {"title"}, {"title": "text", "summary": "text", "stacked": "value"}),
     "Check": (True, {"state", "title"}, {"state": "value", "title": "text", "detail": "text", "divider": "value"}),
@@ -128,8 +129,8 @@ SPECS = {
     "Choice": (False, {"label"}, {
         "label": "text", "status": "text", "selected": "value", "enabled": "value", "onClick": "action", "copy": "text",
     }),
-    "LazyColumn": (False, {"items"}, {"items": "value", "key": "text", "spacing": "number"}),
-    "LazyGrid": (False, {"items"}, {"items": "value", "key": "text", "spacing": "number", "minWidth": "number"}),
+    "LazyColumn": (False, {"items"}, {"items": "value", "key": "text", "spacing": "number", "resetOn": "value"}),
+    "LazyGrid": (False, {"items"}, {"items": "value", "key": "text", "spacing": "number", "minWidth": "number", "resetOn": "value"}),
     "Spacer": (False, set(), {"size": "number"}),
     "Divider": (False, set(), {}),
     "Dialog": (True, {"visible"}, {"title": "text", "text": "text", "confirm": "button", "dismiss": "button", "onDismiss": "action"}),

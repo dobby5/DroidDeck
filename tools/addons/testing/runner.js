@@ -102,7 +102,7 @@ function makeApp() {
   const app = {
     addon: { id: manifest.id, version: manifest.version, apiVersion: manifest.apiVersion },
     log: { debug: log("D"), info: log("I"), warn: log("W"), error: log("E") },
-    locale: { get: (key, ...args) => (args.length ? key + "(" + args.join(", ") + ")" : key), language: () => "en" },
+    locale: { get: (key, ...args) => (args.length ? key + "(" + args.join(", ") + ")" : key), language: () => "en", number: (v, d) => Number(v).toFixed(d || 0) },
     state: {
       get(p) { let v = state; for (const k of walk(p)) { if (v == null) return null; v = v[k]; } return v === undefined ? null : clone(v); },
       set(p, value) {

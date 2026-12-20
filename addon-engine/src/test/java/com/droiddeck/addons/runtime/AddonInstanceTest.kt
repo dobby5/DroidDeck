@@ -141,6 +141,7 @@ class AddonInstanceTest {
                 app.files.write("a/b.txt", "data");
                 app.state.set("rows", app.db.query("notes"));
                 app.state.set("greeting", app.locale.get("hello", "Deck"));
+                app.state.set("size", app.locale.number(81.25, 1) + "|" + app.locale.number(3));
                 app.state.set("json", JSON.parse(JSON.stringify([1, 2, { x: true }])));
                 app.state.set("permitted", app.permissions.has("network"));
                 app.state.set("clock", typeof Date.now());
@@ -160,6 +161,7 @@ class AddonInstanceTest {
         assertEquals(7L, a.settings.values["volume"])
         assertEquals("hi", (a.state.root["rows"] as List<*>).filterIsInstance<Map<*, *>>().single()["text"])
         assertEquals("Hallo Deck", a.state.root["greeting"])
+        assertEquals("81,3|3", a.state.root["size"])
         assertEquals(listOf(1L, 2L, mapOf("x" to true)), a.state.root["json"])
         assertEquals(false, a.state.root["permitted"])
         assertEquals("number", a.state.root["clock"])
@@ -342,6 +344,8 @@ class AddonInstanceTest {
         val entry = a.entry(opened.single())!!
         assertEquals("ui/detail.json", entry.screen)
         assertEquals(mapOf("n" to 1L), entry.params)
+        assertEquals(true, Expr.parse("!screen.narrow").eval(scope))
+        assertEquals(true, Expr.parse("screen.narrow && screen.width < 640").eval(a.scope(screen = mapOf("narrow" to true, "width" to 400L))))
     }
 
     @Test fun addonsTalkThroughDeclaredEventsAndExports() = runBlocking {

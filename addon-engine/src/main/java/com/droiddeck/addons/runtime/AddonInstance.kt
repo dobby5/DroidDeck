@@ -389,7 +389,8 @@ class AddonInstance(
 
     fun route(key: String) = "$id$ROUTE$key"
 
-    fun scope(params: Map<String, Any?> = emptyMap(), item: Any? = null, index: Int? = null): Scope = object : Scope {
+    /** The roots screen expressions read; [screen] describes the page a screen is drawn in. */
+    fun scope(params: Map<String, Any?> = emptyMap(), item: Any? = null, index: Int? = null, screen: Map<String, Any?>? = null): Scope = object : Scope {
         override fun root(name: String): Any? = when (name) {
             "state" -> state.root
             "settings" -> settings.values
@@ -397,6 +398,7 @@ class AddonInstance(
             "item" -> item
             "index" -> index?.toLong()
             "addon" -> mapOf("id" to id, "version" to manifest.version.toString())
+            "screen" -> screen
             else -> null
         }
 
@@ -464,6 +466,11 @@ class AddonInstance(
             "locale" to s.obj(
                 "get" to f("locale.get") { a -> translator().text(a.stringArg(0, "locale.get"), a.drop(1)) },
                 "language" to f("locale.language") { host.languages().firstOrNull() ?: manifest.defaultLocale },
+                "number" to f("locale.number") { a ->
+                    val v = (a.getOrNull(0) as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: throw ScriptError("locale.number needs a finite number")
+                    val digits = ((a.getOrNull(1) as? Number)?.toInt() ?: 0).coerceIn(0, 6)
+                    String.format(java.util.Locale.forLanguageTag(host.languages().firstOrNull() ?: manifest.defaultLocale), "%.${digits}f", v)
+                },
             ),
             "state" to s.obj(
                 "get" to f("state.get") { a -> if (a.isEmpty() || a[0] == null) state.root else state.get(path(a.stringArg(0, "state.get"))) },

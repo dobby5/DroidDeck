@@ -54,6 +54,9 @@
           "$ref": "#/$defs/Dropdown"
         },
         {
+          "$ref": "#/$defs/Header"
+        },
+        {
           "$ref": "#/$defs/Group"
         },
         {
@@ -1103,6 +1106,12 @@
             "fit"
           ]
         },
+        "shape": {
+          "enum": [
+            "capsule",
+            "wide"
+          ]
+        },
         "description": {
           "anyOf": [
             {
@@ -1928,6 +1937,20 @@
             }
           ]
         },
+        "icon": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
         "onChange": {
           "$ref": "#/$defs/action"
         },
@@ -1939,6 +1962,138 @@
         "type",
         "options",
         "selected"
+      ],
+      "additionalProperties": false
+    },
+    "Header": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "Header"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z_][A-Za-z0-9_-]{0,63})$"
+        },
+        "visible": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "horizontal": {
+                  "type": "number"
+                },
+                "vertical": {
+                  "type": "number"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "top": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "bottom": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "width": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "height": {
+          "enum": [
+            "fill",
+            "wrap"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "align": {
+          "enum": [
+            "center",
+            "end",
+            "start"
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "count": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "query": {
+          "type": "string",
+          "pattern": "^(state|settings)(\\.[A-Za-z_][A-Za-z0-9_]{0,63})+$"
+        },
+        "placeholder": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Text, or @locale:key"
+            },
+            {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          ]
+        },
+        "onQuery": {
+          "$ref": "#/$defs/action"
+        },
+        "display": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "query",
+        "title"
       ],
       "additionalProperties": false
     },
@@ -2604,6 +2759,9 @@
         "spacing": {
           "type": "number"
         },
+        "resetOn": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
+        },
         "item": {
           "$ref": "#/$defs/node"
         },
@@ -2706,6 +2864,9 @@
         },
         "minWidth": {
           "type": "number"
+        },
+        "resetOn": {
+          "description": "A literal, or a string holding an expression such as state.count > 0"
         },
         "item": {
           "$ref": "#/$defs/node"

@@ -334,6 +334,8 @@ declare const app: {
     get(key: DroidDeckAddon.LocaleKey, ...args: unknown[]): string;
     /** The user's language tag, such as `de-DE`. */
     language(): string;
+    /** [value] with [digits] decimals (0 by default, at most 6), written as the device writes numbers: `81,3` in German. */
+    number(value: number, digits?: number): string;
   };
 
   /** The values screens bind to as `state.…`. Paths are dot-separated, such as `user.name`. */

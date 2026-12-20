@@ -77,6 +77,9 @@ class ScreenTest {
     @Test fun theLauncherStyledNodesParse() {
         val screen = parser.parse("ui/main.json", """
             {"type": "Screen", "children": [
+              {"type": "Header", "title": "@locale:title", "count": "${'$'}{state.count}", "query": "state.query", "onQuery": "search", "children": [
+                {"type": "Button", "text": "@locale:run", "style": "compact", "onClick": "run"}
+              ]},
               {"type": "Row", "scroll": true, "children": [
                 {"type": "Chip", "text": "All", "selected": "state.count == 3", "onClick": {"set": "state.filter", "value": "all"}},
                 {"type": "Chip", "text": "Ready", "tone": "'ok'"}
@@ -94,8 +97,8 @@ class ScreenTest {
               ]}
             ]}
         """)
-        assertEquals(listOf("Row", "LazyGrid", "Readiness", "Group"), screen.root.children.map { it.type })
-        assertEquals("Tile", screen.root.children[1].item!!.type)
+        assertEquals(listOf("Header", "Row", "LazyGrid", "Readiness", "Group"), screen.root.children.map { it.type })
+        assertEquals("Tile", screen.root.children[2].item!!.type)
     }
 
     @Test fun theLauncherStyledNodesCheckTheirProperties() {
