@@ -138,6 +138,8 @@ class ScriptSandbox(private val source: (path: String) -> String?, private val l
             cx.setTrackUnhandledPromiseRejections(true)
             scope = cx.initSafeStandardObjects(null, false)
             harden(scope)
+            StableSort.install(scope)
+            Intrinsics.install(scope, cx)
             promiseConstructor = ScriptableObject.getProperty(scope, "Promise") as Function
             promiseResolve = ScriptableObject.getProperty(promiseConstructor, "resolve") as Function
             promiseThen = ScriptableObject.getProperty(ScriptableObject.getProperty(promiseConstructor, "prototype") as Scriptable, "then") as Function

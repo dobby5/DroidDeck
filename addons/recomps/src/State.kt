@@ -3,12 +3,14 @@
 import com.droiddeck.addon.DownloadStatus
 import com.droiddeck.addon.Game
 import com.droiddeck.addon.PackageInfo
+import com.droiddeck.addon.Slices
 import com.droiddeck.addon.ZipPick
 import com.droiddeck.addon.app
 import com.droiddeck.addon.await
 import com.droiddeck.addon.jso
 import com.droiddeck.addon.keys
 import com.droiddeck.addon.obj
+import com.droiddeck.addon.pause
 import kotlin.js.Date
 import kotlin.js.JSON
 import kotlin.math.min
@@ -61,10 +63,17 @@ object State {
     var checkedAt = 0.0
 
     /** Called whenever something a page shows changed. */
-    private var changed: () -> Unit = {}
+    private var changed: () -> Unit = { version++ }
+
+    /** Counts the changes, so a page can keep what it worked out until the next one. */
+    var version = 0
+        private set
 
     fun onChange(fn: () -> Unit) {
-        changed = fn
+        changed = {
+            version++
+            fn()
+        }
     }
 
     private fun storedList(key: String): List<String> = app.storage.get<Array<String>>(key)?.toList() ?: emptyList()
@@ -104,7 +113,9 @@ object State {
 
     private val UNSAFE_KEY = Regex("[^A-Za-z0-9_.-]")
 
-    fun jobKey(kind: JobKind, portId: String): String = "${kind.wire}.${portId.replace(UNSAFE_KEY, "_")}".take(64)
+    private val safeIds = HashMap<String, String>()
+
+    fun jobKey(kind: JobKind, portId: String): String = "${kind.wire}.${safeIds.getOrPut(portId) { portId.replace(UNSAFE_KEY, "_") }}".take(64)
 
     private var jobs: HashMap<String, DownloadStatus>? = null
 
@@ -120,6 +131,9 @@ object State {
             jobs = null
         }
     }
+
+    /** False only inside [withJobs] when the queue holds nothing. */
+    fun mayHaveJobs(): Boolean = jobs?.isNotEmpty() ?: true
 
     fun job(kind: JobKind, portId: String): DownloadStatus? {
         val key = jobKey(kind, portId)
@@ -193,21 +207,33 @@ object State {
 
     /** The merged catalog, read in slices so no callback outlasts the engine's budget. */
     private suspend fun build(recompa: dynamic, buddy: dynamic, plans: dynamic, abis: List<String>): List<Port> {
+        val slices = Slices()
         val ours = ArrayList<Port>()
         val ports = records(at(recompa, "ports"))
-        for (i in ports.indices step 40) {
-            ours += Catalog.fromRecompaPorts(ports.subList(i, min(i + 40, ports.size)), abis)
-            pause()
+        for (i in ports.indices step 4) {
+            ours += Catalog.fromRecompaPorts(ports.subList(i, min(i + 4, ports.size)), abis)
+            slices.next()
         }
-        val android = if (plans != null) Catalog.androidPlans(plans) else emptyMap()
-        pause()
+        val android = LinkedHashMap<String, AndroidPlan>()
+        val byGame = record(at(plans, "plans"))
+        if (byGame != null) {
+            for (key in keys(byGame)) {
+                Catalog.androidPlan(byGame[key])?.let { android[key.lowercase()] = it }
+                slices.next()
+            }
+        }
         val theirs = ArrayList<Port>()
         val games = records(at(buddy, "games"))
-        for (i in games.indices step 200) {
-            theirs += Catalog.fromDecompBuddyGames(games.subList(i, min(i + 200, games.size)), android)
-            pause()
+        for (i in games.indices step 20) {
+            theirs += Catalog.fromDecompBuddyGames(games.subList(i, min(i + 20, games.size)), android)
+            slices.next()
         }
-        return Catalog.withForkOverrides(Catalog.merge(ours, theirs))
+        val merged = Catalog.Merger(ours)
+        for (p in theirs) {
+            merged.add(p)
+            slices.next()
+        }
+        return Catalog.withForkOverrides(merged.ports)
     }
 
     private suspend fun load(force: Boolean, offline: Boolean): List<Port> {
@@ -217,11 +243,24 @@ object State {
         val c = feed(Catalog.DECOMP_BUDDY_PLANS, Catalog.PLANS_SHAPE, force, offline)
         val cache = record(read("ports.json"))
         if (cache != null && num(cache, "version") == CACHE_VERSION.toDouble() && strings(cache.abis) == abis && !a.changed && !b.changed && !c.changed) {
-            return Catalog.restore(cache.ports)
+            val slices = Slices()
+            val stored = records(cache.ports)
+            val out = ArrayList<Port>(stored.size)
+            for (i in stored.indices step 20) {
+                out += Catalog.restorePorts(stored.subList(i, min(i + 20, stored.size)))
+                slices.next()
+            }
+            return out
         }
         val ports = build(a.json, b.json, c.json, abis)
         if (ports.isNotEmpty()) {
-            app.files.write("ports.json", JSON.stringify(obj("version" to CACHE_VERSION, "abis" to abis, "ports" to ports.map { Catalog.store(it) })))
+            val slices = Slices()
+            val stored = js("[]")
+            for (p in ports) {
+                stored.push(Catalog.store(p))
+                slices.next()
+            }
+            app.files.write("ports.json", JSON.stringify(obj("version" to CACHE_VERSION, "abis" to abis, "ports" to stored)))
         }
         return ports
     }
@@ -234,11 +273,13 @@ object State {
             app.log.warn("library: ${message(e)}")
         }
         val index = Match.Index(Match.copies(games))
+        pause()
+        val slices = Slices()
         val out = HashMap<String, List<Found>>()
-        for ((i, p) in ports.withIndex()) {
+        for (p in ports) {
             val f = Match.find(p, index)
             if (f.isNotEmpty()) out[p.id] = f
-            if (i % 150 == 149) pause()
+            slices.next()
         }
         return out
     }

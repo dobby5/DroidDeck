@@ -12,19 +12,38 @@ internal external val host: dynamic
  * converted. Instances of other Kotlin classes cannot cross: send a map, [obj], [jso], or an external interface.
  */
 fun toJs(value: Any?): Any? {
-    if (value == null || value == Unit) return null
     when (jsTypeOf(value)) {
         "string", "boolean", "number", "function" -> return value
         "undefined" -> return null
+    }
+    if (value == null || value === Unit) return null
+    // Plain objects and arrays come first: they are most of what crosses, and Kotlin's type checks cost far more on the engine.
+    if (plain(value)) {
+        val source = value.asDynamic()
+        val names = keys(value)
+        if (names.all { json(source[it]) }) return value
+        val out: dynamic = js("({})")
+        for (k in names) {
+            val v = source[k]
+            out[k] = if (json(v)) v else toJs(v)
+        }
+        return out
+    }
+    if (isJsArray(value)) {
+        val source = value.unsafeCast<Array<Any?>>()
+        val out = arrayOfNulls<Any?>(source.size)
+        for (i in source.indices) {
+            val v = source[i]
+            out[i] = if (json(v)) v else toJs(v)
+        }
+        return out
     }
     return when (value) {
         is Long -> value.toDouble()
         is Char -> value.toString()
         is Enum<*> -> value.name
-        is Array<*> -> array(value.asIterable())
         is IntArray -> array(value.asIterable())
         is DoubleArray -> array(value.asIterable())
-        is BooleanArray -> array(value.asIterable())
         is Iterable<*> -> array(value)
         is Map<*, *> -> {
             val out: dynamic = js("({})")
@@ -32,12 +51,7 @@ fun toJs(value: Any?): Any? {
             out
         }
         is Promise<*> -> value
-        else -> if (plain(value)) {
-            val out: dynamic = js("({})")
-            val source = value.asDynamic()
-            for (k in keys(value)) out[k] = toJs(source[k])
-            out
-        } else if (value.asDynamic().constructor?.`$metadata$` != null) {
+        else -> if (value.asDynamic().constructor?.`$metadata$` != null) {
             throw IllegalArgumentException("${value::class.simpleName} cannot be sent to DroidDeck; use a map, obj(), jso() or an external interface")
         } else {
             value
@@ -72,6 +86,14 @@ private fun array(items: Iterable<*>): dynamic {
     for (item in items) out.push(toJs(item))
     return out
 }
+
+/** A string, number, boolean or null, which the host takes as it is. */
+private fun json(v: dynamic): Boolean {
+    val type = jsTypeOf(v)
+    return type == "string" || type == "number" || type == "boolean" || v === null
+}
+
+private fun isJsArray(value: Any): Boolean = js("Array").isArray(value).unsafeCast<Boolean>()
 
 private fun plain(value: Any): Boolean {
     val proto = js("Object").getPrototypeOf(value)

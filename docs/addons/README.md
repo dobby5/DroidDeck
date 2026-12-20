@@ -193,6 +193,14 @@ The code runs on Rhino 1.7.15. The Kotlin/JS compiler emits ES5, so classes, lam
 
 An add-on depends only on the Kotlin standard library and the API library. Other libraries, such as `kotlinx.coroutines` and `kotlinx.serialization`, are not bundled.
 
+### Speed
+
+The engine interprets the compiled code, so it runs several times slower than the same Kotlin compiled for a phone's JVM. Every call into the standard library also costs more than in a JIT. The build gives two hot standard-library functions a native path: string hashing, which `HashMap` and `HashSet` with `String` keys use, and `trim`. The engine's `Array.prototype.sort` is stable, as ES2019 requires, so `sortedBy` and its siblings sort natively.
+
+- **Long loops:** a loop that does real work for each of hundreds of entries should give the thread back between parts. `Slices` from `com.droiddeck.addon` pauses once 150 ms have passed: `val slices = Slices(); for (x in items) { work(x); slices.next() }`. Each part then runs in a callback of its own with a fresh budget, so none reaches its 2 seconds on a slow device. `pause()` gives the thread back unconditionally.
+- **Screens:** a screen whose state changes often, such as one that shows download progress, should keep what it worked out, such as a filtered and sorted list, until its inputs change. It should not rebuild everything on every change.
+- **What crosses:** plain objects built with `jso { }` whose values are all strings, numbers, booleans or null cross without a copy. Kotlin lists and maps are converted element by element.
+
 ### Limits
 
 | What | Limit |

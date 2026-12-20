@@ -148,7 +148,7 @@ abstract class AddonScripts : DefaultTask() {
         val out = scripts.get().asFile
         out.mkdirs()
         out.listFiles()?.filter { it.name != "main.js" && it.name != "main.js.map" }?.forEach { it.deleteRecursively() }
-        module.get().asFile.copyTo(File(out, "main.js"), overwrite = true)
+        File(out, "main.js").writeText(Intrinsics.apply(module.get().asFile.readText()))
         val map = map.get().asFile
         if (!map.isFile) {
             File(out, "main.js.map").delete()
@@ -169,5 +169,45 @@ abstract class AddonScripts : DefaultTask() {
         }
         json.remove("sourceRoot")
         File(out, "main.js.map").writeText(JsonOutput.toJson(json))
+    }
+}
+
+/**
+ * Gives standard-library functions that are slow when interpreted a native path through the engine's `__droiddeck`.
+ * A function qualifies only when its compiled body matches, so a Kotlin upgrade that changes one leaves it as it was.
+ * Each call goes onto the function's first line, which keeps the source map's lines.
+ */
+internal object Intrinsics {
+    private class Rule(val header: Regex, val body: List<String>, val call: (String) -> String)
+
+    private val RULES = listOf(
+        Rule(Regex("""function getStringHashCode\((\w+)\) \{"""), listOf("imul(hash, 31)", "charCodeAt(")) { s ->
+            "if (typeof $s === 'string') return __droiddeck.stringHash($s);"
+        },
+        Rule(Regex("""function trim\w*\((\w+)\) \{"""), listOf("// Inline function 'kotlin.text.trim' call", "= isWhitespace(", "charSequenceSubSequence(")) { s ->
+            "if (typeof $s === 'string') return __droiddeck.trim($s);"
+        },
+    )
+
+    fun apply(js: String): String {
+        val out = StringBuilder(js.length + 256)
+        var from = 0
+        val inserts = RULES.flatMap { rule -> rule.header.findAll(js).mapNotNull { m -> insertion(js, m, rule) }.toList() }.sortedBy { it.first }
+        for ((at, text) in inserts) {
+            out.append(js, from, at).append(' ').append(text)
+            from = at
+        }
+        return out.append(js, from, js.length).toString()
+    }
+
+    private fun insertion(js: String, m: MatchResult, rule: Rule): Pair<Int, String>? {
+        val lineStart = js.lastIndexOf('\n', m.range.first) + 1
+        val indent = js.substring(lineStart, m.range.first)
+        if (indent.isNotBlank() || !js.startsWith("\n", m.range.last + 1)) return null
+        val end = js.indexOf("\n$indent}\n", m.range.last)
+        if (end < 0) return null
+        val body = js.substring(m.range.last + 1, end)
+        if (rule.body.any { it !in body }) return null
+        return m.range.last + 1 to rule.call(m.groupValues[1])
     }
 }

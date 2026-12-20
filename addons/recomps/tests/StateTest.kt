@@ -60,6 +60,20 @@ class StateTest {
     }
 
     @Test
+    fun theListFollowsTheFilterAndTheCatalogItKeepsBetweenDraws() = promise {
+        serve()
+        library()
+        State.refresh(true)
+        val v = ListState()
+        assertEquals(3, View.list(v).count)
+        v.filter = Filter.YOURS
+        assertEquals(listOf("sonic-cd", "db:devx"), View.list(v).shown.map { it.id })
+        State.ports = State.ports.filter { it.id != "sonic-cd" }
+        assertEquals(listOf("db:devx"), View.list(v).shown.map { it.id })
+        assertEquals(1, View.list(v).counts.yours)
+    }
+
+    @Test
     fun anUnchangedCatalogIsRevalidatedWithItsEtagAndNotReadAgain() = promise {
         val requests = serve()
         library()

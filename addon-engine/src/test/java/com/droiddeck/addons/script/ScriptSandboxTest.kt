@@ -109,7 +109,10 @@ class ScriptSandboxTest {
     }
 
     @Test fun compiledKotlinRunsOnTheEngine() {
-        val box = sandbox(File(System.getProperty("droiddeck.scriptFixture")!!).readText())
+        val module = File(System.getProperty("droiddeck.scriptFixture")!!).readText()
+        assertTrue("the build gave the string hash a native path", "return __droiddeck.stringHash(" in module)
+        assertTrue("the build gave trim a native path", "return __droiddeck.trim(" in module)
+        val box = sandbox(module)
         assertEquals(mapOf(
             "sorted" to listOf("a", "c", "b"), "byTag" to mapOf("x" to listOf("b", "a"), "y" to listOf("a")), "seen" to listOf("a", "b"),
             "counts" to mapOf("a" to 3L, "b" to 2L, "c" to 1L), "lazy" to listOf(1L, 2L, 4L, 8L, 16L, 32L), "equal" to true, "area" to 12L,
@@ -130,6 +133,49 @@ class ScriptSandboxTest {
         assertEquals(mapOf("sum" to 42L, "caught" to "caught no"), box.eval("later"))
         assertEquals(mapOf("list" to listOf(1L, 2L), "set" to listOf("a"), "long" to 5L, "nested" to mapOf("pair" to listOf(listOf("k", "v")))), box.eval("converted"))
         assertEquals("Port cannot be sent to DroidDeck; use a map, obj(), jso() or an external interface", box.eval("kotlinObject"))
+        assertEquals(mapOf(
+            "hash" to "DroidDeck".hashCode().toLong(), "keys" to listOf("Aa", "BB"), "trimmed" to listOf("x \u3000\u200b", "\ufeffx", "sb"),
+            "stable" to (0 until 30).sortedBy { it % 3 }.map { it.toLong() }, "plain" to true, "nested" to mapOf("list" to listOf(1L, 2L)),
+        ), box.eval("fast"))
+    }
+
+    @Test fun arraysSortStablyAsES2019Requires() {
+        val box = sandbox("""
+            exports.probe = function () {
+                var a = [];
+                for (var i = 0; i < 40; i++) a.push({ k: i % 4, i: i });
+                var sorted = a.sort(function (x, y) { return x.k - y.k; });
+                var stable = true;
+                for (var j = 1; j < sorted.length; j++) if (sorted[j - 1].k === sorted[j].k && sorted[j - 1].i > sorted[j].i) stable = false;
+                var holes = [3, undefined, , 1];
+                holes.sort();
+                var thrown, bad;
+                try { [2, 1].sort(function () { throw new Error("boom"); }); } catch (e) { thrown = e.message; }
+                try { [1].sort(5); } catch (e) { bad = e.name; }
+                return {
+                    stable: stable, same: sorted === a, text: [10, 9, 1, "b", "a"].sort().join(","),
+                    holes: holes.length + ":" + holes[0] + "," + holes[1] + "," + holes[2] + "," + (3 in holes),
+                    nan: [3, 1, 2].sort(function () { return NaN; }).join(","), thrown: thrown, bad: bad, length: Array.prototype.sort.length,
+                    like: Array.prototype.sort.call({ length: 2, 0: "b", 1: "a" })[0]
+                };
+            };
+        """)
+        assertEquals(mapOf(
+            "stable" to true, "same" to true, "text" to "1,10,9,a,b", "holes" to "4:1,3,undefined,false", "nan" to "3,1,2", "thrown" to "boom",
+            "bad" to "TypeError", "length" to 1L, "like" to "a",
+        ), box.eval("probe"))
+    }
+
+    @Test fun nativeHelpersMatchKotlinAndCannotBeReplaced() {
+        val box = sandbox("""
+            exports.probe = function () {
+                var d = __droiddeck;
+                d.trim = null;
+                d.extra = 1;
+                return { hash: d.stringHash("DroidDeck"), empty: d.stringHash(""), trim: d.trim("\u001c x \u200b"), kept: typeof d.trim, extra: typeof d.extra };
+            };
+        """)
+        assertEquals(mapOf("hash" to "DroidDeck".hashCode().toLong(), "empty" to 0L, "trim" to "x \u200b", "kept" to "function", "extra" to "undefined"), box.eval("probe"))
     }
 
     @Test fun theTimeBudgetCountsWorkNotWaiting() {

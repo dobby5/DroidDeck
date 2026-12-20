@@ -1,5 +1,6 @@
 // Standard-library code that ScriptSandboxTest runs on the engine: what an add-on's Kotlin relies on.
 import com.droiddeck.addon.await
+import com.droiddeck.addon.jso
 import com.droiddeck.addon.obj
 import com.droiddeck.addon.promise
 import com.droiddeck.addon.toJs
@@ -90,6 +91,20 @@ fun later(): Promise<dynamic> = promise {
 
 @JsExport
 fun converted(): dynamic = toJs(mapOf("list" to listOf(1, 2), "set" to setOf("a"), "long" to 5L, "nested" to mapOf("pair" to listOf(listOf("k", 'v')))))
+
+@JsExport
+fun fast(): dynamic {
+    val plain = jso<dynamic> { a = 1; b = "x" }
+    val nested = jso<dynamic> { list = listOf(1, 2) }
+    return obj(
+        "hash" to "DroidDeck".hashCode(),
+        "keys" to HashMap<String, Int>().apply { put("Aa", 1); put("BB", 2) }.keys.sorted(),
+        "trimmed" to listOf("\u001c\u00a0 x \u3000\u200b".trim(), "\ufeffx".trim(), StringBuilder(" sb ").trim().toString()),
+        "stable" to (0 until 30).map { it % 3 to it }.sortedBy { it.first }.map { it.second },
+        "plain" to (toJs(plain) === plain),
+        "nested" to toJs(nested),
+    )
+}
 
 @JsExport
 fun kotlinObject(): String = try {

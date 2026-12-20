@@ -399,22 +399,25 @@ object Catalog {
         val out = LinkedHashMap<String, AndroidPlan>()
         val plans = record(at(root, "plans"))
         if (plans == null) return out
-        for (key in keys(plans)) {
-            for (g in records(at(plans[key], "targets", "android", "games"))) {
-                val build = record(g.build)
-                val asset = str(build, "release_asset")
-                if (str(build, "method") != "release" || asset == null || !asset.lowercase().endsWith(".apk")) continue
-                out[key.lowercase()] = AndroidPlan(
-                    title = str(g, "game_title"), asset = asset, tag = str(build, "release_tag"),
-                    sha256 = str(record(at(build, "scanned")), "sha256")?.lowercase(), pkg = str(build, "package_id"),
-                    files = records(g.game_files).map { f ->
-                        PlanFile(str(f, "label") ?: "", str(f, "description") ?: "", str(f, "expected_filename"), str(f, "how_provided"), str(f, "push_to"))
-                    },
-                )
-                break
-            }
-        }
+        for (key in keys(plans)) androidPlan(plans[key])?.let { out[key.lowercase()] = it }
         return out
+    }
+
+    /** The plan's first Android build that installs a released APK, or null. */
+    fun androidPlan(plan: dynamic): AndroidPlan? {
+        for (g in records(at(plan, "targets", "android", "games"))) {
+            val build = record(g.build)
+            val asset = str(build, "release_asset")
+            if (str(build, "method") != "release" || asset == null || !asset.lowercase().endsWith(".apk")) continue
+            return AndroidPlan(
+                title = str(g, "game_title"), asset = asset, tag = str(build, "release_tag"),
+                sha256 = str(record(at(build, "scanned")), "sha256")?.lowercase(), pkg = str(build, "package_id"),
+                files = records(g.game_files).map { f ->
+                    PlanFile(str(f, "label") ?: "", str(f, "description") ?: "", str(f, "expected_filename"), str(f, "how_provided"), str(f, "push_to"))
+                },
+            )
+        }
+        return null
     }
 
     private fun encode(s: String): String = js("encodeURIComponent")(s).unsafeCast<String>()
@@ -468,22 +471,30 @@ object Catalog {
      * Recompa wins every field it sets. A Decomp Buddy entry for a repo Recompa already lists only adds its titles, its name
      * as a source and a folder for a need that names none; one Recompa lacks is listed as it is.
      */
-    fun merge(recompa: List<Port>, buddy: List<Port>): List<Port> {
-        val byRepo = HashMap<String, Int>()
-        val out = ArrayList<Port>()
-        for (p in recompa) {
-            for (r in repos(p)) if (r.lowercase() !in byRepo) byRepo[r.lowercase()] = out.size
-            out += p
+    fun merge(recompa: List<Port>, buddy: List<Port>): List<Port> = Merger(recompa).apply { buddy.forEach(::add) }.ports
+
+    /** [merge] one Decomp Buddy entry at a time, so a caller can pause between them. */
+    class Merger(recompa: List<Port>) {
+        private val byRepo = HashMap<String, Int>()
+        private val out = ArrayList<Port>()
+        val ports: List<Port> get() = out
+
+        init {
+            for (p in recompa) {
+                for (r in repos(p)) if (r.lowercase() !in byRepo) byRepo[r.lowercase()] = out.size
+                out += p
+            }
         }
-        for (p in buddy) {
+
+        fun add(p: Port) {
             val hit = repos(p).firstNotNullOfOrNull { byRepo[it.lowercase()] }
             if (hit == null) {
                 for (r in repos(p)) byRepo[r.lowercase()] = out.size
                 out += p
-                continue
+                return
             }
             val have = out[hit]
-            if (DECOMP_BUDDY.id in have.sources) continue
+            if (DECOMP_BUDDY.id in have.sources) return
             // Decomp Buddy's titles are English; Recompa's are sometimes not ("Diablo y Hellfire"), so both are matched.
             val theirPaths = p.needs.filter { it.path != null && it.pathSource == PathSource.DECOMP_BUDDY }.mapNotNull { it.path }.distinct()
             val open = have.needs.filter { it.path == null }
@@ -504,7 +515,6 @@ object Catalog {
                 needs = needs, steamAppIds = have.steamAppIds.ifEmpty { p.steamAppIds },
             )
         }
-        return out
     }
 
     /** [p] as the JSON the add-on keeps its merged catalog in between starts. */
@@ -530,7 +540,9 @@ object Catalog {
     )
 
     /** The ports [store] wrote. */
-    fun restore(v: dynamic): List<Port> = records(v).map { o ->
+    fun restore(v: dynamic): List<Port> = restorePorts(records(v))
+
+    fun restorePorts(stored: List<dynamic>): List<Port> = stored.map { o ->
         Port(
             id = text(o, "id"), name = text(o, "name"), game = text(o, "game"), aliases = strings(o.aliases), origin = text(o, "origin"),
             type = text(o, "type"), description = text(o, "description"), cover = str(o, "cover"), screenshots = strings(o.screenshots),

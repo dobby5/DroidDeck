@@ -250,7 +250,7 @@ object View {
             .map { it.row }
     }
 
-    private fun working(id: String): Boolean = JobKind.entries.any { State.active(it, id) != null }
+    private fun working(id: String): Boolean = State.mayHaveJobs() && JobKind.entries.any { State.active(it, id) != null }
 
     fun tile(r: PortRow): Tile {
         val p = r.port
@@ -272,11 +272,24 @@ object View {
         }
     }
 
-    fun list(v: ListState): PortList {
+    private class Listing(
+        val version: Int, val ports: List<Port>, val found: Map<String, List<Found>>, val installed: Map<String, List<Installed>>,
+        val query: String, val filter: Filter, val sort: Sort, val only: Only?,
+        val empty: Boolean, val shown: List<PortRow>, val counts: Counts, val pending: Int,
+    )
+
+    private var listing: Listing? = null
+
+    // The list is drawn again on every download tick; its rows, order and counts change only with the state.
+    private fun listing(v: ListState): Listing {
+        listing?.let {
+            if (it.version == State.version && it.ports === State.ports && it.found === State.found && it.installed === State.installed &&
+                it.query == v.query && it.filter == v.filter && it.sort == v.sort && it.only === v.only
+            ) return it
+        }
         val all = rows()
         val only = v.only
         val searched = all.filter { matchesQuery(it, v.query) && (only == null || it.port.id in only.ids) }
-        val shown = visible(searched, "", v.filter, v.sort)
         fun countOf(f: Filter) = searched.count { matchesFilter(it, f) }
         val counted = jso<Counts> {
             this.all = countOf(Filter.ALL)
@@ -284,9 +297,20 @@ object View {
             installed = countOf(Filter.INSTALLED)
             updates = countOf(Filter.UPDATES)
         }
-        val pending = State.updates().size
+        return Listing(
+            State.version, State.ports, State.found, State.installed, v.query, v.filter, v.sort, v.only,
+            all.isEmpty(), visible(searched, "", v.filter, v.sort), counted, State.updates().size,
+        ).also { listing = it }
+    }
+
+    fun list(v: ListState): PortList {
+        val l = listing(v)
+        val only = v.only
+        val shown = l.shown
+        val counted = l.counts
+        val pending = l.pending
         val note = when {
-            all.isEmpty() -> if (State.loading) "" else t(Strings.empty)
+            l.empty -> if (State.loading) "" else t(Strings.empty)
             shown.isEmpty() -> t(if (v.filter == Filter.YOURS && v.query.trim() == "") Strings.none_yours else Strings.none_here)
             else -> ""
         }
@@ -294,12 +318,12 @@ object View {
             this.shown = shown.map { tile(it) }.toTypedArray()
             count = shown.size
             counts = counted
-            loading = State.loading && all.isEmpty()
+            loading = State.loading && l.empty
             this.note = note
             allLabel = if (only != null) "${only.title} · ${counted.all}  ✕" else "${t(Strings.filter_all)} · ${counted.all}"
             updates = pending
             updateAll = t(Strings.update_all, pending)
-            updating = State.ports.any { State.active(JobKind.APK, it.id) != null }
+            updating = State.mayHaveJobs() && State.ports.any { State.active(JobKind.APK, it.id) != null }
             sorts = Sort.entries.map { s -> jso<SortChoice> { value = s.wire; label = t(s.label) } }.toTypedArray()
         }
     }
