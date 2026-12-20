@@ -293,5 +293,10 @@ class PluginRegistryTest {
             PluginTab("x", R.string.plugins_group, Icons.Filled.Star, after = "a"),
             PluginTab("y", R.string.plugins_group, Icons.Filled.Star),
         )))
+        assertEquals(listOf("a", "x", "z", "b", "w"), NavTabs.withPlugins(listOf("a", "b"), listOf(
+            PluginTab("z", R.string.plugins_group, Icons.Filled.Star, after = "x"),
+            PluginTab("w", R.string.plugins_group, Icons.Filled.Star, after = "missing"),
+            PluginTab("x", R.string.plugins_group, Icons.Filled.Star, after = "a"),
+        )))
     }
 }

@@ -47,11 +47,17 @@ internal object NavTabs {
 
     fun withPlugins(core: List<String>, tabs: List<PluginTab>): List<String> {
         val out = core.toMutableList()
-        for (tab in tabs) {
-            if (tab.route in out) continue
-            val at = tab.after?.let(out::indexOf) ?: -1
-            if (at >= 0) out.add(at + 1, tab.route) else out.add(tab.route)
+        var waiting = tabs.filter { it.route !in out }.distinctBy { it.route }
+        while (waiting.isNotEmpty()) {
+            val (ready, rest) = waiting.partition { it.after == null || it.after in out }
+            if (ready.isEmpty()) break
+            for (tab in ready) {
+                val at = tab.after?.let(out::indexOf) ?: -1
+                if (at >= 0) out.add(at + 1, tab.route) else out.add(tab.route)
+            }
+            waiting = rest
         }
+        waiting.forEach { out.add(it.route) }
         return out
     }
 
