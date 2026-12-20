@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.droiddeck.addons.runtime.AddonInstance
 import com.droiddeck.launcher.plugins.PluginRegistry
+import com.droiddeck.launcher.stores.Store
 import com.droiddeck.launcher.ui.SecondaryButton
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -58,7 +59,10 @@ internal object AddonGameActions {
 /** The add-ons' buttons for the game a page shows; [store] and [id] name its store entry, [steamAppId] its Steam app. */
 @Composable
 internal fun AddonGameButtons(store: String?, id: String?, title: String?, steamAppId: Int?) {
-    val game = remember(store, id, title, steamAppId) { mapOf("store" to store, "id" to id, "title" to title, "steamAppId" to steamAppId) }
+    val game = remember(store, id, title, steamAppId) {
+        val name = store?.let { s -> Store.entries.firstOrNull { it.id == s }?.let(LibraryCapability::apiName) ?: s }
+        mapOf("store" to name, "id" to id, "title" to title, "steamAppId" to steamAppId)
+    }
     var actions by remember(game) { mutableStateOf<List<AddonGameActions.Action>>(emptyList()) }
     val installed = AddonManager.installed
     LaunchedEffect(game, installed) { actions = AddonGameActions.ask(game) }

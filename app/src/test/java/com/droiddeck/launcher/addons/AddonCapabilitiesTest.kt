@@ -52,7 +52,10 @@ class AddonCapabilitiesTest {
     private val library by lazy {
         LibraryCapability(ctx, object : LibraryCapability.Source {
             override fun installed() = games.toList()
-            override fun owned() = listOf(com.droiddeck.launcher.stores.CatalogItem(com.droiddeck.launcher.stores.Store.GOG, "1207658930", "Owned Game", null, owned = true))
+            override fun owned() = listOf(
+                com.droiddeck.launcher.stores.CatalogItem(com.droiddeck.launcher.stores.Store.GOG, "1207658930", "Owned Game", null, owned = true),
+                com.droiddeck.launcher.stores.CatalogItem(com.droiddeck.launcher.stores.Store.STEAM, "70", "Owned on Steam", null, owned = true),
+            )
             override fun steamPlan(appId: Int, os: String, branch: String): Map<String, Any?> {
                 plans += "$appId|$os|$branch"
                 return mapOf("downloadBytes" to 10L, "installBytes" to 20L, "buildId" to 3L, "branches" to emptyList<Any>(), "error" to null)
@@ -342,7 +345,7 @@ class AddonCapabilitiesTest {
         a.load()
         a.call("list")
         until("the games") { a.state.root["exe"] != null }
-        assertEquals(listOf("steam:Game", "gog:Owned Game"), a.state.root["titles"])
+        assertEquals(listOf("steam:Game", "gog:Owned Game", "steam:Owned on Steam"), a.state.root["titles"])
         assertTrue(File(folder, "game.exe").canonicalPath.equals(a.state.root["exe"] as String, ignoreCase = true))
 
         a.call("plan")

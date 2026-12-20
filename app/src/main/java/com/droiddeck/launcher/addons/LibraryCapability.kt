@@ -48,14 +48,14 @@ internal class LibraryCapability(
                 val out = mutableListOf<Game>()
                 val seen = HashSet<String>()
                 StoresState.installed.forEach { g ->
-                    if (seen.add(FolderGrants.canonical(g.folder))) out += Game(g.sidecar.store.id, g.sidecar.id, g.sidecar.title, g.folder, 0L, g)
+                    if (seen.add(FolderGrants.canonical(g.folder))) out += Game(apiName(g.sidecar.store), g.sidecar.id, g.sidecar.title, g.folder, 0L, g)
                 }
                 runCatching {
                     SteamLibraryFolders.installed(SteamClient.libraries(context)).forEach { (appId, app) ->
                         val dir = app.installDir ?: return@forEach
                         val folder = File(app.library.host, "steamapps/common/$dir")
                         if (folder.isDirectory && seen.add(FolderGrants.canonical(folder))) {
-                            out += Game(Store.STEAM.id, appId.toString(), app.name, folder, app.sizeOnDisk, null, File(app.library.host, "steamapps/appmanifest_$appId.acf"))
+                            out += Game(STEAM, appId.toString(), app.name, folder, app.sizeOnDisk, null, File(app.library.host, "steamapps/appmanifest_$appId.acf"))
                         }
                     }
                 }
@@ -96,7 +96,7 @@ internal class LibraryCapability(
                         installed.map { g ->
                             mapOf("store" to g.store, "id" to g.id, "title" to g.title, "installed" to true, "folder" to FolderGrants.canonical(g.folder), "size" to g.size)
                         } + source.owned().map { item ->
-                            mapOf("store" to item.store.id, "id" to item.id, "title" to item.title, "installed" to false, "size" to item.sizeBytes, "cover" to item.imageUrl)
+                            mapOf("store" to apiName(item.store), "id" to item.id, "title" to item.title, "installed" to false, "size" to item.sizeBytes, "cover" to item.imageUrl)
                         }
                     })
                 }
@@ -130,7 +130,7 @@ internal class LibraryCapability(
                 val store = raw.text("store")
                 val id = raw.text("id") ?: throw ScriptError("library.export needs the game's 'id'")
                 val job = when (store) {
-                    Store.STEAM.id -> {
+                    STEAM -> {
                         val appId = appId(id)
                         val os = os(raw.text("os") ?: "windows")
                         val branch = branch(raw.text("branch") ?: "public")
@@ -183,10 +183,14 @@ internal class LibraryCapability(
     }
 
     private fun owned(store: String, id: String): CatalogItem =
-        source.owned().firstOrNull { it.store.id == store && it.id == id } ?: throw ScriptError("$store:$id is not in the library")
+        source.owned().firstOrNull { apiName(it.store) == store && it.id == id } ?: throw ScriptError("$store:$id is not in the library")
 
     companion object {
         private val BRANCH = Regex("[A-Za-z0-9_.-]{1,64}")
+        const val STEAM = "steam"
+
+        /** A store as scripts name it: Steam is "steam", though the launcher's id for it is "steamstore". */
+        fun apiName(store: Store): String = if (store == Store.STEAM) STEAM else store.id
 
         fun appId(raw: Any?): Int = when (raw) {
             is Number -> raw.toDouble().takeIf { it == Math.floor(it) && it > 0 && it < Int.MAX_VALUE }?.toInt()
