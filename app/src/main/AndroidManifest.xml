@@ -472,6 +472,21 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+        <provider
+            android:name=".addons.AddonDocumentsProvider"
+            android:authorities="${applicationId}.addondocuments"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+        <provider
+            android:name=".addons.AddonFileProvider"
+            android:authorities="${applicationId}.addonfiles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <receiver
             android:name=".addons.AddonInstallReceiver"
             android:exported="false">

@@ -91,7 +91,7 @@ function notMocked(name) {
 const ASYNC = new Set([
   "ui.dialog", "net.request", "addons.call", "packages.info", "packages.digest", "downloads.installApk", "downloads.fetch",
   "folders.pick", "folders.locate", "folders.holds", "folders.list", "folders.zipEntries", "folders.size", "folders.remove",
-  "folders.copy", "library.games", "library.steamPlan", "library.export", "library.uninstall",
+  "folders.copy", "folders.bytes", "folders.extract", "packages.libraries", "desktop.install", "desktop.remove", "library.games", "library.steamPlan", "library.export", "library.uninstall",
   "process.start", "process.run", "process.wait", "process.stop", "process.request", "process.freePort", "process.remove",
 ]);
 
@@ -156,7 +156,7 @@ function makeApp() {
       ? (...args) => { try { return Promise.resolve(fn(args)); } catch (e) { return Promise.reject(e); } }
       : (...args) => fn(args);
   }
-  const helpers = { deliver, log: () => [...logged], shape, stub };
+  const helpers = { deliver, log: () => [...logged], shape, stub, entries: { library: [], desktop: [], tab: null } };
   const app = {
     addon: { id: manifest.id, version: manifest.version, apiVersion: manifest.apiVersion },
     log: { debug: log("D"), info: log("I"), warn: log("W"), error: log("E") },
@@ -194,6 +194,12 @@ function makeApp() {
         return found;
       },
       size: (p) => (files.has(p) ? Buffer.byteLength(files.get(p)) : 0),
+      asset: (p) => {
+        const root = path.dirname(path.resolve(manifestPath));
+        const file = path.resolve(root, String(p));
+        if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return null;
+        return fs.readFileSync(file, "utf8");
+      },
     },
     events,
     tasks: {
@@ -214,6 +220,7 @@ function makeApp() {
       info: notMocked("packages.info"), digest: notMocked("packages.digest"), abis: () => ["arm64-v8a"], sdk: () => 34,
       launch: notMocked("packages.launch"), openSettings: notMocked("packages.openSettings"), canInstall: () => true,
       allowInstalls: notMocked("packages.allowInstalls"), uninstall: notMocked("packages.uninstall"),
+      start: notMocked("packages.start"), libraries: notMocked("packages.libraries"), openStore: notMocked("packages.openStore"),
     },
     downloads: {
       installApk: notMocked("downloads.installApk"), fetch: notMocked("downloads.fetch"),
@@ -224,6 +231,8 @@ function makeApp() {
       stat: notMocked("folders.stat"), writable: notMocked("folders.writable"), locate: notMocked("folders.locate"),
       holds: notMocked("folders.holds"), list: notMocked("folders.list"), size: notMocked("folders.size"), zipEntries: notMocked("folders.zipEntries"),
       remove: notMocked("folders.remove"), copy: notMocked("folders.copy"), access: () => true, askAccess: () => false,
+      bytes: notMocked("folders.bytes"), extract: notMocked("folders.extract"), share: () => {}, unshare: () => false,
+      shared: () => [], uri: (p, kind) => "content://launcher.addon" + (kind === "file" ? "files" : "documents") + p,
     },
     library: {
       games: notMocked("library.games"), refresh: () => {}, steamPlan: notMocked("library.steamPlan"),
@@ -243,6 +252,16 @@ function makeApp() {
     },
     service: { start: () => true, update: () => true, stop: () => {}, running: () => false },
     web: { open: notMocked("web.open"), close: () => {} },
+    session: {
+      run: notMocked("session.run"), running: () => false, mount: (p, g) => g, unmount: () => false, mounts: () => [],
+      guestPath: notMocked("session.guestPath"),
+    },
+    emulators: { list: () => [], start: notMocked("emulators.start"), romsFolder: () => null },
+    desktop: { installed: () => [], busy: () => false, install: notMocked("desktop.install"), remove: notMocked("desktop.remove") },
+    entries: {
+      set: (shelf, list, options) => { helpers.entries[shelf] = clone(list); if (shelf === "library") helpers.entries.tab = (options || {}).label || null; },
+      clear: () => { helpers.entries.library = []; helpers.entries.desktop = []; },
+    },
   };
   return { app, helpers };
 }

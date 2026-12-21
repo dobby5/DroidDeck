@@ -23,6 +23,8 @@ object Permissions {
         Permission("library.manage", Level.DANGEROUS, "Install and uninstall store games"),
         Permission("library.entries", Level.NORMAL, "Add entries to the game library"),
         Permission("session.mounts", Level.DANGEROUS, "Make picked folders visible inside game sessions"),
+        Permission("session.run", Level.DANGEROUS, "Start programs in a game session"),
+        Permission("desktop.packages", Level.DANGEROUS, "Install and remove programs in the Linux runtime"),
         Permission("background.service", Level.DANGEROUS, "Keep working in the background with a notification"),
         Permission("web.view", Level.NORMAL, "Show web pages from the add-on or its hosts"),
         Permission("process.native", Level.PRIVILEGED, "Run native programs shipped with the add-on"),

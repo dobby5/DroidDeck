@@ -8,7 +8,13 @@ import com.droiddeck.launcher.session.EnhancedSessionLogShare
 import com.droiddeck.launcher.session.GpuClockPin
 import com.droiddeck.launcher.session.UpscaleNpuPrepService
 
-class App : Application() {
+class App : Application(), coil.ImageLoaderFactory {
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this).components {
+        add(coil.decode.SvgDecoder.Factory())
+        add(com.droiddeck.launcher.addons.AddonImages.AppIconKeyer())
+        add(com.droiddeck.launcher.addons.AddonImages.AppIconFetcher.Factory())
+    }.build()
+
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(com.droiddeck.launcher.core.AppLanguage.wrap(base))
         val process = if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName() else packageName

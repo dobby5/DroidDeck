@@ -170,22 +170,28 @@ private fun compactDesktop() = LocalNarrowPane.current || LocalConfiguration.cur
 
 @Composable
 private fun DesktopDock(
-    s: FrontEndState, a: FrontEndActions, installed: List<Library.Emulator>, apps: List<UserApps.App>,
+    s: FrontEndState, a: FrontEndActions, emulators: List<Library.Emulator>, apps: List<UserApps.App>,
     openFrom: (Rect?, Any?, String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val narrow = LocalNarrowPane.current
-    val available = s.emulators.filter { !it.installed }
+    val cards = com.droiddeck.launcher.addons.AddonEntries.desktop.values.flatten()
+    // An add-on's card that stands for one of the emulators takes that emulator's place.
+    val claimed = cards.mapNotNull { it.emulator }.toSet()
+    val installed = emulators.filter { it.id !in claimed }
+    val available = s.emulators.filter { !it.installed && it.id !in claimed }
+    val addonInstalled = cards.filterNot { it.available }
+    val addonAvailable = cards.filter { it.available }
     val flatpaks = com.droiddeck.launcher.store.StoreState.installed.filter { f -> apps.none { it.key == "flatpak:${f.id}" } }
-    val keys = installed.map { "emu:${it.id}" } + apps.map { "user:${it.key}" } + flatpaks.map { "flatpak:${it.id}" }
+    val keys = installed.map { "emu:${it.id}" } + addonInstalled.map { it.key } + apps.map { "user:${it.key}" } + flatpaks.map { "flatpak:${it.id}" }
     var lastAt by remember { mutableStateOf<Rect?>(null) }
     var dockAt by remember { mutableStateOf<Rect?>(null) }
     val seen = remember { mutableSetOf<String>() }
     val mounted = remember { booleanArrayOf(false) }
     LaunchedEffect(Unit) { mounted[0] = true }
     val scroll = rememberScrollState()
-    if (keys.isEmpty() && available.isEmpty() && UserAppsState.working == null && UserAppsState.lastError == null) return
+    if (keys.isEmpty() && available.isEmpty() && addonAvailable.isEmpty() && UserAppsState.working == null && UserAppsState.lastError == null) return
     Column(Modifier.fillMaxWidth().padding(top = if (compactDesktop()) 14.dp else 22.dp)) {
         Text(
             stringResource(R.string.user_apps_section).uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp,
@@ -205,7 +211,9 @@ private fun DesktopDock(
                             val e = installed.firstOrNull { "emu:${it.id}" == k }
                             val flatpak = flatpaks.firstOrNull { "flatpak:${it.id}" == k }
                             val app = apps.firstOrNull { "user:${it.key}" == k }
-                            if (e != null) {
+                            val card = addonInstalled.firstOrNull { it.key == k }
+                            if (card != null) AddonDesktopCard(card, first = i == 0)
+                            else if (e != null) {
                                 val system = if (e.systemRes != 0) stringResource(e.systemRes) else e.system.replaceFirstChar { c -> c.uppercase() }
                                 DesktopCard(
                                     k, e.name,
@@ -248,6 +256,9 @@ private fun DesktopDock(
                         } else openFrom(at, e.iconRes, "emu:${e.id}")
                     }
                 }
+            }
+            addonAvailable.forEach { card ->
+                key(card.key) { AddonDesktopCard(card, first = keys.isEmpty() && available.isEmpty() && card == addonAvailable.first()) }
             }
         }
         if (UserAppsState.working != null || UserAppsState.lastError != null) {
@@ -422,4 +433,13 @@ private fun UserAppsProgressLine() {
             else androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp))
         } else UserAppsState.lastError?.let { Note(it) }
     }
+}
+
+/** A Desktop card an add-on contributes ([com.droiddeck.launcher.addons.AddonEntries]); it opens the add-on's screen. */
+@Composable
+private fun AddonDesktopCard(card: com.droiddeck.launcher.addons.AddonEntries.Item, first: Boolean) {
+    DesktopCard(
+        card.key, card.title, card.subtitle ?: com.droiddeck.launcher.addons.AddonEntries.labels[card.source].orEmpty(),
+        art = card.image, badge = card.badge.takeIf { card.progress == null }, progress = card.progress, first = first,
+    ) { com.droiddeck.launcher.addons.AddonEntries.activate(card, parent = "desktop") }
 }

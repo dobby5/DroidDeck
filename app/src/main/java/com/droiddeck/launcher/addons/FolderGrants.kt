@@ -20,6 +20,9 @@ internal class FolderGrants(private val file: File) {
 
     @Synchronized fun roots(): List<String> = (kept + session).toList()
 
+    /** The folders the user confirmed, which outlast a restart of the add-on. */
+    @Synchronized fun kept(): List<String> = kept.toList()
+
     @Synchronized fun allow(dir: File, keep: Boolean) {
         val path = canonical(dir)
         if (keep) { if (kept.add(path)) save() } else if (path !in kept) session += path
@@ -53,7 +56,9 @@ internal class FolderGrants(private val file: File) {
         private val all = Collections.synchronizedMap(WeakHashMap<AddonContext, FolderGrants>())
 
         /** The grants of this run of the add-on: a restart forgets what `app.library` reported, not what the user confirmed. */
-        fun of(addon: AddonContext): FolderGrants = synchronized(all) { all.getOrPut(addon) { FolderGrants(File(addon.dataDir, "folders.json")) } }
+        const val FILE = "folders.json"
+
+        fun of(addon: AddonContext): FolderGrants = synchronized(all) { all.getOrPut(addon) { FolderGrants(File(addon.dataDir, FILE)) } }
 
         fun canonical(f: File): String = runCatching { f.canonicalPath }.getOrDefault(f.absolutePath).let { if (it.length > 1) it.trimEnd(File.separatorChar) else it }
     }

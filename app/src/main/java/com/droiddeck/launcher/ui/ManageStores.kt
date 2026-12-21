@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.ui
 
+import com.droiddeck.launcher.addons.AddonEntries
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -87,7 +88,7 @@ internal object StoreTabsState {
 
     /** [ids] may hold the Library's own tabs among the stores; each one's place is kept as the tab it follows. */
     fun reorder(context: android.content.Context, ids: List<String>) {
-        if (ids.any { it in LIBRARY_OWN_TABS }) {
+        if (ids.any { it in libraryOwnTabs() }) {
             val places = libraryPlacesOf(ids)
             libraryPlaces = places
             SessionPrefs.setLibraryTabPlaces(context, places)
@@ -130,9 +131,16 @@ internal val DEFAULT_LIBRARY_PLACES: List<Pair<String, String?>> =
  * Puts the Library's own tabs into a store tab order. Each goes after the tab it follows ("" for first; null or a tab that is gone
  * for last), in [places] order, so a place may name a tab placed before it. A tab [places] misses keeps its default place.
  */
-internal fun placeLibraryTabs(stores: List<String>, places: List<Pair<String, String?>>): List<String> {
-    var out = stores.filterNot { it in LIBRARY_OWN_TABS }
-    for ((id, after) in places.filter { it.first in LIBRARY_OWN_TABS } + DEFAULT_LIBRARY_PLACES) {
+/** The Library's own tabs and those of add-ons with entries, which sort and hide like them. */
+internal fun libraryOwnTabs(addonTabs: List<String> = AddonEntries.libraryTabs()): List<String> = LIBRARY_OWN_TABS + addonTabs
+
+internal fun libraryTabHideable(id: String) = id in LIBRARY_HIDEABLE_TABS || id.startsWith(AddonEntries.PREFIX)
+
+internal fun placeLibraryTabs(stores: List<String>, places: List<Pair<String, String?>>, addonTabs: List<String> = AddonEntries.libraryTabs()): List<String> {
+    val own = libraryOwnTabs(addonTabs)
+    var out = stores.filterNot { it in own }
+    // An add-on's tab first sits after Custom games.
+    for ((id, after) in places.filter { it.first in own } + DEFAULT_LIBRARY_PLACES + addonTabs.map { it to Library.ADDED }) {
         if (id in out) continue
         val at = when {
             after == "" -> 0
@@ -145,8 +153,8 @@ internal fun placeLibraryTabs(stores: List<String>, places: List<Pair<String, St
 }
 
 /** The places that rebuild [order] with [placeLibraryTabs]. */
-internal fun libraryPlacesOf(order: List<String>): List<Pair<String, String>> =
-    order.mapIndexedNotNull { i, id -> if (id in LIBRARY_OWN_TABS) id to (order.getOrNull(i - 1) ?: "") else null }
+internal fun libraryPlacesOf(order: List<String>, addonTabs: List<String> = AddonEntries.libraryTabs()): List<Pair<String, String>> =
+    order.mapIndexedNotNull { i, id -> if (id in libraryOwnTabs(addonTabs)) id to (order.getOrNull(i - 1) ?: "") else null }
 
 internal object ManageStores {
     var open by mutableStateOf(false)
@@ -245,7 +253,7 @@ internal fun ManageStoresSheet() {
                 movable = { true },
                 rowHeight = STORE_ROW, handleWidth = STORE_HANDLE,
                 onActivate = { id ->
-                    if (id in LIBRARY_HIDEABLE_TABS) {
+                    if (libraryTabHideable(id)) {
                         StoreTabsState.setLibraryShown(ctx, id, id in StoreTabsState.libraryHidden)
                         return@SortableRows
                     }
@@ -254,7 +262,7 @@ internal fun ManageStoresSheet() {
                 },
             ) { id, held, offset, hint, modifier, onFocus ->
                 val tab = StoreTabsState.tabs.firstOrNull { it.store.id == id }
-                if (id in LIBRARY_OWN_TABS) LibraryTabSortRow(id, held, offset, hint, modifier, onFocus)
+                if (id in libraryOwnTabs()) LibraryTabSortRow(id, held, offset, hint, modifier, onFocus)
                 else if (tab != null) StoreSortRow(tab, held, offset, hint, modifier, onFocus)
             }
         }
@@ -334,13 +342,14 @@ private fun LibraryTabSortRow(id: String, held: Boolean, offset: Float, hint: St
     val pal = LocalPalette.current
     val src = remember { MutableInteractionSource() }
     val hot = rememberHot(src)
-    val hideable = id in LIBRARY_HIDEABLE_TABS
+    val hideable = libraryTabHideable(id)
     val shown = id !in StoreTabsState.libraryHidden
     val label = when (id) {
         LIBRARY_FAVORITES -> stringResource(R.string.soundtracks_favorites)
         Library.ADDED -> stringResource(R.string.library_custom_games)
         LIBRARY_HIDDEN -> stringResource(R.string.apps_filter_hidden)
-        else -> stringResource(R.string.source_steam)
+        Library.SOURCE_STEAM -> stringResource(R.string.source_steam)
+        else -> sourceLabel(id)
     }
     val dot = when (id) {
         LIBRARY_FAVORITES -> FavoritesColours.dot

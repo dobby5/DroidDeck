@@ -57,6 +57,7 @@
       "items": {
         "enum": [
           "background.service",
+          "desktop.packages",
           "downloads",
           "files.share",
           "folders",
@@ -71,6 +72,7 @@
           "packages.query",
           "process.native",
           "session.mounts",
+          "session.run",
           "web.view"
         ]
       }

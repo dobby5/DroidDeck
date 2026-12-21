@@ -359,13 +359,27 @@ object Library {
             program == com.droiddeck.launcher.runtime.UserApps.SCRIPT_LAUNCHER) {
             com.droiddeck.launcher.session.SessionState.programArgs.firstOrNull()?.let { flatpakNames[it] ?: it.substringAfterLast('.') }
         } else com.droiddeck.launcher.session.NoSteamLaunch.nameFor(program, com.droiddeck.launcher.session.SessionState.programArgs)
-            ?: specs.firstOrNull { it.program == program }?.name
+            ?: specs.firstOrNull { it.program == program }?.name ?: com.droiddeck.launcher.addons.SessionPrograms.title(program)
 
     val flatpakNames = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    fun drawsAtPanel(program: String?): Boolean = specs.any { it.program == program && it.atPanel }
+    fun drawsAtPanel(program: String?): Boolean =
+        specs.any { it.program == program && it.atPanel } || com.droiddeck.launcher.addons.SessionPrograms.atPanel(program)
+
+    /** An emulator without its games, as add-ons see it. */
+    class EmulatorInfo(
+        val id: String, val name: String, val system: String, val program: String, val installed: Boolean,
+        val exts: Set<String>, val folders: List<String>, val atPanel: Boolean,
+    )
+
+    fun emulatorInfo(context: Context): List<EmulatorInfo> = specs.map {
+        EmulatorInfo(it.id, it.name, it.system, it.program, com.droiddeck.launcher.runtime.DesktopCatalog.installed(context, installedIds.getValue(it.id)) != null, it.exts, it.folders, it.atPanel)
+    }
 
     fun packageId(emulatorId: String): String? = installedIds[emulatorId]
+
+    /** The launcher's packages that install its emulators. */
+    fun packageIds(): Set<String> = installedIds.values.toSet()
 
     fun emulators(context: Context, installedPackage: (String) -> Boolean): List<Emulator> {
         val romsRoot = SessionPrefs.romsDir(context).takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }

@@ -71,6 +71,7 @@ object AddedGames {
         SessionPrefs.romsDir(context).takeIf { it.isNotEmpty() }?.let { roms ->
             if (path.startsWith("$roms/")) return "/root/ROMs/" + path.removePrefix("$roms/")
         }
+        com.droiddeck.launcher.addons.AddonMounts.live.guestPath(host)?.let { return it }
         StoreInstallRoot.externalGuestPath(context, host)?.let { return it }
         for (lib in SteamLibraries.list(context)) {
             if (path == lib.path) return lib.guest
@@ -88,6 +89,7 @@ object AddedGames {
 
     fun hostPath(context: Context, guest: String): File? {
         if (!guest.startsWith("/") || guest.split('/').any { it == ".." }) return null
+        com.droiddeck.launcher.addons.AddonMounts.live.hostPath(guest)?.let { return it }
         val mapped = roots(context).map { it.host to it.guest } + StoreInstallRoot.externalRoots(context) +
             listOfNotNull(GameStorage.effective(context)?.let { File(it.path) to LIBRARY }) +
             SteamLibraries.list(context).map { it.host to it.guest } +

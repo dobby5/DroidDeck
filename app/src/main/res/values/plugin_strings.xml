@@ -81,9 +81,12 @@
     <string name="addons_perm_library_manage">Install and uninstall store games</string>
     <string name="addons_perm_library_entries">Add entries to your game library</string>
     <string name="addons_perm_session_mounts">Make folders available in sessions</string>
+    <string name="addons_perm_session_run">Start programs in a session</string>
+    <string name="addons_perm_desktop_packages">Install programs in the Linux runtime</string>
     <string name="addons_perm_background_service">Keep running in the background</string>
     <string name="addons_perm_web_view">Show web pages</string>
     <string name="addons_perm_process_native">Run native programs</string>
+    <string name="addons_shared_folder_summary">Shared by an add-on</string>
     <string name="addons_perm_unknown">Unknown permission</string>
     <string name="addons_folder_title">%1$s wants to use a folder</string>
     <string name="addons_folder_note">The add-on can then read, change and delete everything in this folder.</string>

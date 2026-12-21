@@ -91,8 +91,10 @@ internal object AddonManager {
 
     val capabilities: List<Capability> by lazy { listOf(
         NetCapability(), NotifyCapability(app), PackagesCapability(app), DownloadsCapability(app), FoldersCapability(app), LibraryCapability(app),
-        LauncherCapability(app), ProcessCapability(app), ServiceCapability(app), WebCapability(app),
+        LauncherCapability(app), ProcessCapability(app), ServiceCapability(app), WebCapability(app), EntriesCapability(),
+        session, EmulatorsCapability(app, session), DesktopCapability(app),
     ) }
+    private val session by lazy { SessionCapability(app) }
 
     fun log(id: String): AddonLog = logs.getOrPut(id) { AddonLog() }
 

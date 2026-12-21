@@ -72,6 +72,8 @@ PERMISSIONS = {
     "library.manage": "dangerous",
     "library.entries": "normal",
     "session.mounts": "dangerous",
+    "session.run": "dangerous",
+    "desktop.packages": "dangerous",
     "background.service": "dangerous",
     "web.view": "normal",
     "process.native": "privileged",

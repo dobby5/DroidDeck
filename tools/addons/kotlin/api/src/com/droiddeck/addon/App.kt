@@ -34,6 +34,10 @@ class App internal constructor() {
     val process = Processes()
     val service = BackgroundService()
     val web = Web()
+    val entries = Entries()
+    val session = Session()
+    val emulators = Emulators()
+    val desktop = Desktop()
 }
 
 class AddonInfo internal constructor() {
@@ -127,13 +131,16 @@ class Files internal constructor() {
     fun exists(path: String): Boolean = host.files.exists(path)
     fun delete(path: String): Boolean = host.files.delete(path)
     fun size(path: String): Double = host.files.size(path)
+
+    /** The text of a file of the add-on's own package, such as `assets/catalog.json`, or null when it has none. */
+    fun asset(path: String): String? = host.files.asset(path)
 }
 
 class EventBus internal constructor() {
     /**
      * Calls [listener] for [name]: a host event (`app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`,
      * `settings.changed`, `storage.changed`, `downloads.changed`, `launcher.network`, `process.output`, `process.exit`,
-     * `service.action`) or another add-on's `<id>:<event>`.
+     * `service.action`, `desktop.progress`) or another add-on's `<id>:<event>`.
      */
     fun on(name: String, listener: (payload: dynamic, name: String, sender: String?) -> Unit): Int = host.events.on(name, listener)
 
@@ -236,6 +243,8 @@ class Network internal constructor() {
      * 60,000 ms, 15,000 when left out. A [json] shape reads a successful answer of up to 64 MiB as JSON and keeps only
      * what the shape names, in [Response.json]: `true` keeps a value, an object the keys it lists and `"*"` every other
      * key, `"$if"` only objects whose kept fields hold one of the listed values, and a one-element list each element.
+     * With [save], a path in the add-on's files, a successful answer of up to 16 MiB, such as an image, is written
+     * there instead, and [Response.saved] holds its size.
      */
     fun request(
         url: String,
@@ -244,8 +253,9 @@ class Network internal constructor() {
         body: String? = null,
         timeout: Int? = null,
         json: Any? = null,
+        save: String? = null,
     ): Promise<Response> = host.net.request(
-        options("url" to url, "method" to method, "headers" to headers, "body" to body, "timeout" to timeout, "json" to json),
+        options("url" to url, "method" to method, "headers" to headers, "body" to body, "timeout" to timeout, "json" to json, "save" to save),
     )
 }
 
@@ -276,7 +286,42 @@ class Packages internal constructor() {
 
     /** Asks Android to uninstall an app; the user confirms. Needs `packages.install`. */
     fun uninstall(name: String) { host.packages.uninstall(name) }
+
+    /**
+     * Starts an activity of another app, only while one of the add-on's screens is open. Needs `packages.launch`.
+     * [component] is `package/class`, where a class starting with `.` lies in the package; without it, [packageName]
+     * picks the app and Android the activity. Content URIs in [data] and string [extras] must come from
+     * [Folders.uri] (which needs `files.share`); the app gets read and write access to each, and to the whole shared
+     * folder of a document. With [fallback], the app's launcher activity opens when the activity cannot start.
+     * Resolves to `started`, `opened` (the fallback) or null.
+     */
+    fun start(
+        packageName: String? = null,
+        component: String? = null,
+        action: String? = null,
+        categories: List<String>? = null,
+        data: String? = null,
+        type: String? = null,
+        extras: List<IntentExtra>? = null,
+        flags: List<IntentFlag>? = null,
+        fallback: Boolean? = null,
+    ): String? = host.packages.start(options(
+        "package" to packageName, "component" to component, "action" to action, "categories" to categories, "data" to data,
+        "type" to type, "extras" to extras?.map { options("key" to it.key, "type" to it.type, "value" to it.value, "values" to it.values) },
+        "flags" to flags, "fallback" to fallback,
+    ))
+
+    /** The file names of the native libraries an installed app carries, such as `libmain.so`. Needs `packages.query`. */
+    fun libraries(name: String): Promise<Array<String>> = host.packages.libraries(name)
+
+    /** Opens the app's page in the Play Store, or on its website. Only while one of the add-on's screens is open. */
+    fun openStore(name: String): Boolean = host.packages.openStore(name)
 }
+
+/** An extra of [Packages.start]: [type] is `string`, `bool`, `int`, `long` or `string_array`, which takes [values]. */
+class IntentExtra(val key: String, val type: String = "string", val value: Any? = null, val values: List<String>? = null)
+
+enum class IntentFlag { CLEAR_TASK, CLEAR_TOP, NO_HISTORY, SINGLE_TOP, MULTIPLE_TASK }
 
 /** The APK in a ZIP archive that [Downloads.installApk] takes: [path], else the first whose name matches [entry]. */
 class ZipPick(val path: String? = null, val entry: String? = null, val sha256: String? = null)
@@ -403,6 +448,27 @@ class Folders internal constructor() {
         "key" to key, "source" to source, "target" to target, "label" to label, "size" to size, "cover" to cover, "only" to only,
         "zip" to zip, "keepExisting" to keepExisting, "move" to move, "keep" to keep, "oneFile" to oneFile,
     ))
+
+    /** Up to 1 MiB of a file from [offset], each byte as one character (0–255), for reading binary headers. */
+    fun bytes(path: String, offset: Double, length: Int): Promise<String> = host.folders.bytes(path, offset, length)
+
+    /** Copies up to 8 MiB of a file from [offset] into [to] in the add-on's files, such as an image to show; resolves to the bytes copied. */
+    fun extract(path: String, offset: Double, length: Int, to: String): Promise<Int> = host.folders.extract(path, offset, length, to)
+
+    /**
+     * Shares a granted folder, one the user confirmed or one inside it, with other apps: it appears in Android's file
+     * picker as [label], and [uri] hands its files to an app that [Packages.start] opens. Needs `files.share`.
+     */
+    fun share(path: String, label: String? = null) { host.folders.share(path, label) }
+
+    /** Stops sharing a folder; false when it was not shared. */
+    fun unshare(path: String): Boolean = host.folders.unshare(path)
+
+    /** The folders the add-on shares that are still granted. */
+    fun shared(): Array<SharedFolder> = host.folders.shared()
+
+    /** A content URI for a file or folder of a shared folder: a `document`, the `tree` of a folder, or a plain `file`. */
+    fun uri(path: String, kind: String = "document"): String = host.folders.uri(path, kind)
 
     /** Whether DroidDeck has all-files access, which writing most of shared storage takes. */
     fun access(): Boolean = host.folders.access()
@@ -599,3 +665,145 @@ class Web internal constructor() {
 
     fun close() { host.web.close() }
 }
+
+/**
+ * An entry of the Library: it sorts into All, Favorites, search and the add-on's own Library tab, and opens [screen]
+ * with [params] in the detail pane. [image] is the portrait art and [wide] the landscape art: `@asset:` or a package
+ * path, `file:` for the add-on's files, or `package:<name>` for an app's icon (which needs `packages.query`). [group]
+ * is the platform it is listed under when the Library groups by platform, [badge] a short label on its tile, and an
+ * entry that is not [installed] sorts among the games that are not.
+ */
+class LibraryEntry(
+    val id: String,
+    val title: String,
+    val screen: String,
+    val params: Map<String, Any?>? = null,
+    val image: String? = null,
+    val wide: String? = null,
+    val group: String? = null,
+    val badge: String? = null,
+    val installed: Boolean = true,
+)
+
+/**
+ * A card of the Desktop page's dock. It opens [screen] with [params], or calls the exported function [action] with
+ * `{ id }`. An [available] card sorts after the separator, as apps to get do; [progress] (0–100, -1 for busy) replaces
+ * [badge]. With [emulator], the ID of one of `app.emulators.list()`, the card takes that emulator's place.
+ */
+class DesktopCard(
+    val id: String,
+    val title: String,
+    val screen: String? = null,
+    val params: Map<String, Any?>? = null,
+    val action: String? = null,
+    val subtitle: String? = null,
+    val image: String? = null,
+    val badge: String? = null,
+    val progress: Int? = null,
+    val available: Boolean = false,
+    val emulator: String? = null,
+)
+
+/** The add-on's entries in the Library and on the Desktop page. Needs `library.entries`. They go when the add-on stops. */
+class Entries internal constructor() {
+    /** Replaces the add-on's Library entries; their tab is called [tab], the add-on's name when left out. At most 20,000. */
+    fun library(entries: List<LibraryEntry>, tab: String? = null) {
+        host.entries.set("library", toJs(entries.map {
+            options(
+                "id" to it.id, "title" to it.title, "screen" to it.screen, "params" to it.params, "image" to it.image, "wide" to it.wide,
+                "group" to it.group, "badge" to it.badge, "installed" to it.installed,
+            )
+        }), options("label" to tab))
+    }
+
+    /** Replaces the add-on's Desktop cards, at most 64. */
+    fun desktop(cards: List<DesktopCard>) {
+        host.entries.set("desktop", toJs(cards.map {
+            options(
+                "id" to it.id, "title" to it.title, "screen" to it.screen, "params" to it.params, "action" to it.action, "subtitle" to it.subtitle,
+                "image" to it.image, "badge" to it.badge, "progress" to it.progress, "available" to it.available, "emulator" to it.emulator,
+            )
+        }))
+    }
+
+    /** Takes all of the add-on's entries away. */
+    fun clear() { host.entries.clear() }
+}
+
+/** Game sessions: programs started in one (`session.run`) and granted folders mounted in each (`session.mounts`). */
+class Session internal constructor() {
+    /**
+     * Starts [program], an absolute path inside the session such as an AppImage under /opt/appimages, with [args], at
+     * most 64. Only while one of the add-on's screens is open and no session runs. [title] names the session, and
+     * [atPanel] draws it at the panel's own resolution.
+     */
+    fun run(program: String, args: List<String> = emptyList(), title: String? = null, atPanel: Boolean = false): Boolean =
+        host.session.run(options("program" to program, "args" to args, "title" to title, "atPanel" to atPanel))
+
+    /** Whether a session runs now. */
+    fun running(): Boolean = host.session.running()
+
+    /**
+     * Mounts a granted folder, one the user confirmed or one inside it, at [guest], a path under /mnt/ such as
+     * /mnt/roms/Card, in every session that starts from now on. Needs `folders` too. At most 8; returns the mount point.
+     */
+    fun mount(path: String, guest: String): String = host.session.mount(path, guest)
+
+    /** False when nothing was mounted at [guest]. */
+    fun unmount(guest: String): Boolean = host.session.unmount(guest)
+
+    fun mounts(): Array<Mount> = host.session.mounts()
+
+    /** Where a granted file or folder appears inside a session, or null when no session reaches it. Needs `folders`. */
+    fun guestPath(path: String): String? = host.session.guestPath(path)
+}
+
+/** The emulators DroidDeck runs in its Linux session, as it ships them. */
+class Emulators internal constructor() {
+    fun list(): Array<Emulator> = host.emulators.list()
+
+    /**
+     * Starts the game at [path], a granted file, in the emulator [id], as DroidDeck starts its own ROMs. Needs
+     * `session.run` and `folders`, and only while one of the add-on's screens is open.
+     */
+    fun start(id: String, path: String): Boolean = host.emulators.start(id, path)
+
+    /** DroidDeck's ROM folder, granted to the add-on as if the user had confirmed it, or null when none is set. Needs `folders`. */
+    fun romsFolder(): String? = host.emulators.romsFolder()
+}
+
+/**
+ * AppImages in DroidDeck's Linux runtime, installed through its own package installer. Needs `desktop.packages`;
+ * installs need `network` too. `desktop.progress` delivers `{ id, stage, percent }` while one installs.
+ */
+class Desktop internal constructor() {
+    /** The packages this add-on installed that are still there. */
+    fun installed(): Array<DesktopPackage> = host.desktop.installed()
+
+    /** Whether a session runs or another install is busy, when installs and removals wait. */
+    fun busy(): Boolean = host.desktop.busy()
+
+    /**
+     * Installs the AppImage at [url], https on a host under `network.hosts`, after checking it against [sha256]. [id]
+     * is 2–40 lower-case letters, digits or `-`, and the program lands at /opt/appimages/<id>.AppImage. IDs of
+     * DroidDeck's own packages and of other add-ons' are refused. [icon] and [category] go into its desktop entry.
+     */
+    fun install(
+        id: String,
+        name: String,
+        url: String,
+        sha256: String,
+        version: String? = null,
+        size: Double? = null,
+        icon: String? = null,
+        category: String? = null,
+        notes: String? = null,
+    ): Promise<DesktopPackage> = host.desktop.install(options(
+        "id" to id, "name" to name, "url" to url, "sha256" to sha256, "version" to version, "size" to size,
+        "icon" to icon, "category" to category, "notes" to notes, "kind" to "appimage",
+    ))
+
+    /** Removes a package this add-on installed. */
+    fun remove(id: String): Promise<Boolean> = host.desktop.remove(id)
+}
+

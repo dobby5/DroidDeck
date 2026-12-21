@@ -21,6 +21,8 @@ external interface Response {
     val url: String
     /** With the request's `json` shape: what it kept, or null for an answer that is not a success. */
     val json: dynamic
+    /** With the request's `save` path: the bytes written there, or null for an answer that is not a success. */
+    val saved: Double?
 }
 
 /** An installed app, from [Packages.info]. */
@@ -84,6 +86,11 @@ external interface FileStat {
 
 external interface FolderEntry : FileStat {
     val name: String
+}
+
+external interface SharedFolder {
+    val path: String
+    val label: String
 }
 
 external interface ZipEntry {
@@ -196,3 +203,38 @@ external interface LocalResponse {
     val headers: dynamic
     val body: String
 }
+
+external interface Mount {
+    val path: String
+    val guest: String
+}
+
+external interface Emulator {
+    val id: String
+    val name: String
+    /** The systems it plays, such as `PS2`. */
+    val system: String
+    /** Its path inside the session. */
+    val program: String
+    val installed: Boolean
+    /** The file extensions of the games it starts, without the dot. */
+    val extensions: Array<String>
+    /** The ROM folder's subfolders DroidDeck looks for its games in, such as `ps2`. */
+    val folders: Array<String>
+    val atPanel: Boolean
+}
+
+external interface DesktopPackage {
+    val id: String
+    val version: String
+    /** Its path inside the session, for [Session.run]. */
+    val program: String
+}
+
+external interface DesktopProgress {
+    val id: String
+    val stage: String
+    /** 0–100, or -1 while busy without a measure. */
+    val percent: Int
+}
+

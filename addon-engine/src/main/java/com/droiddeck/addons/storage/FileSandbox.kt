@@ -35,6 +35,8 @@ class FileSandbox(val root: File, private val quotaBytes: Long = 64L shl 20) {
 
     fun append(path: String, text: String) = put(path, text.toByteArray(), append = true)
 
+    fun writeBytes(path: String, bytes: ByteArray) = put(path, bytes, append = false)
+
     fun list(path: String = ""): List<Map<String, Any?>> {
         val dir = resolve(path)
         return dir.listFiles().orEmpty().sortedBy { it.name }.map {

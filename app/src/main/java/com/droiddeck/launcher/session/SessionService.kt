@@ -1710,6 +1710,16 @@ class SessionService : Service() {
         } else if (roms != null) {
             Log.w(TAG, "roms: $roms is not a readable folder; /root/ROMs not offered this session")
         }
+        for (m in com.droiddeck.launcher.addons.AddonMounts.live.all()) {
+            val dir = File(m.path)
+            if (dir.isDirectory && dir.canRead()) {
+                File(LinuxRuntime.rootDir(this), m.guest.removePrefix("/")).mkdirs()
+                binds.add(dir.path + ":" + m.guest)
+                Log.i(TAG, "add-on ${m.addon}: ${m.path} -> ${m.guest}")
+            } else {
+                Log.w(TAG, "add-on ${m.addon}: ${m.path} is not a readable folder; ${m.guest} not offered this session")
+            }
+        }
         val libraries = ArrayList<Pair<String, String>>()
         if (storageDiagnosticLibrary != null && library != null) libraries.add(SecondaryLibrary.CARD_GUESTS[0] to library.label)
         val gamesLibraries = GameStorage.gamesFolderLibraries(this)

@@ -254,6 +254,8 @@ internal fun permissionLabel(permission: String): String = stringResource(
         "library.manage" -> R.string.addons_perm_library_manage
         "library.entries" -> R.string.addons_perm_library_entries
         "session.mounts" -> R.string.addons_perm_session_mounts
+        "session.run" -> R.string.addons_perm_session_run
+        "desktop.packages" -> R.string.addons_perm_desktop_packages
         "background.service" -> R.string.addons_perm_background_service
         "web.view" -> R.string.addons_perm_web_view
         "process.native" -> R.string.addons_perm_process_native

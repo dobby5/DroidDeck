@@ -152,6 +152,57 @@ internal class FoldersCapability(
                     }
                 }
             },
+            "bytes" to HostCall.Later { args, result ->
+                val file = path(args, 0, "folders.bytes")
+                val (offset, length) = range(args, "folders.bytes", MAX_BYTES)
+                io.execute { result(runCatching { String(read(file, offset, length), Charsets.ISO_8859_1) }) }
+            },
+            "extract" to HostCall.Later { args, result ->
+                val file = path(args, 0, "folders.extract")
+                val (offset, length) = range(args, "folders.extract", MAX_EXTRACT)
+                val to = args.stringArg(3, "folders.extract")
+                addon.files.resolve(to)
+                io.execute { result(runCatching { read(file, offset, length).also { addon.files.writeBytes(to, it) }.size }) }
+            },
+            "share" to HostCall.Now { args ->
+                addon.require("files.share")
+                val dir = path(args, 0, "folders.share")
+                if (!dir.isDirectory) throw ScriptError("folders.share: ${dir.path} is not a folder")
+                if (!inside(dir, grants.kept())) throw ScriptError("folders.share: only a folder the user confirmed, or one inside it, can be shared")
+                val label = (args.getOrNull(1) as? String)?.trim()?.take(80).orEmpty()
+                synchronized(shareLock) {
+                    val list = File(addon.dataDir, AddonShares.FILE)
+                    val others = AddonShares.read(list).filterNot { it.first == dir.path }
+                    if (others.size >= AddonShares.MAX_SHARES) throw ScriptError("folders.share: an add-on shares at most ${AddonShares.MAX_SHARES} folders")
+                    AddonShares.write(list, others + (dir.path to label))
+                }
+                null
+            },
+            "unshare" to HostCall.Now { args ->
+                addon.require("files.share")
+                val path = FolderGrants.canonical(File(args.stringArg(0, "folders.unshare")))
+                synchronized(shareLock) {
+                    val list = File(addon.dataDir, AddonShares.FILE)
+                    val all = AddonShares.read(list)
+                    all.any { it.first == path }.also { if (it) AddonShares.write(list, all.filterNot { s -> s.first == path }) }
+                }
+            },
+            "shared" to HostCall.Now {
+                addon.require("files.share")
+                shares(addon).map { mapOf("path" to it.path, "label" to it.label) }
+            },
+            "uri" to HostCall.Now { args ->
+                addon.require("files.share")
+                val file = path(args, 0, "folders.uri")
+                val share = shares(addon).filter { file.path == it.path || file.path.startsWith(it.path + File.separator) }.maxByOrNull { it.path.length }
+                    ?: throw ScriptError("folders.uri: ${file.path} is in no folder the add-on shares")
+                when (args.getOrNull(1) ?: "document") {
+                    "document" -> AddonShares.documentUri(context, share, file)
+                    "tree" -> if (file.isDirectory) AddonShares.treeUri(context, file.path) else throw ScriptError("folders.uri: a tree URI is for a folder")
+                    "file" -> if (file.isFile) AddonShares.fileUri(context, file) else throw ScriptError("folders.uri: a file URI is for a file")
+                    else -> throw ScriptError("folders.uri: the kind is 'document', 'tree' or 'file'")
+                }.toString()
+            },
             "access" to HostCall.Now { !AllFilesAccess.missing() },
             "askAccess" to HostCall.Now {
                 addon.require("folders")
@@ -221,6 +272,31 @@ internal class FoldersCapability(
         return mine.any { FolderCopy.inside(dir, it) || FolderCopy.inside(it, dir) }
     }
 
+    private val shareLock = Any()
+
+    private fun shares(addon: AddonContext): List<AddonShares.Share> =
+        AddonShares { listOf(AddonShares.Owner(addon.id, addon.dataDir)) }.all()
+
+    private fun inside(dir: File, roots: List<String>) = roots.any { dir.path == it || dir.path.startsWith(it + File.separator) }
+
+    private fun range(args: List<Any?>, call: String, max: Int): Pair<Long, Int> {
+        val offset = (args.getOrNull(1) as? Number)?.toLong() ?: 0L
+        val length = (args.getOrNull(2) as? Number)?.toLong() ?: throw ScriptError("$call takes a length as argument 3")
+        if (offset < 0 || length < 0 || length > max) throw ScriptError("$call reads from offset 0 or later, at most $max bytes")
+        return offset to length.toInt()
+    }
+
+    private fun read(file: File, offset: Long, length: Int): ByteArray {
+        if (!file.isFile) throw ScriptError("${file.path} is not a file")
+        java.io.RandomAccessFile(file, "r").use { f ->
+            if (offset >= f.length()) return ByteArray(0)
+            val out = ByteArray(minOf(length.toLong(), f.length() - offset).toInt())
+            f.seek(offset)
+            f.readFully(out)
+            return out
+        }
+    }
+
     private fun stat(f: File): Map<String, Any?>? = when {
         f.isDirectory -> mapOf("kind" to "folder", "size" to 0L, "modified" to f.lastModified())
         f.isFile -> mapOf("kind" to "file", "size" to f.length(), "modified" to f.lastModified())
@@ -241,5 +317,7 @@ internal class FoldersCapability(
     companion object {
         private const val MAX_LIST = 2000
         private const val MAX_ZIP_ENTRIES = 50_000
+        private const val MAX_BYTES = 1 shl 20
+        private const val MAX_EXTRACT = 8 shl 20
     }
 }

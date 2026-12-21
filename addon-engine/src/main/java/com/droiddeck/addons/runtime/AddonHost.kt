@@ -80,6 +80,9 @@ interface AddonContext {
     /** False once the add-on started to turn off; late results are dropped. */
     val active: Boolean
 
+    /** Whether one of the add-on's screens is on show, which calls that take the user out of the launcher require. */
+    val showing: Boolean get() = false
+
     fun granted(permission: String): Boolean
 
     /** Throws a [ScriptError] unless [permission] is declared and granted. */

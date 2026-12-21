@@ -27,4 +27,10 @@ object testing {
 
     /** What `app.net.request` with a `json` shape gives for [value], so a fixture can stand in for a feed. */
     fun shape(value: Any?, shape: Any?): dynamic = testingHost.shape(toJs(value), toJs(shape))
+
+    /** The entries `app.entries` last set on a shelf, `library` or `desktop`, as DroidDeck received them. */
+    fun entries(shelf: String): Array<dynamic> = testingHost.entries[shelf].unsafeCast<Array<dynamic>>()
+
+    /** The Library tab label of the last `app.entries.library`, or null. */
+    fun entriesTab(): String? = testingHost.entries.tab.unsafeCast<String?>()
 }

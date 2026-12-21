@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderShared
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
@@ -113,6 +114,9 @@ internal fun explorerQuick(context: Context): List<ExplorerPlace> = buildList {
     File("/storage/emulated/0/Download").takeIf { it.isDirectory }?.let { add(ExplorerPlace(it, context.getString(R.string.fm_rail_downloads), Icons.Outlined.Download)) }
     com.droiddeck.launcher.session.SessionPrefs.romsDir(context).takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
         ?.let { add(ExplorerPlace(it, context.getString(R.string.fm_rail_roms), Icons.Outlined.SportsEsports)) }
+    for (share in com.droiddeck.launcher.addons.AddonShares.live.all().distinctBy { it.path }) {
+        if (share.file.isDirectory && none { it.dir.absolutePath == share.path }) add(ExplorerPlace(share.file, share.label.ifEmpty { share.file.name }, Icons.Outlined.FolderShared))
+    }
     File("/storage/emulated/0/Pictures").takeIf { it.isDirectory }?.let { add(ExplorerPlace(it, context.getString(R.string.fm_rail_pictures), Icons.Outlined.Image)) }
 }
 

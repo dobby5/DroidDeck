@@ -8,10 +8,19 @@ import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-/** [shape]: a successful answer is read as JSON through it, into [HttpResponse.json], instead of as text. */
-class HttpRequest(val url: String, val method: String, val headers: Map<String, String>, val body: String?, val timeoutMs: Int, val shape: JsonShape? = null)
+/**
+ * [shape]: a successful answer is read as JSON through it, into [HttpResponse.json], instead of as text. [binary]: a
+ * successful answer is kept as bytes, in [HttpResponse.bytes].
+ */
+class HttpRequest(
+    val url: String, val method: String, val headers: Map<String, String>, val body: String?, val timeoutMs: Int,
+    val shape: JsonShape? = null, val binary: Boolean = false,
+)
 
-class HttpResponse(val status: Int, val headers: Map<String, String>, val body: String, val url: String, val json: Any? = NO_JSON) {
+class HttpResponse(
+    val status: Int, val headers: Map<String, String>, val body: String, val url: String, val json: Any? = NO_JSON,
+    val bytes: ByteArray? = null,
+) {
     companion object {
         val NO_JSON = Any()
     }
@@ -23,7 +32,11 @@ fun interface HttpClient {
 }
 
 /** Plain HTTPS through [HttpURLConnection], following at most five redirects by hand so each hop is checked. */
-class UrlConnectionClient(private val maxBytes: Int = 8 shl 20, private val maxJsonBytes: Long = 64L shl 20) : HttpClient {
+class UrlConnectionClient(
+    private val maxBytes: Int = 8 shl 20,
+    private val maxJsonBytes: Long = 64L shl 20,
+    private val maxBinaryBytes: Int = 16 shl 20,
+) : HttpClient {
     override fun execute(request: HttpRequest, allowed: (String) -> Boolean): HttpResponse {
         var url = URL(request.url)
         var method = request.method
@@ -55,18 +68,21 @@ class UrlConnectionClient(private val maxBytes: Int = 8 shl 20, private val maxJ
                     return HttpResponse(status, headers, "", url.toString(), json)
                 }
                 val stream = (if (status >= 400) c.errorStream else c.inputStream)
-                val text = stream?.use { input ->
+                val binary = request.binary && status in 200..299
+                val limit = if (binary) maxBinaryBytes else maxBytes
+                val bytes = stream?.use { input ->
                     val out = ByteArrayOutputStream()
                     val buf = ByteArray(16 shl 10)
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
-                        if (out.size() > maxBytes) throw IOException("the response is larger than $maxBytes bytes")
+                        if (out.size() > limit) throw IOException("the response is larger than $limit bytes")
                     }
-                    out.toString(Charsets.UTF_8.name())
-                }.orEmpty()
-                return HttpResponse(status, headers, text, url.toString())
+                    out.toByteArray()
+                } ?: ByteArray(0)
+                if (binary) return HttpResponse(status, headers, "", url.toString(), bytes = bytes)
+                return HttpResponse(status, headers, bytes.toString(Charsets.UTF_8), url.toString())
             } finally {
                 c.disconnect()
             }
@@ -93,9 +109,11 @@ class UrlConnectionClient(private val maxBytes: Int = 8 shl 20, private val maxJ
 }
 
 /**
- * `app.net.request({ url, method, headers, body, timeout, json })`: HTTPS to the manifest's `network.hosts`. The Promise
- * fulfills with `{ ok, status, headers, body, url }` for any HTTP answer and rejects when there is none. With a `json`
- * shape ([JsonShape]) a successful answer of up to 64 MiB is streamed into `json` and `body` is empty.
+ * `app.net.request({ url, method, headers, body, timeout, json, save })`: HTTPS to the manifest's `network.hosts`. The
+ * Promise fulfills with `{ ok, status, headers, body, url }` for any HTTP answer and rejects when there is none. With a
+ * `json` shape ([JsonShape]) a successful answer of up to 64 MiB is streamed into `json` and `body` is empty. With
+ * `save`, a path in the add-on's files, a successful answer of up to 16 MiB is written there, its size is `saved`, and
+ * `body` is empty.
  */
 class NetCapability(private val client: HttpClient = UrlConnectionClient()) : Capability {
     override val name = "net"
@@ -104,7 +122,9 @@ class NetCapability(private val client: HttpClient = UrlConnectionClient()) : Ca
         val open = AtomicInteger()
         return mapOf("request" to HostCall.Later { args, result ->
             addon.require("network")
-            val request = request(args.objectArg(0, "net.request"))
+            val spec = args.objectArg(0, "net.request")
+            val save = spec.text("save")?.also { addon.files.resolve(it) }
+            val request = request(spec, binary = save != null)
             if (open.incrementAndGet() > MAX_OPEN) {
                 open.decrementAndGet()
                 throw ScriptError("more than $MAX_OPEN requests at once")
@@ -114,6 +134,11 @@ class NetCapability(private val client: HttpClient = UrlConnectionClient()) : Ca
                     val r = client.execute(request, addon.manifest::allowsHost)
                     val ok = r.status in 200..299
                     val out = mutableMapOf<String, Any?>("ok" to ok, "status" to r.status.toLong(), "headers" to r.headers, "body" to r.body, "url" to r.url)
+                    if (save != null && ok) {
+                        val bytes = r.bytes ?: r.body.toByteArray()
+                        addon.files.writeBytes(save, bytes)
+                        out["saved"] = bytes.size.toLong()
+                    }
                     if (request.shape != null) {
                         out["json"] = when {
                             r.json !== HttpResponse.NO_JSON -> r.json
@@ -133,7 +158,7 @@ class NetCapability(private val client: HttpClient = UrlConnectionClient()) : Ca
         })
     }
 
-    private fun request(spec: Map<String, Any?>): HttpRequest {
+    private fun request(spec: Map<String, Any?>, binary: Boolean): HttpRequest {
         val url = spec.text("url") ?: throw ScriptError("net.request needs a url")
         val method = (spec.text("method") ?: "GET").uppercase()
         if (method !in METHODS) throw ScriptError("unsupported method $method")
@@ -141,7 +166,8 @@ class NetCapability(private val client: HttpClient = UrlConnectionClient()) : Ca
         val body = spec.text("body")
         val timeout = ((spec["timeout"] as? Number)?.toInt() ?: 15_000).coerceIn(1_000, 60_000)
         val shape = spec["json"]?.let { JsonShape.of(it, "net.request") }
-        return HttpRequest(url, method, headers, body, timeout, shape)
+        if (binary && shape != null) throw ScriptError("net.request: save and json do not go together")
+        return HttpRequest(url, method, headers, body, timeout, shape, binary)
     }
 
     private companion object {

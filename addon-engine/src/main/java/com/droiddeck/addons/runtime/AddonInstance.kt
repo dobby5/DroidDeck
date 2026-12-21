@@ -387,6 +387,8 @@ class AddonInstance(
     /** The launcher route the add-on's screen on show has; the host sets it as pages appear. */
     @Volatile var current: String? = null
 
+    override val showing: Boolean get() = current != null
+
     fun entry(route: String): Entry? = synchronized(entries) { entries[route.removePrefix("$id$ROUTE")] }
 
     fun route(key: String) = "$id$ROUTE$key"
@@ -505,6 +507,7 @@ class AddonInstance(
                 "exists" to f("files.exists") { a -> files.exists(a.stringArg(0, "files.exists")) },
                 "delete" to f("files.delete") { a -> files.delete(a.stringArg(0, "files.delete")) },
                 "size" to f("files.size") { a -> files.size(a.stringArg(0, "files.size")) },
+                "asset" to f("files.asset") { a -> text(a.stringArg(0, "files.asset")) },
             ),
             "events" to s.obj(
                 "on" to s.function("events.on") { a -> subscribe(string(a, 0, "events.on"), fn(a, 1, "events.on")) },

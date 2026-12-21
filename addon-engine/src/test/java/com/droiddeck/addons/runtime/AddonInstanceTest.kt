@@ -174,6 +174,30 @@ class AddonInstanceTest {
         a.unload()
     }
 
+    @Test fun packageFilesReadAsTextAndAChangedOneIsRefused() = runBlocking {
+        val a = instance(
+            """
+            exports.onLoad = function () {
+                app.state.set("catalog", JSON.parse(app.files.asset("assets/catalog.json")).name);
+                app.state.set("missing", app.files.asset("assets/none.json"));
+            };
+            exports.again = function () {
+                try { app.files.asset("assets/catalog.json"); app.state.set("refused", false); }
+                catch (e) { app.state.set("refused", true); }
+            };
+            """,
+            files = mapOf("assets/catalog.json" to """{"name": "list"}"""),
+        )
+        a.load()
+        assertEquals("list", a.state.root["catalog"])
+        assertNull(a.state.root["missing"])
+        File(a.packageFile("assets/catalog.json")!!.path).writeText("""{"name": "changed"}""")
+        a.call("again")
+        a.until("the second read") { a.state.root["refused"] != null }
+        assertEquals(true, a.state.root["refused"])
+        a.unload()
+    }
+
     @Test fun undeclaredOrUngrantedPermissionsRejectThePromise() = runBlocking {
         val main = """
             exports.onLoad = function () {
@@ -211,6 +235,36 @@ class AddonInstanceTest {
         assertEquals(true, a.state.root["ok"])
         assertEquals(200L, a.state.root["status"])
         assertEquals("net.request: offline", a.state.root["err"])
+        a.unload()
+    }
+
+    @Test fun aSavedAnswerLandsInTheAddonsFiles() = runBlocking {
+        val net = NetCapability { request, _ ->
+            if (request.url.endsWith("/missing")) HttpResponse(404, emptyMap(), "gone", request.url)
+            else HttpResponse(200, emptyMap(), "", request.url, bytes = byteArrayOf(-119, 80, 78, 71).takeIf { request.binary })
+        }
+        val a = instance(
+            """
+            exports.onLoad = function () {
+                return Promise.all([
+                    app.net.request({ url: "https://img.example.com/a.png", save: "covers/a.png" }),
+                    app.net.request({ url: "https://img.example.com/missing", save: "covers/b.png" }),
+                ]).then(function (r) {
+                    app.state.update({ saved: r[0].saved, body: r[0].body, missing: r[1].saved === undefined ? "none" : r[1].saved, there: app.files.exists("covers/b.png") });
+                    return app.net.request({ url: "https://img.example.com/a.png", save: "../out.png" }).catch(function () { app.state.set("outside", true); });
+                });
+            };
+            """,
+            extra = """, "permissions": ["network"], "network": {"hosts": ["*.example.com"]}""",
+            grants = setOf("network"), capabilities = listOf(net),
+        )
+        a.load()
+        assertEquals(4L, a.state.root["saved"])
+        assertEquals("", a.state.root["body"])
+        assertEquals("none", a.state.root["missing"])
+        assertEquals(false, a.state.root["there"])
+        assertEquals(true, a.state.root["outside"])
+        assertEquals(listOf<Byte>(-119, 80, 78, 71), a.files.resolve("covers/a.png").readBytes().toList())
         a.unload()
     }
 

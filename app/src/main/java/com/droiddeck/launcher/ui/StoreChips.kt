@@ -47,7 +47,7 @@ internal fun sourceColours(source: String): SourceColours = when (source) {
 }
 
 @Composable
-internal fun sourceLabel(source: String): String = when (source) {
+internal fun sourceLabel(source: String): String = com.droiddeck.launcher.addons.AddonEntries.labels[source] ?: when (source) {
     Library.SOURCE_STEAM, Store.STEAM.id -> stringResource(R.string.source_steam)
     Library.SOURCE_COLLECTION -> stringResource(R.string.soundtracks_collections)
     Store.GOG.id -> Store.GOG.label

@@ -81,9 +81,12 @@
     <string name="addons_perm_library_manage">Spiele aus Stores installieren und deinstallieren</string>
     <string name="addons_perm_library_entries">Einträge zur Spielebibliothek hinzufügen</string>
     <string name="addons_perm_session_mounts">Ordner in Sitzungen bereitstellen</string>
+    <string name="addons_perm_session_run">Programme in Sitzungen starten</string>
+    <string name="addons_perm_desktop_packages">Programme in der Linux-Umgebung installieren</string>
     <string name="addons_perm_background_service">Im Hintergrund weiterlaufen</string>
     <string name="addons_perm_web_view">Webseiten anzeigen</string>
     <string name="addons_perm_process_native">Native Programme ausführen</string>
+    <string name="addons_shared_folder_summary">Von einem Add-on freigegeben</string>
     <string name="addons_perm_unknown">Unbekannte Berechtigung</string>
     <string name="addons_folder_title">%1$s möchte einen Ordner verwenden</string>
     <string name="addons_folder_note">Das Add-on kann dann alles in diesem Ordner lesen, ändern und löschen.</string>
