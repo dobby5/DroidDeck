@@ -1,0 +1,79 @@
+{
+  "type": "Screen",
+  "title": "@locale:title",
+  "spacing": 12,
+  "onOpen": "openSettings",
+  "children": [
+    {
+      "type": "Group", "id": "folders", "title": "@locale:emu_roms_title", "detail": "@locale:emu_roms_none_hint", "children": [
+        { "type": "Setting", "title": "@locale:emu_roms_none", "summary": "@locale:emu_roms_add_hint", "visible": "state.settings.none" },
+        {
+          "type": "LazyColumn", "items": "state.settings.folders", "key": "${item.path}", "spacing": 0,
+          "item": {
+            "type": "Setting", "title": "${item.title}", "summary": "${item.line}", "children": [
+              { "type": "Button", "id": "folder-up", "style": "compact", "icon": "ArrowUpward", "text": "@locale:emu_roms_up", "visible": "item.up",
+                "onClick": { "call": "folderAct", "args": { "id": "'up'", "path": "item.path" } } },
+              { "type": "Button", "id": "folder-down", "style": "compact", "icon": "ArrowDownward", "text": "@locale:emu_roms_down", "visible": "item.down",
+                "onClick": { "call": "folderAct", "args": { "id": "'down'", "path": "item.path" } } },
+              { "type": "Button", "id": "folder-remove", "style": "compact", "icon": "Delete", "text": "@locale:emu_roms_remove", "visible": "item.remove",
+                "onClick": { "call": "folderAct", "args": { "id": "'remove'", "path": "item.path" } } }
+            ]
+          }
+        },
+        {
+          "type": "Setting", "title": "@locale:emu_roms_add", "summary": "@locale:emu_roms_add_hint", "visible": "!state.settings.none", "children": [
+            { "type": "Button", "id": "folder-add", "style": "compact", "icon": "Add", "text": "@locale:add", "enabled": "state.settings.canAdd",
+              "onClick": "addFolder" }
+          ]
+        },
+        {
+          "type": "Row", "visible": "state.settings.none", "children": [
+            { "type": "Button", "id": "folder-add-first", "style": "primary", "icon": "Add", "text": "@locale:emu_roms_add", "onClick": "addFolder" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Group", "id": "updates", "title": "@locale:emu_updates_title", "children": [
+        {
+          "type": "Setting", "title": "@locale:emu_updates_interval", "summary": "@locale:emu_updates_interval_hint", "children": [
+            { "type": "Dropdown", "id": "interval", "selected": "state.interval", "options": "state.settings.intervals", "onChange": "intervalChanged" }
+          ]
+        },
+        {
+          "type": "Setting", "title": "@locale:emu_updates_check", "summary": "${state.settings.lastCheck}", "children": [
+            { "type": "Button", "id": "check-now", "style": "compact", "text": "@locale:emu_updates_check_now", "enabled": "!state.settings.checking",
+              "onClick": "checkNow" }
+          ]
+        },
+        { "type": "ProgressIndicator", "visible": "state.settings.checking" },
+        { "type": "Text", "text": "${state.settings.result}", "color": "muted", "visible": "state.settings.result != '' && !state.settings.checking" }
+      ]
+    },
+    {
+      "type": "Group", "id": "platforms", "title": "@locale:platform_emulators", "detail": "@locale:platform_emulators_hint",
+      "visible": "len(state.settings.platforms) > 0", "children": [
+        {
+          "type": "LazyColumn", "items": "state.settings.platforms", "key": "${item.id}", "spacing": 0,
+          "item": {
+            "type": "Setting", "title": "${item.title}", "summary": "${item.value}", "children": [
+              { "type": "Button", "id": "platform-pick", "style": "compact", "text": "@locale:change",
+                "onClick": { "call": "pickPlatform", "args": { "id": "item.id" } } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "Dialog", "id": "pick", "visible": "state.settings.pick.visible", "title": "${state.settings.pick.title}", "onDismiss": "closePick",
+      "dismiss": { "text": "@locale:close", "onClick": "closePick" },
+      "children": [
+        {
+          "type": "LazyColumn", "items": "state.settings.pick.items", "key": "${item.id}", "spacing": 6,
+          "item": { "type": "Choice", "label": "${item.label}", "status": "${item.status}", "selected": "item.selected",
+            "onClick": { "call": "pickEmulator", "args": { "id": "item.id" } } }
+        }
+      ]
+    }
+  ]
+}

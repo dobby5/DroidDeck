@@ -1,0 +1,26 @@
+{
+  "$schema": ".droiddeck/schemas/manifest.schema.json",
+  "id": "emulators-plus",
+  "name": "@locale:title",
+  "description": "@locale:description",
+  "version": "1.0.0",
+  "author": "DroidDeck",
+  "apiVersion": 1,
+  "minAppVersion": "0.8.0",
+  "entryPoint": "scripts/main.js",
+  "icon": "assets/icon.svg",
+  "enabledByDefault": true,
+  "permissions": [
+    "network", "downloads", "packages.query", "packages.launch", "packages.install", "folders", "files.share",
+    "library.entries", "session.run", "session.mounts", "desktop.packages"
+  ],
+  "network": {
+    "hosts": [
+      "api.github.com", "github.com", "*.githubusercontent.com", "buildbot.libretro.com", "www.ppsspp.org", "dolphin-emu.org",
+      "dl.dolphin-emu.org", "git.eden-emu.dev", "stable.eden-emu.dev", "img-eshop.cdn.nintendo.net",
+      "searching.nintendo-europe.com", "fs-prod-cdn.nintendo-europe.com", "art.gametdb.com"
+    ]
+  },
+  "settingsScreen": "ui/settings.json",
+  "defaultLocale": "en"
+}

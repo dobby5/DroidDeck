@@ -23,6 +23,11 @@ object DesktopCatalog {
         val icon: String, val category: String,
     )
 
+    /** Told, on any thread, after something other than the front end installed or removed one of the packages. */
+    @Volatile var onChanged: (() -> Unit)? = null
+
+    fun changed() { onChanged?.invoke() }
+
     fun fetch(url: String = CATALOG_URL, cancelled: java.util.function.BooleanSupplier? = null): List<Entry>? {
         val body = Downloader.downloadString(url, cancelled) ?: return null
         return try {

@@ -1,0 +1,35 @@
+{
+  "packages": [
+    {
+      "id": "eden",
+      "name": "Eden",
+      "platforms": ["switch"],
+      "args": ["-f", "-g", "{path}"],
+      "version": "v0.2.1",
+      "url": "https://stable.eden-emu.dev/v0.2.1/Eden-Linux-v0.2.1-aarch64-gcc-standard.AppImage",
+      "sha256": "494014f67401bbbe7d48da7128d769734cf97863bfb2349d48cd2a118173e769",
+      "size": 63596174,
+      "icon": "dev.eden_emu.eden",
+      "category": "Game;Emulator"
+    },
+    {
+      "id": "flycast",
+      "name": "Flycast",
+      "platforms": ["dreamcast"],
+      "args": ["{path}"],
+      "release": { "kind": "github", "repo": "flyinghead/flycast", "asset": "^flycast-x86_64(-[0-9.]+)?\\.AppImage$" },
+      "icon": "flycast",
+      "category": "Game;Emulator"
+    },
+    {
+      "id": "azahar",
+      "name": "Azahar",
+      "platforms": ["n3ds"],
+      "args": ["-f", "{path}"],
+      "atPanel": true,
+      "release": { "kind": "github", "repo": "azahar-emu/azahar", "asset": "^azahar\\.AppImage$" },
+      "icon": "azahar",
+      "category": "Game;Emulator"
+    }
+  ]
+}

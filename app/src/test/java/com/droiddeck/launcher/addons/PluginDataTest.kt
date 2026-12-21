@@ -84,4 +84,57 @@ class PluginDataTest {
         assertTrue(prefs.all.isEmpty())
         assertFalse(PluginData.syncthing(files, prefs, data))
     }
+
+    @Test fun theEmulatorExtensionsFoldersChoicesUpdatesCoversAndAppImagesMoveIntoTheAddon() {
+        val app = RuntimeEnvironment.getApplication()
+        val files = tmp.newFolder("files")
+        val data = tmp.newFolder("data")
+        val more = tmp.newFolder("More ROMs")
+        val session = app.getSharedPreferences("session-test", 0)
+        session.edit().putString("romsDir", "/storage/emulated/0/ROMs")
+            .putString("romFolders", """["/storage/emulated/0/ROMs","${more.path.replace('\\', '/')}"]""").commit()
+        val choices = app.getSharedPreferences("choices-test", 0)
+        choices.edit().putString("platform.psp", "ppsspp").putString("launch.ppsspp", "container").putString("launch.dolphin", "android").commit()
+        val updates = app.getSharedPreferences("updates-test", 0)
+        updates.edit().putString("interval", "weekly").putLong("lastCheck", 1700000000000L)
+            .putString("latest.ppsspp", """{"version":"1.19","url":"https://x/1.19.apk","sha256":"","size":0,"published":"","prerelease":false}""")
+            .putString("installed.org.ppsspp.ppsspp", """{"identity":"1.18|","version":"1.18","updated":5}""")
+            .putString("pinned.dolphin", "2509").putLong("remind.ppsspp", 9L)
+            .putString("container.pinned.eden", "v0.2.0").putString("latest.broken", "not json").commit()
+        File(files, "covers/psp").mkdirs()
+        File(files, "covers/psp/Patapon.iso.img").writeText("png")
+        File(files, "covers/psp/Patapon.iso.miss").writeText("")
+        File(files, "covers/switch/droidplay-0100000000010000.img").apply { parentFile?.mkdirs(); writeText("jpg") }
+        File(files, "covers/ppsspp/Kept.iso.img").apply { parentFile?.mkdirs(); writeText("own") }
+        File(files, "covers/index-Sony_-_PlayStation_Portable.txt").writeText("Patapon (USA)")
+        KeyValueStore(File(data, "kv.json")).set("platform.psp", "retroarch")
+
+        val wrote = PluginData.emulators(files, session, choices, updates, data, setOf("ppsspp")) { id -> "v0.2.0".takeIf { id == "eden" } }
+
+        val kv = KeyValueStore(File(data, "kv.json"))
+        assertEquals(listOf(more.path.replace('\\', '/')), kv.get("folders"))
+        assertEquals(listOf(more.canonicalPath), FolderGrants(File(data, FolderGrants.FILE)).kept())
+        assertFalse("platform.psp" in wrote)
+        assertEquals("retroarch", kv.get("platform.psp"))
+        assertEquals("linux", kv.get("launch.ppsspp"))
+        assertEquals("android", kv.get("launch.dolphin"))
+        assertEquals("weekly", kv.get("interval"))
+        assertEquals(1700000000000L, kv.get("lastCheck"))
+        assertEquals("1.19", (kv.get("latest.ppsspp") as Map<*, *>)["version"])
+        assertEquals("1.18", (kv.get("installed.org.ppsspp.ppsspp") as Map<*, *>)["version"])
+        assertEquals("v0.2.0", kv.get("linux.pinned.eden"))
+        assertEquals(null, kv.get("latest.broken"))
+        assertEquals("png", File(data, "files/covers/psp/Patapon.iso.img").readText())
+        assertFalse(File(data, "files/covers/psp/Patapon.iso.miss").exists())
+        assertEquals("jpg", File(data, "files/covers/switch/port-0100000000010000.img").readText())
+        assertEquals("Patapon (USA)", File(data, "files/covers/index-Sony_-_PlayStation_Portable.txt").readText())
+        assertTrue(File(files, "covers/ppsspp/Kept.iso.img").exists())
+        assertTrue(File(files, "covers/index-Sony_-_PlayStation_Portable.txt").exists())
+        assertFalse(File(files, "covers/psp").exists())
+        assertEquals(setOf("eden"), DesktopCapability.owned(File(data, DesktopCapability.FILE)))
+        assertEquals(null, session.getString("romFolders", null))
+        assertEquals("/storage/emulated/0/ROMs", session.getString("romsDir", null))
+        assertTrue(choices.all.isEmpty() && updates.all.isEmpty())
+        assertEquals(emptySet<String>(), PluginData.emulators(files, session, choices, updates, data, setOf("ppsspp")) { null })
+    }
 }

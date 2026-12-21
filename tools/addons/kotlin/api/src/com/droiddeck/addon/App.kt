@@ -696,7 +696,8 @@ class LibraryEntry(
 /**
  * A card of the Desktop page's dock. It opens [screen] with [params], or calls the exported function [action] with
  * `{ id }`. An [available] card sorts after the separator, as apps to get do; [progress] (0–100, -1 for busy) replaces
- * [badge]. With [emulator], the ID of one of `app.emulators.list()`, the card takes that emulator's place.
+ * [badge]. With [emulator], the ID of one of `app.emulators.list()`, the card takes that emulator's place, and shows its
+ * icon when [image] is left out.
  */
 class DesktopCard(
     val id: String,
@@ -778,6 +779,15 @@ class Emulators internal constructor() {
 
     /** DroidDeck's ROM folder, granted to the add-on as if the user had confirmed it, or null when none is set. Needs `folders`. */
     fun romsFolder(): String? = host.emulators.romsFolder()
+
+    /**
+     * Installs, or updates, the emulator [id] from DroidDeck's own package list, as its desktop card does. Needs
+     * `desktop.packages`. `emulators.progress` delivers `{ id, stage, percent }` meanwhile.
+     */
+    fun install(id: String): Promise<Boolean> = host.emulators.install(id)
+
+    /** Removes the installed emulator [id]. Needs `desktop.packages`. */
+    fun remove(id: String): Promise<Boolean> = host.emulators.remove(id)
 }
 
 /**

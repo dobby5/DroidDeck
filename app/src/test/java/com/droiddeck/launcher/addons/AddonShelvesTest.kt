@@ -43,13 +43,26 @@ class AddonShelvesTest {
     private val launched = mutableListOf<Intent>()
     private var sessionRunning = false
     private val session by lazy { SessionCapability(ctx, launch = { launched += it }, running = { sessionRunning }) }
+    private val launcherPackages = mutableListOf<String>()
     private val emulators by lazy {
         EmulatorsCapability(ctx, session, emulators = {
             listOf(
-                Library.EmulatorInfo("duckstation", "DuckStation", "PS1", "/opt/appimages/duckstation.AppImage", true, setOf("cue", "chd"), listOf("ps1"), false),
-                Library.EmulatorInfo("cemu", "Cemu", "Wii U", "/opt/appimages/cemu.AppImage", false, setOf("wua"), listOf("wiiu"), false),
+                Library.EmulatorInfo("duckstation", "DuckStation", "PS1", "/opt/appimages/duckstation.AppImage", "duckstation" in present, setOf("cue", "chd"), listOf("ps1"), false),
+                Library.EmulatorInfo("cemu", "Cemu", "Wii U", "/opt/appimages/cemu.AppImage", "cemu" in present, setOf("wua"), listOf("wiiu"), false),
             )
-        }, romsDir = { File(storage, "ROMs").path })
+        }, romsDir = { File(storage, "ROMs").path }, packages = object : EmulatorsCapability.Packages {
+            override fun catalog() = listOf(DesktopCatalog.Entry("cemu", "Cemu", 1, "2.6", "appimage", "https://launcher.example.com/cemu.AppImage", "b".repeat(64), 0L, "", "cemu", "Game"))
+            override fun install(entry: DesktopCatalog.Entry, progress: (String, Int) -> Unit): String? {
+                progress("Downloading", 40)
+                launcherPackages += "install ${entry.id} ${entry.url}"
+                present[entry.id] = entry.version
+                return null
+            }
+            override fun remove(entry: DesktopCatalog.Entry) {
+                launcherPackages += "remove ${entry.id}"
+                present.remove(entry.id)
+            }
+        }, busy = { sessionRunning })
     }
 
     private val installs = mutableListOf<String>()
@@ -252,5 +265,55 @@ class AddonShelvesTest {
         assertEquals("desktop.remove: the add-on did not install 'duckstation'", a.state.root["notMine"])
         assertTrue("eden" !in present)
         a.unload()
+    }
+
+    @Test fun theLaunchersEmulatorsInstallAndGoFromItsOwnPackageList() = runBlocking {
+        val a = instance(
+            """
+            exports.change = function () {
+                var r = {}, progress = [];
+                app.events.on("emulators.progress", function (p) { progress.push(p.id + " " + p.percent); });
+                return app.emulators.install("cemu")
+                    .then(function (done) {
+                        r.installed = done;
+                        r.progress = progress.join(",");
+                        r.listed = app.emulators.list().filter(function (e) { return e.installed; }).map(function (e) { return e.id; }).join(",");
+                        return app.emulators.install("duckstation");
+                    })
+                    .catch(function (e) { r.missing = e.message; })
+                    .then(function () { return app.emulators.remove("cemu"); })
+                    .then(function (removed) { r.removed = removed; return app.emulators.remove("cemu"); })
+                    .catch(function (e) { r.gone = e.message; })
+                    .then(function () { return app.emulators.install("nope"); })
+                    .catch(function (e) { r.unknown = e.message; app.state.update(r); });
+            };
+            exports.refused = function () {
+                app.emulators.install("cemu").catch(function (e) { app.state.set("refused", e.message); });
+            };
+            """,
+            listOf("desktop.packages"),
+        )
+        a.load()
+        a.call("change")
+        until("the changes") { a.state.root["unknown"] != null }
+        assertEquals(true, a.state.root["installed"])
+        assertEquals("cemu 40", a.state.root["progress"])
+        assertEquals("duckstation,cemu", a.state.root["listed"])
+        assertEquals("emulators.install: the launcher's package list has no DuckStation", a.state.root["missing"])
+        assertEquals(true, a.state.root["removed"])
+        assertEquals("emulators.remove: Cemu is not installed", a.state.root["gone"])
+        assertEquals("emulators.install: there is no emulator 'nope'", a.state.root["unknown"])
+        assertEquals(listOf("install cemu https://launcher.example.com/cemu.AppImage", "remove cemu"), launcherPackages)
+        sessionRunning = true
+        a.call("refused")
+        until("the refusal") { a.state.root["refused"] != null }
+        assertEquals("emulators.install: wait until no session runs and no other install is busy", a.state.root["refused"])
+        a.unload()
+        val b = instance("exports.go = function () { app.emulators.install('cemu').catch(function (e) { app.state.set('denied', e.message); }); };", emptyList())
+        b.load()
+        b.call("go")
+        until("the permission refusal") { b.state.root["denied"] != null }
+        assertTrue((b.state.root["denied"] as String).contains("desktop.packages"))
+        b.unload()
     }
 }

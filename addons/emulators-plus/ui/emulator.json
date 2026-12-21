@@ -1,0 +1,126 @@
+{
+  "type": "Screen",
+  "spacing": 12,
+  "onOpen": { "call": "openEmulator", "args": { "id": "params.id" } },
+  "children": [
+    {
+      "type": "Row", "spacing": 16, "visible": "state.emu != null", "children": [
+        { "type": "Image", "src": "state.emu.image", "size": 64, "description": "${state.emu.name}" },
+        {
+          "type": "Column", "weight": 1, "spacing": 2, "children": [
+            { "type": "Text", "id": "name", "text": "${state.emu.name}", "style": "headline" },
+            { "type": "Text", "text": "${state.emu.systems}", "color": "muted" },
+            { "type": "Text", "text": "${state.emu.counts}", "style": "caption", "maxLines": 1 }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Row", "scroll": true, "spacing": 8, "visible": "state.emu != null", "children": [
+        { "type": "Button", "id": "open", "style": "primary", "text": "${state.emu.open.text}", "enabled": "state.emu.open.enabled",
+          "onClick": { "call": "act", "args": { "id": "'open'" } } },
+        { "type": "Button", "id": "folders", "text": "@locale:emu_roms_title", "onClick": { "navigate": "ui/settings.json" } }
+      ]
+    },
+    {
+      "type": "Card", "id": "linux", "spacing": 8, "visible": "state.emu != null && state.emu.linux.has", "children": [
+        { "type": "Choice", "id": "way-linux", "label": "@locale:emu_section_container", "status": "${state.emu.linux.detail}",
+          "selected": "state.emu.linux.selected", "enabled": "state.emu.linux.enabled", "onClick": { "call": "act", "args": { "id": "'way.linux'" } } },
+        { "type": "Text", "text": "${state.emu.linux.notes}", "style": "caption", "visible": "state.emu.linux.notes != ''" },
+        {
+          "type": "Row", "scroll": true, "spacing": 8, "children": [
+            { "type": "Button", "id": "linux-install", "style": "primary", "text": "${state.emu.linux.install.text}", "visible": "state.emu.linux.install.has",
+              "enabled": "state.emu.linux.install.enabled", "onClick": { "call": "act", "args": { "id": "'linux.install'" } } },
+            { "type": "Button", "id": "linux-update", "style": "primary", "text": "${state.emu.linux.update.text}", "visible": "state.emu.linux.update.has",
+              "enabled": "state.emu.linux.update.enabled", "onClick": { "call": "act", "args": { "id": "'linux.update'" } } },
+            { "type": "Button", "id": "linux-versions", "style": "compact", "text": "${state.emu.linux.versions.text}", "visible": "state.emu.linux.versions.has",
+              "enabled": "state.emu.linux.versions.enabled", "onClick": { "call": "act", "args": { "id": "'linux.versions'" } } },
+            { "type": "Button", "id": "linux-resume", "style": "compact", "text": "${state.emu.linux.resume.text}", "visible": "state.emu.linux.resume.has",
+              "onClick": { "call": "act", "args": { "id": "'linux.resume'" } } },
+            { "type": "Button", "id": "linux-remove", "style": "compact", "text": "${state.emu.linux.remove.text}", "visible": "state.emu.linux.remove.has",
+              "enabled": "state.emu.linux.remove.enabled", "onClick": { "call": "act", "args": { "id": "'linux.remove'" } } }
+          ]
+        },
+        { "type": "Text", "text": "${state.emu.linux.stage}", "style": "caption", "visible": "state.emu.linux.busy" },
+        { "type": "ProgressIndicator", "progress": "state.emu.linux.progress", "visible": "state.emu.linux.busy && state.emu.linux.progress >= 0" },
+        { "type": "ProgressIndicator", "visible": "state.emu.linux.busy && state.emu.linux.progress < 0" }
+      ]
+    },
+    {
+      "type": "Card", "id": "android", "spacing": 8, "visible": "state.emu != null && state.emu.android.has", "children": [
+        { "type": "Choice", "id": "way-android", "label": "@locale:emu_section_android", "status": "${state.emu.android.detail}",
+          "selected": "state.emu.android.selected", "enabled": "state.emu.android.enabled", "onClick": { "call": "act", "args": { "id": "'way.android'" } } },
+        { "type": "Text", "text": "${state.emu.android.origin}", "style": "caption", "color": "muted",
+          "visible": "state.emu.android.origin != '' && !state.emu.android.warn" },
+        { "type": "Text", "text": "${state.emu.android.origin}", "style": "caption", "color": "error",
+          "visible": "state.emu.android.origin != '' && state.emu.android.warn" },
+        { "type": "Text", "text": "${state.emu.android.notes}", "style": "caption", "visible": "state.emu.android.notes != ''" },
+        {
+          "type": "Row", "scroll": true, "spacing": 8, "children": [
+            { "type": "Button", "id": "android-play", "style": "primary", "text": "${state.emu.android.play.text}", "visible": "state.emu.android.play.has",
+              "onClick": { "call": "act", "args": { "id": "'android.play'" } } },
+            { "type": "Button", "id": "android-direct", "style": "primary", "text": "${state.emu.android.direct.text}",
+              "visible": "state.emu.android.direct.has && state.emu.android.directPrimary", "onClick": { "call": "act", "args": { "id": "'android.direct'" } } },
+            { "type": "Button", "id": "android-direct-more", "style": "compact", "text": "${state.emu.android.direct.text}",
+              "visible": "state.emu.android.direct.has && !state.emu.android.directPrimary", "onClick": { "call": "act", "args": { "id": "'android.direct'" } } },
+            { "type": "Button", "id": "android-update", "style": "primary", "text": "${state.emu.android.update.text}", "visible": "state.emu.android.update.has",
+              "onClick": { "call": "act", "args": { "id": "'android.update'" } } },
+            { "type": "Button", "id": "android-versions", "style": "compact", "text": "${state.emu.android.versions.text}", "visible": "state.emu.android.versions.has",
+              "onClick": { "call": "act", "args": { "id": "'android.versions'" } } },
+            { "type": "Button", "id": "android-resume", "style": "compact", "text": "${state.emu.android.resume.text}", "visible": "state.emu.android.resume.has",
+              "onClick": { "call": "act", "args": { "id": "'android.resume'" } } },
+            { "type": "Button", "id": "android-project", "style": "compact", "text": "${state.emu.android.project.text}", "visible": "state.emu.android.project.has",
+              "onClick": { "call": "act", "args": { "id": "'android.project'" } } },
+            { "type": "Button", "id": "android-uninstall", "style": "compact", "text": "${state.emu.android.uninstall.text}", "visible": "state.emu.android.uninstall.has",
+              "onClick": { "call": "act", "args": { "id": "'android.uninstall'" } } }
+          ]
+        },
+        {
+          "type": "Row", "spacing": 10, "visible": "state.emu.android.download.has", "children": [
+            { "type": "Text", "weight": 1, "text": "${state.emu.android.download.line}", "style": "caption", "maxLines": 2, "color": "muted",
+              "visible": "!state.emu.android.download.failed" },
+            { "type": "Text", "weight": 1, "text": "${state.emu.android.download.line}", "style": "caption", "maxLines": 2, "color": "error",
+              "visible": "state.emu.android.download.failed" },
+            { "type": "Button", "id": "android-cancel", "style": "compact", "text": "@locale:cancel", "visible": "state.emu.android.download.cancel",
+              "onClick": { "call": "act", "args": { "id": "'android.cancel'" } } }
+          ]
+        },
+        { "type": "ProgressIndicator", "progress": "state.emu.android.download.progress",
+          "visible": "state.emu.android.download.has && state.emu.android.download.active && state.emu.android.download.progress >= 0" },
+        { "type": "ProgressIndicator",
+          "visible": "state.emu.android.download.has && state.emu.android.download.active && state.emu.android.download.progress < 0" }
+      ]
+    },
+    {
+      "type": "Row", "spacing": 12, "padding": { "top": 8 }, "visible": "state.emu != null", "children": [
+        { "type": "Text", "weight": 1, "text": "${t('games')} · ${state.emu.count}", "style": "title" },
+        { "type": "Dropdown", "id": "platform", "label": "@locale:system", "selected": "state.platform", "options": "state.emu.platforms",
+          "visible": "len(state.emu.platforms) > 0", "onChange": "platformChanged" }
+      ]
+    },
+    { "type": "ProgressIndicator", "visible": "state.emu != null && state.emu.scanning" },
+    { "type": "Text", "id": "note", "text": "${state.emu.note}", "color": "muted", "visible": "state.emu != null && state.emu.note != ''" },
+    {
+      "type": "LazyGrid", "id": "games", "items": "state.emu.games", "key": "${item.id}", "minWidth": 116, "spacing": 12, "resetOn": "state.platform",
+      "visible": "state.emu != null",
+      "item": {
+        "type": "Tile", "title": "${item.title}", "image": "item.image", "subtitle": "${item.subtitle}",
+        "onClick": { "call": "openGame", "args": { "id": "item.id" } }
+      }
+    },
+    {
+      "type": "Dialog", "id": "versions", "visible": "state.versions.visible", "title": "${state.versions.title}", "onDismiss": "closeVersions",
+      "dismiss": { "text": "@locale:close", "onClick": "closeVersions" },
+      "children": [
+        { "type": "Text", "text": "${state.versions.note}", "style": "caption" },
+        { "type": "ProgressIndicator", "visible": "state.versions.loading" },
+        { "type": "Text", "text": "@locale:emu_versions_none", "color": "muted", "visible": "state.versions.none" },
+        {
+          "type": "LazyColumn", "items": "state.versions.items", "key": "${item.id}", "spacing": 6,
+          "item": { "type": "Choice", "label": "${item.label}", "status": "${item.status}", "selected": "item.selected",
+            "onClick": { "call": "pickVersion", "args": { "i": "item.id" } } }
+        }
+      ]
+    }
+  ]
+}

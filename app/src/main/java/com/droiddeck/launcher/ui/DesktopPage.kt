@@ -212,7 +212,7 @@ private fun DesktopDock(
                             val flatpak = flatpaks.firstOrNull { "flatpak:${it.id}" == k }
                             val app = apps.firstOrNull { "user:${it.key}" == k }
                             val card = addonInstalled.firstOrNull { it.key == k }
-                            if (card != null) AddonDesktopCard(card, first = i == 0)
+                            if (card != null) AddonDesktopCard(card, first = i == 0, s.emulators.firstOrNull { it.id == card.emulator }?.iconRes)
                             else if (e != null) {
                                 val system = if (e.systemRes != 0) stringResource(e.systemRes) else e.system.replaceFirstChar { c -> c.uppercase() }
                                 DesktopCard(
@@ -258,7 +258,9 @@ private fun DesktopDock(
                 }
             }
             addonAvailable.forEach { card ->
-                key(card.key) { AddonDesktopCard(card, first = keys.isEmpty() && available.isEmpty() && card == addonAvailable.first()) }
+                key(card.key) {
+                    AddonDesktopCard(card, keys.isEmpty() && available.isEmpty() && card == addonAvailable.first(), s.emulators.firstOrNull { it.id == card.emulator }?.iconRes)
+                }
             }
         }
         if (UserAppsState.working != null || UserAppsState.lastError != null) {
@@ -437,9 +439,9 @@ private fun UserAppsProgressLine() {
 
 /** A Desktop card an add-on contributes ([com.droiddeck.launcher.addons.AddonEntries]); it opens the add-on's screen. */
 @Composable
-private fun AddonDesktopCard(card: com.droiddeck.launcher.addons.AddonEntries.Item, first: Boolean) {
+private fun AddonDesktopCard(card: com.droiddeck.launcher.addons.AddonEntries.Item, first: Boolean, emulatorArt: Int?) {
     DesktopCard(
         card.key, card.title, card.subtitle ?: com.droiddeck.launcher.addons.AddonEntries.labels[card.source].orEmpty(),
-        art = card.image, badge = card.badge.takeIf { card.progress == null }, progress = card.progress, first = first,
+        art = card.image ?: emulatorArt, badge = card.badge.takeIf { card.progress == null }, progress = card.progress, first = first,
     ) { com.droiddeck.launcher.addons.AddonEntries.activate(card, parent = "desktop") }
 }

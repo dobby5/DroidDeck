@@ -168,12 +168,12 @@ The API library's KDoc documents every function. In short:
 | `app.web` | `open(url, title, script)`, `openLocal(socket, headers, title, script)`, `close()` |
 | `app.entries` | `library(entries, tab)`, `desktop(cards)`, `clear()` |
 | `app.session` | `run(program, args, title, atPanel)`, `running()`, `mount(path, guest)`, `unmount(guest)`, `mounts()`, `guestPath(path)` |
-| `app.emulators` | `list()`, `start(id, path)`, `romsFolder()` |
+| `app.emulators` | `list()`, `start(id, path)`, `romsFolder()`, `install(id)`, `remove(id)` |
 | `app.desktop` | `installed()`, `busy()`, `install(…)`, `remove(id)` |
 
 Where the host takes an object of options, the Kotlin function takes named arguments and builds the object: `app.net.request(url = "…", timeout = 5000)`. Arguments left out are not sent. Values cross as JSON: lists, sets, and arrays become arrays, maps become objects, `Long` becomes a number, and an enum becomes its name. An instance of any other Kotlin class, a data class included, cannot cross, and the call throws. Give screens maps, objects built with `jso { }`, or external interfaces.
 
-`app.ui.dialog`, `app.net.request`, `app.addons.call`, `app.packages.info`, `digest` and `libraries`, `app.desktop.install` and `remove`, the `app.downloads` jobs, `app.folders` calls that read folders, and `app.library` calls that reach a store return Promises. They reject rather than throw, for a bad call as well as a failed one, so a `try` around `await()` catches both. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`. For a feed too large to parse whole, pass a `json` shape: DroidDeck streams an answer of up to 64 MiB and puts only the parts the shape names in `json`. `true` keeps a value. An object keeps the keys it lists, and `"*"` keeps every other key. `"$if": { "console": ["PC"] }` keeps an object only when that kept field holds one of the values. `[shape]` shapes each element of an array. In tests, `testing.shape(fixture, shape)` gives the same result.
+`app.ui.dialog`, `app.net.request`, `app.addons.call`, `app.packages.info`, `digest` and `libraries`, `app.desktop.install` and `remove`, `app.emulators.install` and `remove`, the `app.downloads` jobs, `app.folders` calls that read folders, and `app.library` calls that reach a store return Promises. They reject rather than throw, for a bad call as well as a failed one, so a `try` around `await()` catches both. `app.net.request` fulfills for every HTTP answer, including error statuses, so check `ok`. For a feed too large to parse whole, pass a `json` shape: DroidDeck streams an answer of up to 64 MiB and puts only the parts the shape names in `json`. `true` keeps a value. An object keeps the keys it lists, and `"*"` keeps every other key. `"$if": { "console": ["PC"] }` keeps an object only when that kept field holds one of the values. `[shape]` shapes each element of an array. In tests, `testing.shape(fixture, shape)` gives the same result.
 
 Host events are `app.foreground`, `app.session`, `addon.enabled`, `addon.disabled`, `settings.changed`, `storage.changed`, and `downloads.changed`, which delivers a row's status each time it changes. `launcher.network` reports `{ wifi }` on each change once `app.launcher.wifi()` has been called. `process.output` (`{ handle, line }`, for a program started with `lines`), `process.exit` (`{ handle, code, last }`), `service.action` (`{ id }`, a button of the service's notification) and `desktop.progress` (`{ id, stage, percent }`) come from the capabilities below.
 
@@ -207,9 +207,9 @@ A host function that has no value returns `null`.
 
 #### Library entries, Desktop cards, sessions and Linux packages
 
-`app.entries` (`library.entries`) puts the add-on's own entries into the launcher. `library` replaces its Library entries: they sort into All, Favorites and search, into a Library tab named `tab` (which the user moves and hides under Manage library like the Library's own tabs), and open the entry's `screen` with its `params` in the detail pane. `group` names the platform an entry is listed under when the Library groups by platform, and `badge` is a short label on its tile. `desktop` replaces its cards on the Desktop page: an `available` card sorts after the separator, `progress` replaces the badge, and a card with `emulator` (an ID from `app.emulators.list()`) takes the place of that emulator's own card. Images are `@asset:` or a package path, `file:` in the add-on's files, or `package:<name>` for an installed app's icon (`packages.query`); save a remote image with `app.net.request(save = …)` first. The entries go when the add-on stops, so set them again in `onLoad`, from a cache in `app.storage` when the scan behind them takes a while.
+`app.entries` (`library.entries`) puts the add-on's own entries into the launcher. `library` replaces its Library entries: they sort into All, Favorites and search, into a Library tab named `tab` (which the user moves and hides under Manage library like the Library's own tabs), and open the entry's `screen` with its `params` in the detail pane. `group` names the platform an entry is listed under when the Library groups by platform, and `badge` is a short label on its tile. `desktop` replaces its cards on the Desktop page: an `available` card sorts after the separator, `progress` replaces the badge, and a card with `emulator` (an ID from `app.emulators.list()`) takes the place of that emulator's own card and shows its icon when it has no `image`. Images are `@asset:` or a package path, `file:` in the add-on's files, or `package:<name>` for an installed app's icon (`packages.query`); save a remote image with `app.net.request(save = …)` first. The entries go when the add-on stops, so set them again in `onLoad`, from a cache in `app.storage` when the scan behind them takes a while.
 
-`app.session` starts a program in a game session (`session.run`) and mounts granted folders in every session that starts afterwards (`session.mounts`), each at a path under `/mnt/` that DroidDeck does not use itself. `guestPath` tells where a granted file appears inside a session, through a mount or as DroidDeck maps shared storage. `app.emulators` lists the emulators DroidDeck runs in its Linux session and starts a granted game in one with DroidDeck's own arguments; `romsFolder` grants DroidDeck's ROM folder. An add-on extends these emulators and replaces none of them. `app.desktop` (`desktop.packages`) installs AppImages into the Linux runtime through DroidDeck's package installer: the add-on names the build by an https URL on one of its hosts and its SHA-256, the program lands at `/opt/appimages/<id>.AppImage`, and `desktop.progress` reports the install. IDs of DroidDeck's own packages are refused, and an add-on removes only what it installed.
+`app.session` starts a program in a game session (`session.run`) and mounts granted folders in every session that starts afterwards (`session.mounts`), each at a path under `/mnt/` that DroidDeck does not use itself. `guestPath` tells where a granted file appears inside a session, through a mount or as DroidDeck maps shared storage. `app.emulators` lists the emulators DroidDeck runs in its Linux session and starts a granted game in one with DroidDeck's own arguments; `romsFolder` grants DroidDeck's ROM folder. With `desktop.packages`, `install` and `remove` put one of them in or take it out as its own Desktop card does, from DroidDeck's package list, and `emulators.progress` reports the install; an add-on whose card takes an emulator's place offers that emulator this way. An add-on extends these emulators and replaces none of them. `app.desktop` (`desktop.packages`) installs AppImages into the Linux runtime through DroidDeck's package installer: the add-on names the build by an https URL on one of its hosts and its SHA-256, the program lands at `/opt/appimages/<id>.AppImage`, and `desktop.progress` reports the install. IDs of DroidDeck's own packages are refused, and an add-on removes only what it installed.
 
 Use `kotlin.js.JSON` for encoding and `kotlin.js.Date.now()` for the clock.
 
@@ -485,7 +485,7 @@ python tools/addons/dlc.py index site/index.json site/packs/counter-1.1.0.dlc --
 
 ## Conventions for the add-ons in this repository
 
-The add-ons under [`addons/`](../../addons/) follow one layout, so a new one reads like the others. [`addons/recomps`](../../addons/recomps) and [`addons/syncthing`](../../addons/syncthing) are the models.
+The add-ons under [`addons/`](../../addons/) follow one layout, so a new one reads like the others. [`addons/recomps`](../../addons/recomps) and [`addons/syncthing`](../../addons/syncthing) are the models, and [`addons/emulators-plus`](../../addons/emulators-plus) is the model for Library entries and Desktop cards.
 
 **Identity.**
 
@@ -512,13 +512,15 @@ The add-ons under [`addons/`](../../addons/) follow one layout, so a new one rea
 | `src/Util.kt` | Small helpers that fit nowhere else. |
 | One file per outside source | A file for each source the add-on reads, such as `Catalog.kt` or `Api.kt`. It turns that source's format into the add-on's own types. |
 
+A call on a `dynamic` value is itself dynamic, and that includes `.also { }` and `?.let { }`, so their lambdas get no `it`. Give the value a type first, with `.unsafeCast<Any?>()` or `val o: dynamic = …`, and build objects for the host with `obj(…)`.
+
 **Tests.**
 
 - Tests go in `tests/<Area>Test.kt`. Sample data in the source's own format goes in `tests/Fixtures.kt`, and stubs that stand in for a host service go in `tests/Fake.kt`.
 - Each host function a test reaches is stubbed with `testing.stub`. A test never relies on the network.
 - Logic that does not need `app` stays in plain functions, so a test calls it directly.
 
-**Screens.** `ui/main.json` is the page in the navigation. Further pages are named after what they show, such as `ui/port.json` or `ui/advanced.json`. A page binds to `state` and calls an export through an action; it never builds text itself that `Text.kt` could build.
+**Screens.** `ui/main.json` is the page in the navigation. Further pages are named after what they show, such as `ui/port.json` or `ui/advanced.json`. A page binds to `state` and calls an export through an action; it never builds text itself that `Text.kt` could build. A `color` is a literal, so text whose colour depends on the state is two nodes with opposite `visible` conditions.
 
 **Translations.**
 

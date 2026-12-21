@@ -1,0 +1,99 @@
+{
+  "type": "Screen",
+  "spacing": 12,
+  "onOpen": { "call": "openRom", "args": { "id": "params.id" } },
+  "children": [
+    {
+      "type": "Row", "spacing": 22, "padding": { "top": 8 }, "visible": "state.rom != null", "children": [
+        { "type": "Image", "src": "state.rom.cover", "shape": "capsule", "size": 132, "align": "start", "description": "${state.rom.name}",
+          "visible": "state.rom.cover != '' && !screen.narrow" },
+        { "type": "Image", "src": "state.rom.cover", "shape": "capsule", "size": 84, "align": "start", "description": "${state.rom.name}",
+          "visible": "state.rom.cover != '' && screen.narrow" },
+        {
+          "type": "Column", "weight": 1, "spacing": 8, "align": "start", "children": [
+            { "type": "Text", "id": "name", "text": "${state.rom.name}", "style": "headline" },
+            {
+              "type": "Row", "scroll": true, "spacing": 6, "children": [
+                { "type": "Chip", "text": "${state.rom.platform}" },
+                { "type": "Chip", "text": "${state.rom.kind}", "visible": "state.rom.kind != ''" },
+                { "type": "Chip", "text": "${state.rom.updateChip}", "tone": "'ok'", "visible": "state.rom.updateChip != ''" },
+                { "type": "Chip", "text": "${state.rom.dlcChip}", "tone": "'ok'", "visible": "state.rom.dlcChip != ''" }
+              ]
+            },
+            { "type": "Text", "text": "${state.rom.none}", "color": "muted", "visible": "state.rom.none != ''" },
+            {
+              "type": "Row", "scroll": true, "spacing": 8, "padding": { "top": 4 }, "children": [
+                { "type": "Button", "id": "play", "style": "primary", "icon": "PlayArrow", "text": "${state.rom.play.text}", "visible": "state.rom.play.has",
+                  "enabled": "state.rom.play.enabled", "onClick": { "call": "romAct", "args": { "id": "'play'" } } },
+                { "type": "Button", "id": "install", "style": "primary", "icon": "Download", "text": "${state.rom.install.text}", "visible": "state.rom.install.has",
+                  "onClick": { "call": "romAct", "args": { "id": "'goto'" } } },
+                { "type": "Button", "id": "goto", "text": "${state.rom.goto.text}", "visible": "state.rom.goto.has",
+                  "onClick": { "call": "romAct", "args": { "id": "'goto'" } } }
+              ]
+            },
+            { "type": "Chip", "text": "${state.rom.androidUpdate}", "tone": "'warn'", "visible": "state.rom.androidUpdate != ''" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Column", "spacing": 6, "visible": "state.rom != null && len(state.rom.emulators) > 1", "children": [
+        { "type": "Text", "text": "@locale:rom_emulator", "style": "label", "color": "muted" },
+        {
+          "type": "LazyColumn", "items": "state.rom.emulators", "key": "${item.id}", "spacing": 6,
+          "item": { "type": "Choice", "label": "${item.label}", "selected": "item.selected",
+            "onClick": { "call": "romAct", "args": { "id": "'emu:' + item.id" } } }
+        }
+      ]
+    },
+    {
+      "type": "Column", "spacing": 6, "visible": "state.rom != null && state.rom.ways", "children": [
+        { "type": "Text", "text": "@locale:rom_launch_with", "style": "label", "color": "muted" },
+        {
+          "type": "Row", "spacing": 8, "children": [
+            { "type": "Chip", "id": "with-linux", "text": "@locale:rom_with_droiddeck", "selected": "state.rom.way == 'linux'",
+              "onClick": { "call": "romAct", "args": { "id": "'way:linux'" } } },
+            { "type": "Chip", "id": "with-android", "text": "@locale:rom_with_android", "selected": "state.rom.way == 'android'",
+              "onClick": { "call": "romAct", "args": { "id": "'way:android'" } } }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Row", "spacing": 8, "padding": { "top": 4 }, "visible": "state.rom != null && len(state.rom.addons) > 0", "children": [
+        { "type": "Chip", "id": "tab-info", "text": "@locale:rom_tab_info", "selected": "state.romTab == 'info'",
+          "onClick": { "set": "state.romTab", "value": "'info'" } },
+        { "type": "Chip", "id": "tab-addons", "text": "@locale:rom_tab_addons", "selected": "state.romTab == 'addons'",
+          "onClick": { "set": "state.romTab", "value": "'addons'" } }
+      ]
+    },
+    {
+      "type": "Group", "id": "facts", "title": "@locale:rom_tab_info", "visible": "state.rom != null && (state.romTab == 'info' || len(state.rom.addons) == 0)",
+      "children": [
+        {
+          "type": "LazyColumn", "items": "state.rom.facts", "key": "${item.title}", "spacing": 0,
+          "item": { "type": "Setting", "title": "${item.title}", "summary": "${item.value}" }
+        }
+      ]
+    },
+    {
+      "type": "Group", "id": "addons", "title": "@locale:rom_tab_addons", "visible": "state.rom != null && state.romTab == 'addons' && len(state.rom.addons) > 0",
+      "children": [
+        {
+          "type": "LazyColumn", "items": "state.rom.addons", "key": "${item.line}${index}", "spacing": 0,
+          "item": { "type": "Setting", "title": "${item.title}", "summary": "${item.line}" }
+        }
+      ]
+    },
+    {
+      "type": "Dialog", "id": "update-prompt", "visible": "state.prompt.visible", "title": "${state.prompt.title}", "text": "${state.prompt.text}",
+      "onDismiss": { "call": "answer", "args": { "choice": "'dismiss'" } },
+      "confirm": { "text": "@locale:emu_prompt_update", "onClick": { "call": "answer", "args": { "choice": "'update'" } } },
+      "dismiss": { "text": "@locale:emu_prompt_later", "onClick": { "call": "answer", "args": { "choice": "'later'" } } },
+      "children": [
+        { "type": "Button", "id": "prompt-skip", "style": "text", "text": "@locale:emu_prompt_skip",
+          "onClick": { "call": "answer", "args": { "choice": "'skip'" } } }
+      ]
+    }
+  ]
+}

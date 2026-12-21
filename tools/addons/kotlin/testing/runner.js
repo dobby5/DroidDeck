@@ -91,7 +91,7 @@ function notMocked(name) {
 const ASYNC = new Set([
   "ui.dialog", "net.request", "addons.call", "packages.info", "packages.digest", "downloads.installApk", "downloads.fetch",
   "folders.pick", "folders.locate", "folders.holds", "folders.list", "folders.zipEntries", "folders.size", "folders.remove",
-  "folders.copy", "folders.bytes", "folders.extract", "folders.walk", "packages.libraries", "desktop.install", "desktop.remove", "library.games", "library.steamPlan", "library.export", "library.uninstall",
+  "folders.copy", "folders.bytes", "folders.extract", "folders.walk", "packages.libraries", "desktop.install", "desktop.remove", "emulators.install", "emulators.remove", "library.games", "library.steamPlan", "library.export", "library.uninstall",
   "process.start", "process.run", "process.wait", "process.stop", "process.request", "process.freePort", "process.remove",
 ]);
 
@@ -256,7 +256,10 @@ function makeApp() {
       run: notMocked("session.run"), running: () => false, mount: (p, g) => g, unmount: () => false, mounts: () => [],
       guestPath: notMocked("session.guestPath"),
     },
-    emulators: { list: () => [], start: notMocked("emulators.start"), romsFolder: () => null },
+    emulators: {
+      list: () => [], start: notMocked("emulators.start"), romsFolder: () => null,
+      install: notMocked("emulators.install"), remove: notMocked("emulators.remove"),
+    },
     desktop: { installed: () => [], busy: () => false, install: notMocked("desktop.install"), remove: notMocked("desktop.remove") },
     entries: {
       set: (shelf, list, options) => { helpers.entries[shelf] = clone(list); if (shelf === "library") helpers.entries.tab = (options || {}).label || null; },

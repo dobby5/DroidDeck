@@ -706,6 +706,12 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             if (on) refresh()
         }
     }
+    private val packagesChanged: () -> Unit = {
+        ui.post {
+            refreshPackages()
+            refresh()
+        }
+    }
     private var runningLabel by mutableStateOf<String?>(null)
     private var logsEnabled by mutableStateOf(true)
     private var enhancedDiagnosticsArmed by mutableStateOf(false)
@@ -1392,6 +1398,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         drivers.restartBlocked = ::runtimeChangesBlocked
         drivers.onRouteChanged = { ui.post { refreshSteamGpuDrawing() } }
         com.droiddeck.launcher.playback.MusicBridge.onChanged = musicChanged
+        DesktopCatalog.onChanged = packagesChanged
         drivers.loadTpUbwcMode()
         // Frozen sessions of another app build cannot be thawed; without this they would sit unseen and keep their space.
         if (savedInstanceState == null && !SessionState.running) Thread({ com.droiddeck.launcher.session.SessionSnapshots.sweep(this) }, "snapshot-sweep").start()
@@ -2626,6 +2633,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     override fun onDestroy() {
         if (com.droiddeck.launcher.playback.MusicBridge.onChanged === musicChanged) com.droiddeck.launcher.playback.MusicBridge.onChanged = null
+        if (DesktopCatalog.onChanged === packagesChanged) DesktopCatalog.onChanged = null
         // The queued launch was saved before this; a restored activity keeps its copy, and this one must not start it too.
         if (com.droiddeck.launcher.session.Onboarding.onFirstRunReady === firstRunReady) com.droiddeck.launcher.session.Onboarding.onFirstRunReady = null
         queuedLaunchRunner.destroy()

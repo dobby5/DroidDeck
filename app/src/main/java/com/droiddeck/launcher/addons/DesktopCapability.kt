@@ -40,8 +40,11 @@ internal class DesktopCapability(
         class Live(private val context: Context) : Installer {
             override fun installed(id: String) = DesktopCatalog.installed(context, id)
             override fun install(entry: DesktopCatalog.Entry, progress: (String, Int) -> Unit) =
-                DesktopCatalog.install(context, entry) { stage, percent -> progress(stage, percent) }
-            override fun remove(entry: DesktopCatalog.Entry) = DesktopCatalog.remove(context, entry)
+                DesktopCatalog.install(context, entry) { stage, percent -> progress(stage, percent) }.also { DesktopCatalog.changed() }
+            override fun remove(entry: DesktopCatalog.Entry) {
+                DesktopCatalog.remove(context, entry)
+                DesktopCatalog.changed()
+            }
         }
     }
 
