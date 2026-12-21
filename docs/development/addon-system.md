@@ -249,6 +249,9 @@ Each capability is a `Capability` in `com.droiddeck.launcher.addons`, declared i
 | `app.packages.start`, `libraries`, `openStore` | `packages.launch` | An activity intent from a template (component, action, categories, data, typed extras, flags), only while a screen is shown; content URIs of the host's providers are checked against the add-on's shared folders and granted to the target. The native libraries an APK ships. The app's store page. The image source `package:<name>` draws an app's icon | Done |
 | `app.folders.share`, `uri`, `bytes`, `extract` | `files.share`, `folders` | Granted folders shared through `AddonDocumentsProvider` (as roots of Android's file picker) and `AddonFileProvider`, and shown as places in the explorer; content URIs for their files; up to 1 MiB of a file as a binary string; a byte range copied into the add-on's files | Done |
 | `app.files.asset` | none | A package file as text, checked against the package's digests | Done |
+| `app.folders.walk` | `folders` | A granted folder's tree up to 8 levels and 10,000 entries, leaving out hidden entries, links and named folders; a folder holding a marker file is listed and not entered | Done |
+| `app.packages.info` `label`, `installer` | `packages.query` | The app's name, and who installed it (`launcher` for DroidDeck) | Done |
+| Screen images `package:`, SVG | `packages.query` for `package:` | `Image` and `Tile` show an installed app's icon and SVG files, as Library entries do | Done |
 
 ## 4. Status
 

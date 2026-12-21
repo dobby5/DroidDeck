@@ -41,6 +41,10 @@ external interface PackageInfo {
     val granted: Array<String>
     /** Whether it has a launcher entry that [Packages.launch] opens. */
     val launchable: Boolean
+    /** The name the app shows. */
+    val label: String?
+    /** The package of the app that installed it, `launcher` when DroidDeck did, or null when Android does not say. */
+    val installer: String?
 }
 
 /** A row of the Downloads tab. */
@@ -86,6 +90,19 @@ external interface FileStat {
 
 external interface FolderEntry : FileStat {
     val name: String
+}
+
+external interface WalkEntry : FileStat {
+    /** The path below the folder walked, with `/`. */
+    val path: String
+    /** A folder that holds one of the names in `skipInside`, so what lies in it is not listed. */
+    val sealed: Boolean?
+}
+
+external interface Walk {
+    val entries: Array<WalkEntry>
+    /** Whether the limit cut the listing short. */
+    val truncated: Boolean
 }
 
 external interface SharedFolder {

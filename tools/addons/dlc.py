@@ -55,7 +55,7 @@ MAX_FILE = 128 << 20
 MAX_RATIO = 200
 SCRIPTS = "scripts/"
 # Top-level entries of a source folder that a package never holds; addon-engine's Archive.SOURCE_ONLY.
-SOURCE_ONLY = {"src", "tests", "settings.gradle.kts", "build.gradle.kts"}
+SOURCE_ONLY = {"src", "tests", "tools", "settings.gradle.kts", "build.gradle.kts"}
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 PERMISSIONS = {

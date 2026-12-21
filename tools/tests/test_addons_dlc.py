@@ -190,12 +190,14 @@ class ToolTest(unittest.TestCase):
         folder = self.new()
         for hidden in (".gradle/x", ".kotlin/y"):
             (folder / hidden).mkdir(parents=True)
+        (folder / "tools").mkdir()
+        (folder / "tools/build_index.py").write_text("print('index')\n", encoding="utf-8")
         out = self.tmp / "out.dlc"
         self.assertEqual(run_quiet("pack", folder, "-o", out)[0], 0)
         names = set(dlc.read_dlc(out).files)
         self.assertIn("scripts/main.js", names)
         self.assertIn("scripts/main.js.map", names)
-        sources = {"src", "tests", "settings.gradle.kts", "build.gradle.kts", ".droiddeck", ".gitignore", ".gradle", ".kotlin"}
+        sources = {"src", "tests", "tools", "settings.gradle.kts", "build.gradle.kts", ".droiddeck", ".gitignore", ".gradle", ".kotlin"}
         self.assertFalse({n for n in names if n.split("/")[0] in sources})
 
     def test_tests_run_in_node(self):

@@ -36,6 +36,7 @@ my-counter/
 ├── build.gradle.kts     applies the plugin com.droiddeck.addon (not packed)
 ├── src/Main.kt          the exported functions, and further Kotlin files (not packed)
 ├── tests/*Test.kt       tests that dlc.py test runs (not packed)
+├── tools/               scripts that build the add-on's assets (optional, not packed)
 ├── scripts/             build output: main.js and its source map (packed, not committed)
 ├── ui/main.json         screens
 ├── locales/en.json      translations, one file per language
@@ -45,7 +46,7 @@ my-counter/
 └── .droiddeck/          generated declarations, schemas, and Gradle's output (not packed, not committed)
 ```
 
-`dlc.py new` writes the two Gradle files, and they need no changes. `dlc.py pack` leaves out `src/`, `tests/`, the Gradle files, and every hidden entry. DroidDeck leaves out the same entries when it loads a folder.
+`dlc.py new` writes the two Gradle files, and they need no changes. `dlc.py pack` leaves out `src/`, `tests/`, `tools/`, the Gradle files, and every hidden entry. DroidDeck leaves out the same entries when it loads a folder.
 
 ## The manifest
 
@@ -159,7 +160,7 @@ The API library's KDoc documents every function. In short:
 | `app.net` | `request(url, method, headers, body, timeout, json, save)` |
 | `app.packages` | `info(names)`, `digest(name)`, `abis()`, `sdk()`, `launch(name)`, `openSettings(name, page)`, `canInstall()`, `allowInstalls()`, `uninstall(name)`, `start(…)`, `libraries(name)`, `openStore(name)` |
 | `app.downloads` | `installApk(job)`, `fetch(job)`, `status(key)`, `list()`, `cancel(key)`: rows in the Downloads tab |
-| `app.folders` | `granted()`, `storageRoot()`, `pick(title, suggested, launcher, start, name, place)`, `release(path)`, `stat`, `writable`, `locate(folder, name)`, `holds(folder, names)`, `list`, `size`, `zipEntries`, `remove`, `copy(job)`, `bytes(path, offset, length)`, `extract(path, offset, length, to)`, `share(path, label)`, `unshare(path)`, `shared()`, `uri(path, kind)`, `access()`, `askAccess()` |
+| `app.folders` | `granted()`, `storageRoot()`, `pick(title, suggested, launcher, start, name, place)`, `release(path)`, `stat`, `writable`, `locate(folder, name)`, `holds(folder, names)`, `list`, `walk(folder, depth, limit, skip, skipInside)`, `size`, `zipEntries`, `remove`, `copy(job)`, `bytes(path, offset, length)`, `extract(path, offset, length, to)`, `share(path, label)`, `unshare(path)`, `shared()`, `uri(path, kind)`, `access()`, `askAccess()` |
 | `app.library` | `games()`, `refresh()`, `steamPlan(appId, os, branch)`, `export(job)`, `install(store, id)`, `uninstall(store, id)` |
 | `app.launcher` | `foreground()`, `session()`, `runtime()`, `wifi()` |
 | `app.process` | `paths()`, `canonical(path)`, `has(program)`, `remove(path)`, `start(program, …)`, `run(program, …)`, `wait(handle)`, `stop(handle)`, `kill(handle)`, `running()`, `request(socket, …)`, `freePort(from, …)` |
@@ -344,7 +345,7 @@ Every node also takes:
 
 A lazy list that is at its top stays there when its items change; when the value of `resetOn` changes, such as the sort or the filter, it scrolls back to the top.
 
-An image source (`Image.src`, `Tile.image`, `Tile.wide`) is `@asset:path`, or an expression whose value is a package path, `file:path` for a file in the add-on's storage, or an `https` URL. A URL is shown only when the add-on holds the `network` permission and lists the host under `network.hosts`; every redirect is checked the same way.
+An image source (`Image.src`, `Tile.image`, `Tile.wide`) is `@asset:path`, or an expression whose value is a package path, `file:path` for a file in the add-on's storage, `package:<name>` for an installed app's icon (with `packages.query`), or an `https` URL. PNG, JPEG, WebP and SVG files are shown. A URL is shown only when the add-on holds the `network` permission and lists the host under `network.hosts`; every redirect is checked the same way.
 
 ### Values
 

@@ -88,11 +88,12 @@ class AddonCapabilitiesTest {
     }
 
     @Test fun packagesDescribeInstalledApps() = runBlocking {
+        shadowOf(ctx.packageManager).setInstallSourceInfo(ctx.packageName, "com.example.store", "com.example.store")
         val a = instance(
             """
             exports.onLoad = function () {
                 return app.packages.info(["${ctx.packageName}", "com.example.missing"]).then(function (list) {
-                    app.state.update({ names: list.map(function (p) { return p.name; }), abis: app.packages.abis().length > 0 });
+                    app.state.update({ names: list.map(function (p) { return p.name; }), abis: app.packages.abis().length > 0, installer: list[0].installer });
                     return app.packages.info(["not a package"]).catch(function (e) { app.state.update({ bad: e.message }); });
                 });
             };
@@ -101,6 +102,7 @@ class AddonCapabilitiesTest {
         )
         a.load()
         assertEquals(listOf(ctx.packageName), a.state.root["names"])
+        assertEquals("com.example.store", a.state.root["installer"])
         assertEquals(true, a.state.root["abis"])
         assertEquals("'not a package' is not a package name", a.state.root["bad"])
         a.unload()

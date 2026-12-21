@@ -409,9 +409,10 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
                     else -> m.fillMaxWidth()
                 }
                 val fit = when (choice(n, "scale")) { "crop" -> ContentScale.Crop; "fill" -> ContentScale.FillBounds; else -> if (framed != null) ContentScale.Crop else ContentScale.Fit }
-                if (src.startsWith("https://")) {
-                    if (AddonImages.allowed(inst, src)) AsyncImage(
-                        model = src, contentDescription = text(n.props["description"], scope).ifEmpty { null },
+                if (src.startsWith("https://") || src.startsWith("package:") || src.endsWith(".svg", ignoreCase = true)) {
+                    val model = picture(src)
+                    if (model != null) AsyncImage(
+                        model = model, contentDescription = text(n.props["description"], scope).ifEmpty { null },
                         imageLoader = AddonImages.loader(LocalContext.current, inst), modifier = box, contentScale = fit,
                     )
                     else if (framed != null) Box(box)
@@ -643,10 +644,14 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
         FlowRow(m, horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) { content() }
     }
 
-    /** What a tile or image shows: an allowed https URL, a file of the add-on's own (`file:`), or a package asset. */
+    /**
+     * What a tile or image shows: an allowed https URL, an installed app's icon (`package:<name>`, with
+     * `packages.query`), a file of the add-on's own (`file:`), or a package asset.
+     */
     fun picture(raw: String): Any? = when {
         raw.isEmpty() -> null
         raw.startsWith("https://") -> raw.takeIf { AddonImages.allowed(inst, it) }
+        raw.startsWith("package:") -> raw.removePrefix("package:").takeIf { inst.granted("packages.query") && PACKAGE.matches(it) }?.let(AddonEntries::AppIcon)
         raw.startsWith("file:") -> runCatching { inst.files.resolve(raw.removePrefix("file:")) }.getOrNull()?.takeIf { it.isFile }
         else -> inst.asset(raw.removePrefix("@asset:"))?.takeIf { it.isFile }
     }
@@ -802,6 +807,7 @@ private class Renderer(val inst: AddonInstance, val route: String, val params: M
 
     companion object {
         const val MAX_EAGER_ITEMS = 500
+        private val PACKAGE = Regex("[A-Za-z][\\w]*(?:\\.[A-Za-z][\\w]*)+")
         const val MAX_QR_TEXT = 1000
         const val MAX_IMAGE_PX = 1024
         const val MAX_IMAGE_BYTES = 16L shl 20

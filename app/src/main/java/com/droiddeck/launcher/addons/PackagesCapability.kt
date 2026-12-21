@@ -207,8 +207,16 @@ internal class PackagesCapability(
                 (info.requestedPermissionsFlags?.getOrNull(i) ?: 0) and android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED != 0
             },
             "launchable" to (context.packageManager.getLaunchIntentForPackage(name) != null),
+            "label" to runCatching { info.applicationInfo?.loadLabel(context.packageManager)?.toString() }.getOrNull(),
+            "installer" to installer(name),
         )
     }
+
+    /** Who installed [name]: `launcher` for DroidDeck itself, otherwise the installing app's package, or null. */
+    private fun installer(name: String): String? = runCatching {
+        if (Build.VERSION.SDK_INT >= 30) context.packageManager.getInstallSourceInfo(name).installingPackageName
+        else @Suppress("DEPRECATION") context.packageManager.getInstallerPackageName(name)
+    }.getOrNull()?.let { if (it == context.packageName) LAUNCHER else it }
 
     /** The SHA-256 of [name]'s APK, kept until its path, size or modified time changes. */
     private fun digest(name: String): String? {
@@ -222,6 +230,7 @@ internal class PackagesCapability(
         private val PACKAGE = Regex("[A-Za-z][\\w]*(?:\\.[A-Za-z][\\w]*)+")
         private const val MAX_NAMES = 500
         private const val MAX_LIBRARIES = 5000
+        private const val LAUNCHER = "launcher"
 
         private val FLAGS = mapOf(
             "CLEAR_TASK" to Intent.FLAG_ACTIVITY_CLEAR_TASK,

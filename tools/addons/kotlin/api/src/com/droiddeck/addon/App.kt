@@ -414,6 +414,14 @@ class Folders internal constructor() {
     /** The first 2000 entries, by name. */
     fun list(folder: String): Promise<Array<FolderEntry>> = host.folders.list(folder)
 
+    /**
+     * The files and folders under [folder], at most [depth] (up to 8) levels down and [limit] (up to 10,000) entries,
+     * sorted by name in each folder. Hidden entries, links and the folders named in [skip] (any case) are left out; a
+     * folder that holds one of [skipInside] is listed but not entered.
+     */
+    fun walk(folder: String, depth: Int = 8, limit: Int = 10000, skip: List<String> = emptyList(), skipInside: List<String> = emptyList()): Promise<Walk> =
+        host.folders.walk(folder, options("depth" to depth, "limit" to limit, "skip" to skip, "skipInside" to skipInside))
+
     /** The files in a ZIP archive, at most 50,000, with their uncompressed sizes. */
     fun zipEntries(path: String): Promise<Array<ZipEntry>> = host.folders.zipEntries(path)
 

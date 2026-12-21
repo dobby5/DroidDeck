@@ -91,7 +91,7 @@ function notMocked(name) {
 const ASYNC = new Set([
   "ui.dialog", "net.request", "addons.call", "packages.info", "packages.digest", "downloads.installApk", "downloads.fetch",
   "folders.pick", "folders.locate", "folders.holds", "folders.list", "folders.zipEntries", "folders.size", "folders.remove",
-  "folders.copy", "folders.bytes", "folders.extract", "packages.libraries", "desktop.install", "desktop.remove", "library.games", "library.steamPlan", "library.export", "library.uninstall",
+  "folders.copy", "folders.bytes", "folders.extract", "folders.walk", "packages.libraries", "desktop.install", "desktop.remove", "library.games", "library.steamPlan", "library.export", "library.uninstall",
   "process.start", "process.run", "process.wait", "process.stop", "process.request", "process.freePort", "process.remove",
 ]);
 
@@ -229,7 +229,7 @@ function makeApp() {
     folders: {
       granted: () => [], storageRoot: () => "/storage/emulated/0", pick: notMocked("folders.pick"), release: () => false,
       stat: notMocked("folders.stat"), writable: notMocked("folders.writable"), locate: notMocked("folders.locate"),
-      holds: notMocked("folders.holds"), list: notMocked("folders.list"), size: notMocked("folders.size"), zipEntries: notMocked("folders.zipEntries"),
+      holds: notMocked("folders.holds"), list: notMocked("folders.list"), walk: notMocked("folders.walk"), size: notMocked("folders.size"), zipEntries: notMocked("folders.zipEntries"),
       remove: notMocked("folders.remove"), copy: notMocked("folders.copy"), access: () => true, askAccess: () => false,
       bytes: notMocked("folders.bytes"), extract: notMocked("folders.extract"), share: () => {}, unshare: () => false,
       shared: () => [], uri: (p, kind) => "content://launcher.addon" + (kind === "file" ? "files" : "documents") + p,

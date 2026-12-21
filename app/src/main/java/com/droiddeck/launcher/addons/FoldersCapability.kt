@@ -96,6 +96,15 @@ internal class FoldersCapability(
                     })
                 }
             },
+            "walk" to HostCall.Later { args, result ->
+                val dir = path(args, 0, "folders.walk")
+                val options = (args.getOrNull(1) as? Map<*, *>).orEmpty()
+                val depth = (options["depth"] as? Number)?.toInt()?.coerceIn(1, MAX_WALK_DEPTH) ?: MAX_WALK_DEPTH
+                val limit = (options["limit"] as? Number)?.toInt()?.coerceIn(1, MAX_WALK) ?: MAX_WALK
+                val skip = (options["skip"] as? List<*>).orEmpty().map { (it as? String ?: throw ScriptError("folders.walk: skip holds folder names")).lowercase() }.toSet()
+                val inside = (options["skipInside"] as? List<*>).orEmpty().map { it as? String ?: throw ScriptError("folders.walk: skipInside holds names") }.toSet()
+                io.execute { result(runCatching { walk(dir, depth, limit, skip, inside) }) }
+            },
             "zipEntries" to HostCall.Later { args, result ->
                 val zip = path(args, 0, "folders.zipEntries")
                 io.execute {
@@ -297,6 +306,36 @@ internal class FoldersCapability(
         }
     }
 
+    /**
+     * The files and folders under [root], at most [depth] levels down, by path relative to it with `/`. Hidden entries
+     * and folders named in [skip] are left out, and so is what lies in a folder that holds an entry named in [inside],
+     * which is listed as a folder only. Links are not followed.
+     */
+    private fun walk(root: File, depth: Int, limit: Int, skip: Set<String>, inside: Set<String>): Map<String, Any?> {
+        if (!root.isDirectory) throw ScriptError("folders.walk: ${root.path} is not a folder")
+        val out = ArrayList<Map<String, Any?>>()
+        var truncated = false
+        fun visit(dir: File, prefix: String, level: Int) {
+            val children = dir.listFiles()?.sortedBy { it.name.lowercase() } ?: return
+            for (f in children) {
+                if (f.name.startsWith(".") || java.nio.file.Files.isSymbolicLink(f.toPath())) continue
+                if (out.size >= limit) { truncated = true; return }
+                val rel = prefix + f.name
+                if (f.isDirectory) {
+                    if (f.name.lowercase() in skip) continue
+                    val sealed = inside.isNotEmpty() && inside.any { File(f, it).exists() }
+                    out += mapOf("path" to rel, "kind" to "folder", "size" to 0L, "modified" to f.lastModified(), "sealed" to sealed)
+                    if (!sealed && level < depth) visit(f, "$rel/", level + 1)
+                } else if (f.isFile) {
+                    out += mapOf("path" to rel, "kind" to "file", "size" to f.length(), "modified" to f.lastModified())
+                }
+                if (truncated) return
+            }
+        }
+        visit(root, "", 1)
+        return mapOf("entries" to out, "truncated" to truncated)
+    }
+
     private fun stat(f: File): Map<String, Any?>? = when {
         f.isDirectory -> mapOf("kind" to "folder", "size" to 0L, "modified" to f.lastModified())
         f.isFile -> mapOf("kind" to "file", "size" to f.length(), "modified" to f.lastModified())
@@ -316,6 +355,8 @@ internal class FoldersCapability(
 
     companion object {
         private const val MAX_LIST = 2000
+        private const val MAX_WALK = 10_000
+        private const val MAX_WALK_DEPTH = 8
         private const val MAX_ZIP_ENTRIES = 50_000
         private const val MAX_BYTES = 1 shl 20
         private const val MAX_EXTRACT = 8 shl 20

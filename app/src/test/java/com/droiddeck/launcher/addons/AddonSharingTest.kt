@@ -103,6 +103,49 @@ class AddonSharingTest {
         a.unload()
     }
 
+    @Test fun aWalkListsTheTreeAndLeavesOutWhatItIsTold() = runBlocking {
+        val dir = File(storage, "Library").apply { mkdirs() }
+        File(dir, "A/B/C").mkdirs()
+        File(dir, "A/one.txt").writeText("1")
+        File(dir, "A/B/two.txt").writeText("22")
+        File(dir, "A/B/C/three.txt").writeText("333")
+        File(dir, "Saves").mkdirs()
+        File(dir, "Saves/slot.dat").writeText("x")
+        File(dir, ".hidden").writeText("x")
+        File(dir, "Bundle/MARKER").apply { parentFile!!.mkdirs() }.writeText("x")
+        File(dir, "Bundle/inner.txt").writeText("x")
+        val a = instance(
+            """
+            exports.walk = function () {
+                function list(w) { return w.entries.map(function (e) { return e.path + (e.sealed ? "!" : "") + ":" + e.size; }).join(","); }
+                var options = { skip: ["saves"], skipInside: ["MARKER"] };
+                return app.folders.pick({ suggested: "${js(dir)}" }).then(function (d) {
+                    options.depth = 2;
+                    return app.folders.walk(d, options).then(function (w) {
+                        app.state.set("shallow", list(w));
+                        options.depth = 3;
+                        return app.folders.walk(d, options);
+                    });
+                }).then(function (w) {
+                    app.state.set("deep", list(w));
+                    return app.folders.walk("${js(dir)}", { limit: 2 });
+                }).then(function (w) {
+                    app.state.update({ cut: w.entries.length, truncated: w.truncated });
+                });
+            };
+            """,
+            listOf("folders"),
+        )
+        a.load()
+        a.call("walk")
+        until("the walks") { a.state.root["truncated"] != null }
+        assertEquals("A:0,A/B:0,A/one.txt:1,Bundle!:0", a.state.root["shallow"])
+        assertEquals("A:0,A/B:0,A/B/C:0,A/B/two.txt:2,A/one.txt:1,Bundle!:0", a.state.root["deep"])
+        assertEquals(2L, a.state.root["cut"])
+        assertEquals(true, a.state.root["truncated"])
+        a.unload()
+    }
+
     @Test fun aSharedFolderHandsItsFilesToAnotherAppsActivity() = runBlocking {
         val roms = File(storage, "ROMs").apply { mkdirs() }
         val game = File(roms, "Disc 1.cue").apply { writeText("FILE") }
